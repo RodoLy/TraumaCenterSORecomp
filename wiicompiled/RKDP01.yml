@@ -1,0 +1,74 @@
+# Project manifest for WiiCompiled's translator: Trauma Center: Second Opinion (Europe), RKDP01 revision 0.
+# Manifiesto del proyecto para el traductor de WiiCompiled: Trauma Center: Second Opinion (Europa).
+#
+# The European disc is another build of the game (docs/EUROPEAN_DISC.md). It fills the second foreign
+# game column of the patched runtime (patches/wiicompiled/second-foreign-game.patch), so one package
+# runs both discs. Copy this file to projects/trauma-center-so-europe/recomp.yml inside a clone of
+# github.com/patchzyy/wiicompiled. docs/NATIVE_RUNTIME.md explains the steps.
+# El disco europeo es otra versión del juego y llena la segunda columna del runtime, así que un solo
+# paquete corre los dos discos. Copia este archivo a projects/trauma-center-so-europe/recomp.yml dentro
+# de una copia de WiiCompiled.
+#
+# WiiCompiled's runtime replaces SDK functions at Mario Kart Wii's addresses;
+# tools/export_wiicompiled_layer.py places them at this game's.
+# El runtime de WiiCompiled reemplaza funciones del SDK en las direcciones de Mario Kart Wii.
+# tools/export_wiicompiled_layer.py las coloca en las de este juego.
+
+schema_version: 1
+workspace_root: ../..
+
+project:
+  id: trauma-center-second-opinion-rkdp01
+  display_name: "Trauma Center: Second Opinion (Europe)"
+  game_id: RKDP01
+  # The runtime's second foreign game column: guest_abi/second_foreign_game_*.inc.
+  # La segunda columna de juego externo del runtime.
+  foreign_build: 2
+
+memory:
+  base: 0x80000000
+  size: 0x01800000  # MEM1, the console's 24 MB of main memory
+  # The small data area bases that __init_registers (0x80006290) loads with lis/ori:
+  # r2 at 0x8000630C and r13 at 0x80006314.
+  # Las bases del área de datos pequeños que carga __init_registers con lis/ori.
+  sda_base: 0x80467960
+  sda2_base: 0x804695A0
+
+inputs:
+  dol:
+    # Set RECOMP_RKDP01_DOL to your extracted orig/RKDP01/sys/main.dol.
+    # Pon en RECOMP_RKDP01_DOL la ruta de tu orig/RKDP01/sys/main.dol extraído.
+    path: "%RECOMP_RKDP01_DOL%"
+    sha256: 2744886bd3069c20550d412ac21c8525366b677d32303078f1147d7ab5961ba1
+
+translation:
+  entry_points:
+    - 0x80006124  # __start, the DOL's entry point
+  function_map:
+    # wiicompiled/RKDP01-MAP.txt, written by tools/export_wiicompiled_map.py; copy it next to this file.
+    # wiicompiled/RKDP01-MAP.txt, lo escribe tools/export_wiicompiled_map.py; cópialo junto a este archivo.
+    path: projects/trauma-center-so-europe/MAP.txt
+  # Off, as in Mario Kart Wii and Animal Parade: an instruction the translator does not know stops it,
+  # which is what we want to find out.
+  # Apagado, como en Mario Kart Wii y Animal Parade: una instrucción que el traductor no conozca lo
+  # detiene, que es justo lo que queremos averiguar.
+  allow_unsupported_instructions: false
+
+runtime:
+  # Holds only native/natives.cpp (native-europe/natives.cpp from tools/export_wiicompiled_layer.py): WiiCompiled's natives at
+  # this game's addresses. Left out, this setting defaults to runtime/src, and then the translator
+  # takes the natives at Mario Kart Wii's addresses as this game's.
+  # Solo contiene native/natives.cpp de tools/export_wiicompiled_layer.py. Si se omite, vale
+  # runtime/src, y el traductor toma las nativas en las direcciones de Mario Kart Wii como de este juego.
+  native_registration_root: projects/trauma-center-so-europe/native
+  native_abi_directories: []
+
+# The runtime's CMake reads the translation from generated/ at the clone's root, as for Mario Kart Wii
+# (generated/build_shards/shards.cmake, generated/data_sections_init.cpp, generated/RuntimeConfig.h).
+# El CMake del runtime lee la traducción de generated/ en la raíz de la copia, igual que con Mario Kart Wii.
+output:
+  root: generated
+  functions: functions
+  runtime_config: RuntimeConfig.h
+  data_initializer: data_sections_init.cpp
+  base_manifest: base/base_manifest.json

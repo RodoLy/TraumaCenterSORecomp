@@ -106,6 +106,12 @@ jobs:
           Copy-Item wiicompiled\RKDEEB.yml (Join-Path $project 'recomp.yml')
           Copy-Item wiicompiled\RKDEEB-MAP.txt (Join-Path $project 'MAP.txt')
           Copy-Item (Join-Path $env:LAYER 'native\natives.cpp') (Join-Path $project 'native')
+          # The European disc's project: the runtime's second foreign game column.
+          $europe = Join-Path $env:WIICOMPILED 'projects\trauma-center-so-europe'
+          New-Item -ItemType Directory -Force -Path (Join-Path $europe 'native') | Out-Null
+          Copy-Item wiicompiled\RKDP01.yml (Join-Path $europe 'recomp.yml')
+          Copy-Item wiicompiled\RKDP01-MAP.txt (Join-Path $europe 'MAP.txt')
+          Copy-Item (Join-Path $env:LAYER 'native-europe\natives.cpp') (Join-Path $europe 'native')
           Copy-Item (Join-Path $env:LAYER 'guest_abi\*.inc') (Join-Path $env:WIICOMPILED 'runtime\include\guest_abi')
 
       # Keyed by every input of the tools, the dependencies and the precompiled archives: the pinned
@@ -115,7 +121,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\wc\Launcher\artifacts
-          key: wiicompiled-artifacts-arm64-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'config/RKDEEB/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt') }}
+          key: wiicompiled-artifacts-arm64-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'config/RKDEEB/symbols.txt', 'config/RKDP01/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt', 'wiicompiled/RKDP01-*-addresses.txt') }}
           # A partial match still saves the downloads; the precompiled archives are rebuilt below.
           restore-keys: |
             wiicompiled-artifacts-arm64-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-
@@ -195,6 +201,7 @@ jobs:
           Get-ChildItem (Join-Path $workspace 'aurora-main\extern') -Directory -Force | Remove-Item -Recurse -Force
           New-Item -ItemType Directory -Force -Path (Join-Path $workspace 'projects') | Out-Null
           Copy-Item (Join-Path $wc 'projects\trauma-center-so') (Join-Path $workspace 'projects\trauma-center-so') -Recurse
+          Copy-Item (Join-Path $wc 'projects\trauma-center-so-europe') (Join-Path $workspace 'projects\trauma-center-so-europe') -Recurse
           Copy-Item (Join-Path $wc 'Launcher\NativeBuildFlags.ps1') $workspace
           Copy-Item (Join-Path $artifacts 'dependencies') (Join-Path $workspace 'Dependencies') -Recurse
 

@@ -19,6 +19,13 @@ el traductor.
 
 What it writes / Qué escribe
 ----------------------------
+The same files for each of the game's two builds: the USA disc (RKDEEB) as `foreign_game_*`, the
+first foreign game of the patched runtime, and the European disc (RKDP01) as `second_foreign_game_*`,
+the second (patches/wiicompiled/second-foreign-game.patch). One runtime holds both tables, and the
+translator picks the one a build uses.
+Los mismos archivos para cada una de las dos versiones del juego: la de EE. UU. como `foreign_game_*`
+y la europea como `second_foreign_game_*`. Un solo runtime lleva las dos tablas.
+
 - `guest_abi/foreign_game_addresses.inc`: one `MKW_FOREIGN_ADDRESS(pal, here)` per address, sorted.
   The natives come from tools/wiicompiled_coverage.py, matched by name with symbols.txt; the variables
   and the functions native code calls come from wiicompiled/RKDEEB-*-addresses.txt.
@@ -29,6 +36,8 @@ What it writes / Qué escribe
   with this game's address. The translator reads it (`native_registration_root` in
   wiicompiled/RKDEEB.yml) to know which functions not to translate. It is not compiled: the runtime
   registers the same functions through the table.
+- For the European disc, the same with `second_foreign_game_*`, config/RKDP01/symbols.txt,
+  wiicompiled/RKDP01-*-addresses.txt and `native-europe/natives.cpp`.
 
 A native whose function this game does not have (Mario Kart Wii's own code, and SDK functions this game
 never links) has no row: the patched runtime leaves it unregistered.
@@ -47,13 +56,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from project import REPOSITORY_ROOT, SYMBOLS_PATH  # noqa: E402
+from project import REPOSITORY_ROOT  # noqa: E402
 from sdk_libraries import library_of  # noqa: E402
 from symbols import SymbolTable  # noqa: E402
 from wiicompiled_coverage import Replacement, read_replacements, spelling  # noqa: E402
 
 ADDRESS_TABLES = REPOSITORY_ROOT / "wiicompiled"
-TABLE_GLOB = "RKDEEB-*-addresses.txt"
 COLUMNS = re.compile(r"\s{2,}")
 NOTHING = "-"
 # The first address of a registration: `PPC_NATIVE_OVERRIDE(801AA9B8,` or
@@ -75,10 +83,10 @@ class NativePlacement:
     name: str  # the name this game's symbols.txt gives the function
 
 
-def read_address_tables(directory: Path = ADDRESS_TABLES) -> list[Placement]:
-    """The rows of wiicompiled/RKDEEB-*-addresses.txt that have an address in this game."""
+def read_address_tables(game_id: str = "RKDEEB", directory: Path = ADDRESS_TABLES) -> list[Placement]:
+    """The rows of wiicompiled/<game_id>-*-addresses.txt that have an address in that build."""
     placements = []
-    for path in sorted(directory.glob(TABLE_GLOB)):
+    for path in sorted(directory.glob(f"{game_id}-*-addresses.txt")):
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip() or line.startswith("#"):
                 continue
@@ -209,84 +217,141 @@ def address_lines(natives: list[NativePlacement], placements: list[Placement]) -
     ]
 
 
-# GuestRegion::Facts for this game. The arena of MEM1 starts at __ArenaLo, the address OSInit builds
-# when the boot info has none (0x803BBB40, right before its call to OSSetArenaLo at 0x80135910); Mario
-# Kart Wii's 0x80399180 is the same thing there. The setting.txt defaults are those of a console of the
-# United States.
-FACTS = (
-    "    {\"RKDEEB\", 'E', 0x524B4445u /* RKDE */, 0u /* NTSC */, 0x803BBB40u, "
-    '"USA", "RVL-001(USA)", "LU", "NTSC", "US"},'
+@dataclass(frozen=True)
+class Build:
+    """One build of the game and where its files go."""
+
+    game_id: str
+    title: str
+    symbols: Path
+    prefix: str  # foreign_game or second_foreign_game: the column of the patched runtime it fills
+    natives: str  # the folder of its natives.cpp
+    facts: str  # its row of GuestRegion::kFacts
+    arena_lo: int
+    ios_number: int
+    ios_release: int
+
+    @property
+    def ios_version(self) -> int:
+        return (self.ios_number << 16) | self.ios_release
+
+
+# The USA disc. The arena of MEM1 starts at __ArenaLo, the address OSInit builds when the boot info has
+# none (0x803BBB40, right before its call to OSSetArenaLo at 0x80135910); Mario Kart Wii's 0x80399180
+# is the same thing there. The setting.txt defaults are those of a console of the United States. Its
+# disc's TMD names IOS9 (system title 00000001-00000009), read with tools/rvz.py's tables; IOS9's last
+# release is 1034 (0x40A). Unlike Animal Parade's, this game's older OSInit does not stop when the IOS in
+# low memory (0x80003140) is another one: it only reports it (ReportOSInfo, __OSGetIOSRev).
+# El disco de EE. UU.: la arena empieza donde la arma OSInit; el TMD del disco dice IOS9.
+USA = Build(
+    game_id="RKDEEB",
+    title="Trauma Center: Second Opinion (RKDEEB)",
+    symbols=REPOSITORY_ROOT / "config" / "RKDEEB" / "symbols.txt",
+    prefix="foreign_game",
+    natives="native",
+    facts=(
+        "    {\"RKDEEB\", 'E', 0x524B4445u /* RKDE */, 0u /* NTSC */, 0x803BBB40u, "
+        '"USA", "RVL-001(USA)", "LU", "NTSC", "US"},'
+    ),
+    arena_lo=0x803BBB40,
+    ios_number=9,
+    ios_release=1034,
 )
-ARENA_LO = 0x803BBB40
 
-# The IOS the game boots under: the TMD of its disc's game partition names IOS9 (system title
-# 00000001-00000009), read with tools/rvz.py's tables. IOS9's last release is 1034 (0x40A). Unlike
-# Animal Parade's, this game's older OSInit does not stop when the IOS in low memory (0x80003140) is
-# another one: it only reports it (ReportOSInfo, __OSGetIOSRev).
-# El IOS con el que arranca el juego: el TMD del disco dice IOS9. A diferencia de Animal Parade, el
-# OSInit de este juego no se detiene si es otro.
-IOS_NUMBER = 9
-IOS_RELEASE = 1034
-IOS_VERSION = (IOS_NUMBER << 16) | IOS_RELEASE
+# The European disc. Its OSInit builds __ArenaLo at 0x80474E60 (right before its call to OSSetArenaLo
+# at 0x80177454), where __init_registers also starts the stack. Its TV format is PAL, as on a European
+# console; the runtime's SCGetEuRgb60Mode answers 60 Hz, so the game still runs at 60 frames a second.
+# The setting.txt defaults are Mario Kart Wii PAL's. Its disc's TMD names IOS21 (00000001-00000015),
+# whose last release on the Wii is 1039 (0x40F).
+# El disco europeo: su arena empieza en 0x80474E60; formato PAL con 60 Hz; el TMD dice IOS21.
+EUROPE = Build(
+    game_id="RKDP01",
+    title="Trauma Center: Second Opinion (RKDP01, Europe)",
+    symbols=REPOSITORY_ROOT / "config" / "RKDP01" / "symbols.txt",
+    prefix="second_foreign_game",
+    natives="native-europe",
+    facts=(
+        "    {\"RKDP01\", 'P', 0x524B4450u /* RKDP */, 1u /* PAL */, 0x80474E60u, "
+        '"EUR", "RVL-001(EUR)", "LEH", "PAL", "EU"},'
+    ),
+    arena_lo=0x80474E60,
+    ios_number=21,
+    ios_release=1039,
+)
 
-IOS_HEADER = """\
+BUILDS = (USA, EUROPE)
+
+# The USA build's values, by the names the tests use.
+FACTS = USA.facts
+ARENA_LO = USA.arena_lo
+IOS_NUMBER = USA.ios_number
+IOS_RELEASE = USA.ios_release
+IOS_VERSION = USA.ios_version
+
+WRITTEN_BY = """\
 // Written by tools/export_wiicompiled_layer.py from TraumaCenterSORecomp; do not edit by hand.
 // Escrito por tools/export_wiicompiled_layer.py; no editar a mano.
 //
-// GuestRegion::kForeignGameIosVersion: the IOS Trauma Center: Second Opinion (RKDEEB) boots under, as
-// its number in the high half and its release in the low half.
 """
 
-FACTS_HEADER = """\
-// Written by tools/export_wiicompiled_layer.py from TraumaCenterSORecomp; do not edit by hand.
-// Escrito por tools/export_wiicompiled_layer.py; no editar a mano.
-//
-// GuestRegion::Facts for Trauma Center: Second Opinion (RKDEEB): game ID, letter, game code, TV
-// format, start of the MEM1 arena, and the setting.txt defaults for a new NAND.
-"""
 
-ADDRESSES_HEADER = """\
-// Written by tools/export_wiicompiled_layer.py from TraumaCenterSORecomp; do not edit by hand.
-// Escrito por tools/export_wiicompiled_layer.py; no editar a mano.
-//
-// Mario Kart Wii's PAL address -> Trauma Center: Second Opinion (RKDEEB). Sorted by the first column.
-"""
+def ios_header(build: Build) -> str:
+    return WRITTEN_BY + (
+        f"// GuestRegion's IOS for {build.title}:\n"
+        "// the IOS it boots under, its number in the high half and its release in the low half.\n"
+    )
 
-NATIVES_HEADER = """\
-// Written by tools/export_wiicompiled_layer.py from TraumaCenterSORecomp; do not edit by hand.
-// Escrito por tools/export_wiicompiled_layer.py; no editar a mano.
-//
-// WiiCompiled's native registrations that have a counterpart in Trauma Center: Second Opinion (RKDEEB),
-// at that game's addresses. Only the translator reads this file, to know which functions are native;
-// it is never compiled: the runtime registers the same functions through foreign_game_addresses.inc.
-// Solo lo lee el traductor; nunca se compila.
-"""
+
+def facts_header(build: Build) -> str:
+    return WRITTEN_BY + (
+        f"// GuestRegion::Facts for {build.title}: game ID, letter, game code, TV\n"
+        "// format, start of the MEM1 arena, and the setting.txt defaults for a new NAND.\n"
+    )
+
+
+def addresses_header(build: Build) -> str:
+    return WRITTEN_BY + f"// Mario Kart Wii's PAL address -> {build.title}. Sorted by the first column.\n"
+
+
+def natives_header(build: Build) -> str:
+    return WRITTEN_BY + (
+        f"// WiiCompiled's native registrations that have a counterpart in {build.title},\n"
+        "// at that build's addresses. Only the translator reads this file, to know which functions are\n"
+        "// native; it is never compiled: the runtime registers the same functions through\n"
+        f"// {build.prefix}_addresses.inc.\n"
+        "// Solo lo lee el traductor; nunca se compila.\n"
+    )
 
 
 # A native for this game's own code: FOREIGN_GAME_NATIVE(RKDEEB, 8010FF04, Name, ret, (args), (call))
-# in WiiCompiled's runtime (see runtime/include/hle_stubs.h). Its address is already this game's.
-GAME_NATIVE = re.compile(
-    r"FOREIGN_GAME_NATIVE\(\s*RKDEEB\s*,\s*(?P<address>[0-9A-Fa-f]{8})\s*,\s*(?P<rest>[^;]*?)\)\s*;"
-)
+# in WiiCompiled's runtime (see runtime/include/hle_stubs.h). Its address is already that build's.
+def game_native(game_id: str) -> re.Pattern:
+    return re.compile(
+        rf"FOREIGN_GAME_NATIVE\(\s*{game_id}\s*,\s*(?P<address>[0-9A-Fa-f]{{8}})\s*,\s*(?P<rest>[^;]*?)\)\s*;"
+    )
+
+
 # A wrapper around this game's own function: FOREIGN_GAME_WRAPPER(RKDEEB, 801DA5BC, Name). The
 # translator keeps the function (the wrapper calls it), so natives.cpp lists it as a wrapper.
-GAME_WRAPPER = re.compile(
-    r"FOREIGN_GAME_WRAPPER\(\s*RKDEEB\s*,\s*(?P<address>[0-9A-Fa-f]{8})\s*,\s*(?P<name>\w+)\s*\)\s*;"
-)
+def game_wrapper(game_id: str) -> re.Pattern:
+    return re.compile(
+        rf"FOREIGN_GAME_WRAPPER\(\s*{game_id}\s*,\s*(?P<address>[0-9A-Fa-f]{{8}})\s*,\s*(?P<name>\w+)\s*\)\s*;"
+    )
 
 
-def game_native_blocks(wiicompiled: Path) -> list[str]:
-    """natives.cpp lines for the runtime's natives of this game's own code."""
+def game_native_blocks(wiicompiled: Path, game_id: str = "RKDEEB") -> list[str]:
+    """natives.cpp lines for the runtime's natives of one build's own code."""
     blocks = []
+    native, wrapper = game_native(game_id), game_wrapper(game_id)
     for source in sorted((wiicompiled / "runtime" / "src").rglob("*.cpp")):
         text = source.read_text(encoding="utf-8", errors="replace")
-        for match in GAME_NATIVE.finditer(text):
+        for match in native.finditer(text):
             where = source.relative_to(wiicompiled).as_posix()
             blocks.append(
                 f"// This game's own code at 0x{match['address'].upper()} ({where})\n"
                 f"PPC_NATIVE_OVERRIDE({match['address'].upper()}, {match['rest']});"
             )
-        for match in GAME_WRAPPER.finditer(text):
+        for match in wrapper.finditer(text):
             where = source.relative_to(wiicompiled).as_posix()
             address, name = match["address"].upper(), match["name"]
             blocks.append(
@@ -294,6 +359,46 @@ def game_native_blocks(wiicompiled: Path) -> list[str]:
                 f'REGISTER_NATIVE_WRAPPER_AS(0x{address}, {name}, "{name}");'
             )
     return blocks
+
+
+def write_build(build: Build, replacements: list[Replacement], wiicompiled: Path, out: Path) -> None:
+    """One build's table, facts, IOS and natives.cpp, and a summary of what was placed."""
+    natives, missing, clashes = place_natives(replacements, SymbolTable.read(build.symbols))
+    placements = read_address_tables(build.game_id)
+
+    guest_abi = out / "guest_abi"
+    guest_abi.mkdir(parents=True, exist_ok=True)
+    addresses = guest_abi / f"{build.prefix}_addresses.inc"
+    lines = address_lines(natives, placements)
+    addresses.write_text(addresses_header(build) + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    (guest_abi / f"{build.prefix}_facts.inc").write_text(
+        facts_header(build) + "\n" + build.facts + "\n", encoding="utf-8"
+    )
+    (guest_abi / f"{build.prefix}_ios.inc").write_text(
+        ios_header(build) + f"\n0x{build.ios_version:08X}u  // IOS{build.ios_number} v{build.ios_release}\n",
+        encoding="utf-8",
+    )
+
+    registrations = out / build.natives / "natives.cpp"
+    registrations.parent.mkdir(parents=True, exist_ok=True)
+    blocks = [
+        f"// {native.name}: Mario Kart Wii 0x{native.replacement.address:08X} "
+        f"({native.replacement.source.as_posix()})\n{statement_at(native.replacement, native.here)}"
+        for native in natives
+    ]
+    blocks += game_native_blocks(wiicompiled, build.game_id)
+    registrations.write_text(natives_header(build) + "\n" + "\n\n".join(blocks) + "\n", encoding="utf-8")
+
+    print(f"{build.title}:")
+    print(f"  {len(natives)} natives placed")
+    sdk_missing = [replacement for replacement in missing if any(library_of(n) for n in replacement.names)]
+    print(f"  {len(sdk_missing)} SDK functions this build does not have (or has not named yet)")
+    print(f"  {len(missing) - len(sdk_missing)} of Mario Kart Wii's own code")
+    for here, rivals in clashes:
+        functions = ", ".join(replacement.function for replacement in rivals)
+        print(f"  0x{here:08X} left out, two natives would take it: {functions}")
+    print(f"  {len(lines)} addresses in {addresses}")
+    print(f"  {len(blocks)} registrations in {registrations}")
 
 
 def main() -> int:
@@ -304,50 +409,18 @@ def main() -> int:
         default=os.environ.get("TC_SO_WIICOMPILED"),
         help="a clone of github.com/patchzyy/wiicompiled (default: TC_SO_WIICOMPILED)",
     )
-    parser.add_argument("--symbols", type=Path, default=SYMBOLS_PATH, help=f"default: {SYMBOLS_PATH}")
-    parser.add_argument("--out", type=Path, required=True, help="where to write guest_abi/ and native/")
+    parser.add_argument(
+        "--out", type=Path, required=True, help="where to write guest_abi/, native/ and native-europe/"
+    )
     arguments = parser.parse_args()
     if arguments.wiicompiled is None or not Path(arguments.wiicompiled).is_dir():
         parser.error("give a WiiCompiled clone with --wiicompiled or set TC_SO_WIICOMPILED")
 
     replacements = read_replacements(Path(arguments.wiicompiled))
-    natives, missing, clashes = place_natives(replacements, SymbolTable.read(arguments.symbols))
-    placements = read_address_tables()
-
-    addresses = arguments.out / "guest_abi" / "foreign_game_addresses.inc"
-    addresses.parent.mkdir(parents=True, exist_ok=True)
-    lines = address_lines(natives, placements)
-    addresses.write_text(ADDRESSES_HEADER + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
-
-    facts = arguments.out / "guest_abi" / "foreign_game_facts.inc"
-    facts.write_text(FACTS_HEADER + "\n" + FACTS + "\n", encoding="utf-8")
-
-    ios = arguments.out / "guest_abi" / "foreign_game_ios.inc"
-    ios.write_text(
-        IOS_HEADER + f"\n0x{IOS_VERSION:08X}u  // IOS{IOS_NUMBER} v{IOS_RELEASE}\n", encoding="utf-8"
-    )
-
-    registrations = arguments.out / "native" / "natives.cpp"
-    registrations.parent.mkdir(parents=True, exist_ok=True)
-    blocks = [
-        f"// {native.name}: Mario Kart Wii 0x{native.replacement.address:08X} "
-        f"({native.replacement.source.as_posix()})\n{statement_at(native.replacement, native.here)}"
-        for native in natives
-    ]
-    blocks += game_native_blocks(Path(arguments.wiicompiled))
-    registrations.write_text(NATIVES_HEADER + "\n" + "\n\n".join(blocks) + "\n", encoding="utf-8")
-
     print(f"{len(replacements)} native registrations in WiiCompiled")
-    print(f"  {len(natives)} placed in this game")
-    sdk_missing = [replacement for replacement in missing if any(library_of(n) for n in replacement.names)]
-    print(f"  {len(sdk_missing)} SDK functions this game does not have (or has not named yet)")
-    print(f"  {len(missing) - len(sdk_missing)} of Mario Kart Wii's own code")
     print(f"  {len(KEPT_TRANSLATED)} kept translated on purpose: {', '.join(sorted(KEPT_TRANSLATED))}")
-    for here, rivals in clashes:
-        functions = ", ".join(replacement.function for replacement in rivals)
-        print(f"  0x{here:08X} left out, two natives would take it: {functions}")
-    print(f"{len(lines)} addresses in {addresses}")
-    print(f"{len(blocks)} registrations in {registrations}")
+    for build in BUILDS:
+        write_build(build, replacements, Path(arguments.wiicompiled), arguments.out)
     return 0
 
 

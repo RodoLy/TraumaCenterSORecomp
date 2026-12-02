@@ -15,6 +15,8 @@ from code_facts import read_code_facts  # noqa: E402
 from dol import Dol  # noqa: E402
 from export_wiicompiled_layer import (  # noqa: E402
     ARENA_LO,
+    BUILDS,
+    EUROPE,
     FACTS,
     IOS_VERSION,
     Placement,
@@ -129,3 +131,25 @@ def test_the_arena_this_game_starts_with_is_the_one_osinit_builds():
     facts = read_code_facts(dol, symbols.by_name("OSInit"), symbols, find_small_data_bases(dol))
     assert ARENA_LO in facts.addresses
     assert f"0x{ARENA_LO:08X}u" in FACTS
+
+
+def test_the_european_disc_boots_under_ios21_and_fills_the_second_column():
+    # Its TMD names IOS21 (system title 00000001-00000015); 1039 is IOS21's last release on the Wii.
+    assert EUROPE.ios_version >> 16 == 21
+    assert EUROPE.ios_version & 0xFFFF == 1039
+    assert EUROPE.prefix == "second_foreign_game"
+    assert len({build.prefix for build in BUILDS}) == len({build.natives for build in BUILDS}) == len(BUILDS)
+
+
+EUROPE_DOL_PATH = os.environ.get("TC_SO_EUROPE_DOL")
+
+
+@pytest.mark.skipif(
+    not EUROPE_DOL_PATH or not Path(EUROPE_DOL_PATH).is_file(), reason="set TC_SO_EUROPE_DOL to its main.dol"
+)
+def test_the_arena_the_european_disc_starts_with_is_the_one_its_osinit_builds():
+    dol = Dol(Path(EUROPE_DOL_PATH))
+    symbols = SymbolTable.read(EUROPE.symbols)
+    facts = read_code_facts(dol, symbols.by_name("OSInit"), symbols, find_small_data_bases(dol))
+    assert EUROPE.arena_lo in facts.addresses
+    assert f"0x{EUROPE.arena_lo:08X}u" in EUROPE.facts
