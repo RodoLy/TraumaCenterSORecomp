@@ -1,0 +1,484 @@
+diff --git a/runtime/include/trauma_center_disc.h b/runtime/include/trauma_center_disc.h
+new file mode 100644
+index 0000000..826cc47
+--- /dev/null
++++ b/runtime/include/trauma_center_disc.h
+@@ -0,0 +1,39 @@
++#pragma once
++
++// Which Trauma Center: Second Opinion disc is running: the USA one (RKDEEB) or the European one
++// (RKDP01). Both discs hold the same game, built at different times, so what does not depend on where
++// the game keeps things (how the mouse aims, the wide pictures, the camera) works the same on both,
++// while anything that reads the game's memory or replaces one of its functions needs each disc's own
++// addresses (docs/EUROPEAN_DISC.md in TraumaCenterSORecomp says how they were found).
++//
++// Qué disco de Trauma Center: Second Opinion está corriendo: el de EE. UU. (RKDEEB) o el europeo
++// (RKDP01). Es el mismo juego, así que lo que no depende de dónde guarda las cosas sirve para los dos;
++// lo que lee su memoria o reemplaza una de sus funciones necesita las direcciones de cada disco.
++
++#include "guest_abi/guest_region.h"
++
++#include <cstdint>
++
++namespace TraumaCenterDisc {
++
++// The USA disc.
++inline bool Usa() noexcept {
++    return GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0;
++}
++
++// The European disc.
++inline bool Europe() noexcept {
++    return GuestRegion::ForeignGameAddress("RKDP01", 1u) != 0;
++}
++
++// Either of them.
++inline bool Running() noexcept {
++    return Usa() || Europe();
++}
++
++// Where the running disc keeps something: usa on the USA disc, europe on the European one.
++inline uint32_t Address(uint32_t usa, uint32_t europe) noexcept {
++    return Europe() ? europe : usa;
++}
++
++} // namespace TraumaCenterDisc
+diff --git a/runtime/src/dynamic_aspect.cpp b/runtime/src/dynamic_aspect.cpp
+index 50f0501..c7050c5 100644
+--- a/runtime/src/dynamic_aspect.cpp
++++ b/runtime/src/dynamic_aspect.cpp
+@@ -5,6 +5,7 @@
+ #include <atomic>
+ #include "aurora_events.h"
+ #include "runtime_config.h"
++#include "trauma_center_disc.h"
+ #include "hle/gx/gx_dynamic_aspect.h"
+ 
+ #include <dolphin/vi.h>
+@@ -172,7 +173,7 @@ std::atomic_bool g_requestedWidePicture{true};
+ // Trauma Center: Second Opinion's drawn scenes (SetDrawnScenes); bars unless the player picks another.
+ std::atomic_int g_requestedDrawnScenes{static_cast<int>(DrawnScenes::Bars)};
+ 
+-bool KeepsPicturesShape() { return GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0; }
++bool KeepsPicturesShape() { return TraumaCenterDisc::Running(); }
+ 
+ // Whether the frame is wide: for the 3D scenes, or for drawn scenes enlarged or stretched.
+ bool FrameIsWide() {
+diff --git a/runtime/src/hle/bluetooth/emulated_remote.cpp b/runtime/src/hle/bluetooth/emulated_remote.cpp
+index bf543a2..a7a43a0 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "wiimote_ext_crypto.h"
+ #include "guest_abi/guest_region.h"
++#include "trauma_center_disc.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -449,7 +450,7 @@ void EmulatedRemote::AppendIr(std::vector<uint8_t>& out, size_t bytes) const {
+         // Trauma Center: Second Opinion reads the camera's vertical axis the other way round from
+         // Mario Kart Wii (its pointer moved up when the mouse moved down), so it gets the dots
+         // mirrored vertically. The horizontal axis is the same for both.
+-        const bool mirrorY = ::GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0;
++        const bool mirrorY = TraumaCenterDisc::Running();
+         const int offsetY = static_cast<int>(std::lround(m_input.pointerY * kCameraReachY));
+         const int centerY = mirrorY ? kCameraCenterY + offsetY : kCameraCenterY - offsetY;
+         dots[0] = Dot{ClampCamera(centerX - kDotHalfDistance, 1023), ClampCamera(centerY, 767)};
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+index 2bd4087..deb23c9 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -11,6 +11,7 @@
+ #include "runtime_config.h"
+ #include "runtime_log.h"
+ #include "memory.h"
++#include "trauma_center_disc.h"
+ #include "wiimote_host.h"
+ 
+ #include <SDL3/SDL_keyboard.h>
+@@ -96,7 +97,7 @@ constexpr float kRingOuter = 80.0f;
+ constexpr uint64_t kMinimumPushUs = 150000;
+ 
+ bool IsRunning() {
+-    return GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0;
++    return TraumaCenterDisc::Running();
+ }
+ 
+ // The game's 4:3 picture fills the window's height and is centered, with black bars at the sides,
+@@ -181,7 +182,9 @@ float ReadGuestFloat(uint32_t address) {
+ // The game turns KPAD's position (-1..1) into picture coordinates in 0x8000E79C (X) and 0x8000E8A4 (Y):
+ //     x = (640 + kpadX * scale) / 2 + offsetX
+ //     y = (480 + kpadY * scale) / 2 + offsetY
+-// with scale, offsetX and offsetY kept at 0x80282B58, +4 and +8 (640, 0 and 0 by default). So one
++// with scale, offsetX and offsetY kept at 0x80282B58, +4 and +8 (640, 0 and 0 by default; on the
++// European disc the two functions are 0x80106B58 and 0x80106C54, and the three numbers 0x8038D508,
++// +4 and +8). So one
+ // KPAD unit is the same distance across and down, and the picture's height is only +-0.75.
+ // KPAD in turn sees this emulated remote's pointer about 1.30 times bigger across and 0.98 times
+ // down (measured with the [pointer] log: 211 still samples, error under 0.003), so the result is
+@@ -189,7 +192,7 @@ float ReadGuestFloat(uint32_t address) {
+ //
+ // Dónde debe apuntar el control para que el juego dibuje su puntero justo debajo del mouse.
+ void AimAtPicture(float gameX, float gameY, EmulatedInput& input) {
+-    constexpr uint32_t kPointerScreen = 0x80282B58u;
++    const uint32_t kPointerScreen = TraumaCenterDisc::Address(0x80282B58u, 0x8038D508u);
+     constexpr float kKpadPerGivenX = 1.3035f;
+     constexpr float kKpadPerGivenY = 0.9764f;
+     float scale = ReadGuestFloat(kPointerScreen);
+diff --git a/runtime/src/hle/game_mods/trauma_center_waits.cpp b/runtime/src/hle/game_mods/trauma_center_waits.cpp
+index 6df05f7..5134428 100644
+--- a/runtime/src/hle/game_mods/trauma_center_waits.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_waits.cpp
+@@ -1,5 +1,6 @@
+-// Trauma Center: Second Opinion (RKDEEB): two places where the game waits by spinning, made to wait
+-// for the next retrace instead.
++// Trauma Center: Second Opinion: places where the game waits by spinning, made to wait for the next
++// retrace instead. Both discs need them: the USA one (RKDEEB) and the European one (RKDP01), whose
++// functions are the same code at other addresses (each table below lists both).
+ //
+ // On the Wii, the OS takes the processor away from a thread whenever a more important one is ready
+ // (on every retrace, when a disc read finishes...), so a thread can wait by checking a flag over and
+@@ -12,7 +13,7 @@
+ // que un hilo puede esperar revisando una bandera una y otra vez. En WiiCompiled los hilos solo
+ // cambian cuando uno espera a través del sistema, así que ese hilo se queda con el procesador y el
+ // juego se congela. Cada función de abajo hace lo mismo que el código del juego, pero espera el
+-// siguiente retrace donde el juego daba vueltas.
++// siguiente retrace donde el juego daba vueltas. Sirven para los dos discos, el de EE. UU. y el europeo.
+ 
+ #include "guest_abi/cpu_context.h"
+ #include "guest_abi/dispatch.h"
+@@ -21,6 +22,7 @@
+ #include "runtime_log.h"
+ #include "foreign_game_options.h"
+ #include "trauma_center_comfort.h"
++#include "trauma_center_disc.h"
+ 
+ #include <SDL3/SDL_keyboard.h>
+ 
+@@ -33,8 +35,6 @@
+ namespace TraumaCenterWaits {
+ namespace {
+ 
+-constexpr uint32_t kVIWaitForRetrace = 0x80144418u;
+-
+ // Calls a function of the game with up to four arguments and gives back r3.
+ uint32_t Call(uint32_t function, CpuContext* ctx, std::initializer_list<uint32_t> arguments) {
+     uint32_t reg = 3;
+@@ -46,26 +46,36 @@ uint32_t Call(uint32_t function, CpuContext* ctx, std::initializer_list<uint32_t
+ }
+ 
+ void WaitForRetrace(CpuContext* ctx) {
+-    InvokeIndirectCpu(kVIWaitForRetrace, ctx);
++    InvokeIndirectCpu(TraumaCenterDisc::Address(0x80144418u, 0x8018D060u), ctx); // VIWaitForRetrace
+ }
+ 
+ // ---------------------------------------------------------------- the sound streaming thread
+ //
+-// The thread at 0x8006F8B0 (started by cadThread.cpp's helper 0x80016A08 right after AIInit and
+-// AXInit) checks three sound slots forever and never blocks. One pass:
+-//   0x803A76E4  a sound whose record (+0x38) is marked done (+0x4C == 1): its channel's state byte
+-//               (0x803A76A0 + the channel at +9) becomes 2 and the mark is cleared;
+-//   0x803A76E0  the same, once 0x801FE570 (the channel's two records, second argument 1) returns 1,
+-//               and then +0xA becomes 2 too;
+-//   0x803A76E8  the same as the one before, with the second argument 0.
+-
+-constexpr uint32_t kDoneSlot = 0x803A76E4u;
+-constexpr uint32_t kFirstStreamSlot = 0x803A76E0u;
+-constexpr uint32_t kSecondStreamSlot = 0x803A76E8u;
+-constexpr uint32_t kChannelStates = 0x803A76A0u;
+-constexpr uint32_t kStreamRecords = 0x802B1490u;  // 0xD8 bytes per channel
+-constexpr uint32_t kStreamRequests = 0x802B1728u; // 0x2C bytes per channel
+-constexpr uint32_t kStreamStep = 0x801FE570u;
++// The thread (started by cadThread.cpp's helper right after AIInit and AXInit) checks three sound
++// slots forever and never blocks. One pass:
++//   done slot           a sound whose record (+0x38) is marked done (+0x4C == 1): its channel's state
++//                       byte (channel states + the channel at +9) becomes 2 and the mark is cleared;
++//   first stream slot   once the stream step (the channel's record and request, second argument 1)
++//                       returns 1, +0xA becomes 2 and the mark is cleared; the USA disc also sets the
++//                       channel's state byte to 2 there, the European disc does not;
++//   second stream slot  the same as the one before, with the second argument 0.
++// The European disc's records are 0xE0 bytes long, the USA disc's 0xD8.
++
++struct SoundThread {
++    uint32_t doneSlot;
++    uint32_t firstStreamSlot;
++    uint32_t secondStreamSlot;
++    uint32_t channelStates;
++    uint32_t streamRecords;
++    uint32_t recordSize;
++    uint32_t streamRequests; // 0x2C bytes per channel on both discs
++    uint32_t streamStep;
++    bool streamEndMarksChannel;
++};
++
++//                                       done         first        second       states       records    size   requests     step         marks
++constexpr SoundThread kUsaSoundThread{   0x803A76E4u, 0x803A76E0u, 0x803A76E8u, 0x803A76A0u, 0x802B1490u, 0xD8u, 0x802B1728u, 0x801FE570u, true};
++constexpr SoundThread kEuropeSoundThread{0x80460874u, 0x80460870u, 0x80460878u, 0x80460868u, 0x8037FD80u, 0xE0u, 0x80380030u, 0x80255928u, false};
+ constexpr uint8_t kStateFinished = 2;
+ 
+ // The record of the sound a slot points at, or 0 when the slot is empty or the sound is not done.
+@@ -78,51 +88,71 @@ uint32_t DoneRecord(uint32_t slot) {
+     return Memory::Read8(record + 0x4Cu) == 1 ? record : 0;
+ }
+ 
+-void MarkFinished(uint32_t record) {
+-    Memory::Write8(kChannelStates + Memory::Read8(record + 0x09u), kStateFinished);
+-    Memory::Write8(record + 0x4Cu, 0);
++void MarkChannelFinished(const SoundThread& thread, uint32_t record) {
++    Memory::Write8(thread.channelStates + Memory::Read8(record + 0x09u), kStateFinished);
+ }
+ 
+-void CheckStream(uint32_t slot, uint32_t secondArgument, CpuContext* ctx) {
++void CheckStream(const SoundThread& thread, uint32_t slot, uint32_t secondArgument, CpuContext* ctx) {
+     const uint32_t record = DoneRecord(slot);
+     if (record == 0) {
+         return;
+     }
+     const uint32_t channel = Memory::Read8(record + 0x09u);
+-    const uint32_t finished = Call(kStreamStep, ctx,
+-                                   {kStreamRecords + channel * 0xD8u, secondArgument,
+-                                    kStreamRequests + channel * 0x2Cu, 0});
++    const uint32_t finished = Call(thread.streamStep, ctx,
++                                   {thread.streamRecords + channel * thread.recordSize, secondArgument,
++                                    thread.streamRequests + channel * 0x2Cu, 0});
+     if (finished != 1) {
+         return;
+     }
+     Memory::Write8(record + 0x0Au, kStateFinished);
+-    MarkFinished(record);
++    if (thread.streamEndMarksChannel) {
++        MarkChannelFinished(thread, record);
++    }
++    Memory::Write8(record + 0x4Cu, 0);
++}
++
++// One pass of the thread's loop, as the game does it.
++void CheckSounds(const SoundThread& thread, CpuContext* ctx) {
++    if (const uint32_t record = DoneRecord(thread.doneSlot)) {
++        MarkChannelFinished(thread, record);
++        Memory::Write8(record + 0x4Cu, 0);
++    }
++    CheckStream(thread, thread.firstStreamSlot, 1, ctx);
++    CheckStream(thread, thread.secondStreamSlot, 0, ctx);
+ }
+ 
+ // ---------------------------------------------------------------- loading a file and waiting for it
+ //
+-// 0x8000BCDC (cadFile.cpp, line 0x1BB) loads a file and returns its data. When the file is already
+-// in memory (0x8011A7E8 finds it) it answers at once; otherwise 0x8000BE60 starts a read and returns
+-// its request, and the function spins until bit 0 of the request's first word says the read is done.
++// cadFile.cpp's loader takes a file's name and returns its data. When the file is already in memory
++// (find loaded) it answers at once; otherwise start load starts a read and returns its request, and the
++// function spins until bit 0 of the request's first word says the read is done.
+ //   request +0x40  the size, written to *r4 when r4 is not 0
+ //   request +0x4C  the data, returned
+-// 0x8000C354 allocates and 0x8000C444 frees (both cadFile.cpp's own); 0x80094A58 records the source
+-// line for the allocator.
++// Allocate and free are cadFile.cpp's own; note source line records "cadFile.cpp" and the line for
++// the allocator (0x1BB on the USA disc, 0x1BF on the European one).
+ 
+-constexpr uint32_t kCadFileName = 0x802284D8u; // "cadFile.cpp"
+-constexpr uint32_t kNoteSourceLine = 0x80094A58u;
+-constexpr uint32_t kAllocate = 0x8000C354u;
+-constexpr uint32_t kFree = 0x8000C444u;
+-constexpr uint32_t kFindLoaded = 0x8011A7E8u;
+-constexpr uint32_t kStartLoad = 0x8000BE60u;
++struct FileLoader {
++    uint32_t fileName; // "cadFile.cpp"
++    uint32_t sourceLine;
++    uint32_t noteSourceLine;
++    uint32_t allocate;
++    uint32_t free;
++    uint32_t findLoaded;
++    uint32_t startLoad;
++};
++
++//                                     name         line    note         allocate     free         find         start
++constexpr FileLoader kUsaFileLoader{   0x802284D8u, 0x1BBu, 0x80094A58u, 0x8000C354u, 0x8000C444u, 0x8011A7E8u, 0x8000BE60u};
++constexpr FileLoader kEuropeFileLoader{0x80288058u, 0x1BFu, 0x8001F928u, 0x800FE414u, 0x800FE478u, 0x800B2144u, 0x800FA19Cu};
+ 
+ } // namespace
+ } // namespace TraumaCenterWaits
+ 
+-// 0x8006F8B0: the sound streaming thread's entry. It never returns, like the original.
++// The sound streaming thread's entry (USA disc 0x8006F8B0, European disc 0x800B2848). It never
++// returns, like the original.
+ namespace TraumaCenterWaits {
+ namespace {
+-// The main loop's flags: bit 0x2 stops the game's own work (a pause).
++// The USA disc's main loop flags: bit 0x2 stops the game's own work (a pause).
+ constexpr uint32_t kMainLoopFlags = 0x803A73FCu; // -0x72C4(r13)
+ 
+ // Stops the game while its window is in the background, the way the game pauses itself while it
+@@ -131,6 +161,8 @@ constexpr uint32_t kMainLoopFlags = 0x803A73FCu; // -0x72C4(r13)
+ // itself is left to the game. Called once a frame from the sound thread's loop below.
+ //
+ // Pausa el juego mientras su ventana está en segundo plano (F10, Controller settings).
++//
++// Only on the USA disc for now, like the mods it runs next to (trauma_center_comfort.cpp).
+ void PauseWhileInBackground() {
+     constexpr uint32_t kPauseCounter = 0x803A6740u; // -0x7F80(r13)
+     static bool s_pausedHere = false;
+@@ -164,26 +196,32 @@ extern "C" void TraumaCenterSoundThreadLoop(CpuContext* ctx) {
+     for (;;) {
+         PauseWhileInBackground();
+         TraumaCenterComfort::OnRetrace();
+-        if (const uint32_t record = DoneRecord(kDoneSlot)) {
+-            MarkFinished(record);
+-        }
+-        CheckStream(kFirstStreamSlot, 1, ctx);
+-        CheckStream(kSecondStreamSlot, 0, ctx);
++        CheckSounds(kUsaSoundThread, ctx);
+         WaitForRetrace(ctx);
+     }
+ }
+ FOREIGN_GAME_WRAPPER(RKDEEB, 8006F8B0, TraumaCenterSoundThreadLoop);
+ 
+-// 0x8000BCDC: load a file (r3 its name, r5 passed along) and wait for it; the size goes to *r4.
+-extern "C" void TraumaCenterLoadFile(CpuContext* ctx) {
++extern "C" void TraumaCenterEuropeSoundThreadLoop(CpuContext* ctx) {
+     using namespace TraumaCenterWaits;
++    for (;;) {
++        CheckSounds(kEuropeSoundThread, ctx);
++        WaitForRetrace(ctx);
++    }
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800B2848, TraumaCenterEuropeSoundThreadLoop);
++
++// Load a file (r3 its name, r5 passed along) and wait for it; the size goes to *r4.
++namespace TraumaCenterWaits {
++namespace {
++void LoadFile(const FileLoader& loader, CpuContext* ctx) {
+     const uint32_t name = ctx->gpr[3];
+     const uint32_t sizeOut = ctx->gpr[4];
+     const uint32_t extra = ctx->gpr[5];
+ 
+-    Call(kNoteSourceLine, ctx, {kCadFileName, 0x1BBu});
+-    const uint32_t block = Call(kAllocate, ctx, {0x50u});
+-    const uint32_t found = Call(kFindLoaded, ctx, {name, block + 0x40u, extra});
++    Call(loader.noteSourceLine, ctx, {loader.fileName, loader.sourceLine});
++    const uint32_t block = Call(loader.allocate, ctx, {0x50u});
++    const uint32_t found = Call(loader.findLoaded, ctx, {name, block + 0x40u, extra});
+     Memory::Write32(block + 0x4Cu, found);
+ 
+     uint32_t request = block;
+@@ -191,7 +229,7 @@ extern "C" void TraumaCenterLoadFile(CpuContext* ctx) {
+         Memory::Write32(sizeOut, Memory::Read32(block + 0x40u)); // the game does not check r4 here
+     } else {
+         // Like the game, the block allocated above is not freed on this path.
+-        request = Call(kStartLoad, ctx, {name, extra});
++        request = Call(loader.startLoad, ctx, {name, extra});
+         while ((Memory::Read32(request) & 1u) == 0) {
+             WaitForRetrace(ctx);
+         }
+@@ -200,11 +238,22 @@ extern "C" void TraumaCenterLoadFile(CpuContext* ctx) {
+         }
+     }
+     const uint32_t data = Memory::Read32(request + 0x4Cu);
+-    Call(kFree, ctx, {request});
++    Call(loader.free, ctx, {request});
+     ctx->gpr[3] = data;
+ }
++} // namespace
++} // namespace TraumaCenterWaits
++
++extern "C" void TraumaCenterLoadFile(CpuContext* ctx) {
++    TraumaCenterWaits::LoadFile(TraumaCenterWaits::kUsaFileLoader, ctx);
++}
+ FOREIGN_GAME_WRAPPER(RKDEEB, 8000BCDC, TraumaCenterLoadFile);
+ 
++extern "C" void TraumaCenterEuropeLoadFile(CpuContext* ctx) {
++    TraumaCenterWaits::LoadFile(TraumaCenterWaits::kEuropeFileLoader, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800FA028, TraumaCenterEuropeLoadFile);
++
+ // KPADInit waits for the Wii Remote's Bluetooth with `while (WPADGetStatus() != 3) {}`. On the Wii the
+ // Bluetooth module answered from its own interrupts during that loop; here the game only moves on at
+ // an OS wait, so the loop would spin forever. This is WPADGetStatus (a jump to WUDGetStatus): it reads
+@@ -213,23 +262,26 @@ FOREIGN_GAME_WRAPPER(RKDEEB, 8000BCDC, TraumaCenterLoadFile);
+ //
+ // KPADInit espera el Bluetooth del Wii Remote dando vueltas sin pausa. Aquí, solo cuando la pregunta
+ // viene de KPADInit y todavía no está listo, se espera un retrazado para que el Bluetooth avance.
++//
++// USA disc: WPADGetStatus 0x8016A828, the status byte 0x8031BE28, KPADInit's loop 0x80177328.
++// European disc: WPADGetStatus 0x8019282C, the status byte 0x8041F608, KPADInit's loop 0x80171588.
+ namespace TraumaCenterWaits {
+ namespace {
+-constexpr uint32_t kBluetoothStatus = 0x8031BE28u; // the byte WUDGetStatus reads
+ constexpr uint32_t kBluetoothReady = 3;
+-constexpr uint32_t kKPADInitWaitLoop = 0x80177328u; // where KPADInit's loop comes back to
+ 
+ int32_t BluetoothStatus() {
+-    return static_cast<int8_t>(Memory::Read8(kBluetoothStatus));
++    const uint32_t statusByte = TraumaCenterDisc::Address(0x8031BE28u, 0x8041F608u); // the byte WUDGetStatus reads
++    return static_cast<int8_t>(Memory::Read8(statusByte));
+ }
+ } // namespace
+ } // namespace TraumaCenterWaits
+ 
+ extern "C" void TraumaCenterWPADGetStatus(CpuContext* ctx) {
+     using namespace TraumaCenterWaits;
++    const uint32_t kpadInitWaitLoop = TraumaCenterDisc::Address(0x80177328u, 0x80171588u); // where KPADInit's loop comes back to
+     const uint32_t returnAddress = ctx->lr;
+     int32_t status = BluetoothStatus();
+-    if (status != static_cast<int32_t>(kBluetoothReady) && returnAddress == kKPADInitWaitLoop) {
++    if (status != static_cast<int32_t>(kBluetoothReady) && returnAddress == kpadInitWaitLoop) {
+         WaitForRetrace(ctx);
+         status = BluetoothStatus();
+     }
+@@ -237,6 +289,7 @@ extern "C" void TraumaCenterWPADGetStatus(CpuContext* ctx) {
+     ctx->gpr[3] = static_cast<uint32_t>(status);
+ }
+ FOREIGN_GAME_WRAPPER(RKDEEB, 8016A828, TraumaCenterWPADGetStatus);
++FOREIGN_GAME_WRAPPER(RKDP01, 8019282C, TraumaCenterWPADGetStatus);
+ 
+ // PPCMfhid2 reads the CPU's HID2 register. THPVideoDecode, the movie decoder, checks its locked-cache
+ // bit (0x10000000) and refuses to decode a frame without it: the opening movie then shows only its
+@@ -248,3 +301,4 @@ extern "C" void TraumaCenterPPCMfhid2(CpuContext* ctx) {
+     ctx->gpr[3] = ctx->hid2 | kLockedCacheEnabled;
+ }
+ FOREIGN_GAME_WRAPPER(RKDEEB, 80134C9C, TraumaCenterPPCMfhid2);
++FOREIGN_GAME_WRAPPER(RKDP01, 8012BFA8, TraumaCenterPPCMfhid2);
+diff --git a/runtime/src/hle/gx/gx_transform.cpp b/runtime/src/hle/gx/gx_transform.cpp
+index da657c9..7fe4b3b 100644
+--- a/runtime/src/hle/gx/gx_transform.cpp
++++ b/runtime/src/hle/gx/gx_transform.cpp
+@@ -6,6 +6,7 @@
+ #include "hle_stubs.h"
+ #include "aurora_events.h"
+ #include "guest_abi/guest_region.h"
++#include "trauma_center_disc.h"
+ 
+ #include <cmath>
+ #include <unordered_map>
+@@ -169,7 +170,7 @@ static void ReplaceCameraAspect(uint32_t address, float passedIn, float replacem
+ // flat drawing is already narrowed to the 4:3 picture), so the suture landed beside the arm. For that
+ // game the camera is only widened on its way to the GPU (WidenOnTheGpu, below).
+ static bool WidensOnlyOnTheGpu() {
+-    return GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0;
++    return TraumaCenterDisc::Running();
+ }
+ 
+ extern "C" void MTX__C_MTXPerspective_8019aa60(uint32_t ma, float fovY, float aspect, float n, float f) {
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+index 3782e61..e4c9ae4 100644
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -4,6 +4,7 @@
+ #include "bluetooth/emulated_remote_host.h"
+ #include "foreign_game_options.h"
+ #include "guest_abi/guest_region.h"
++#include "trauma_center_disc.h"
+ #include "gx_worker.h"
+ #include "audio_backend.h"
+ #include "aurora_events.h"
+@@ -1451,7 +1452,7 @@ void DrawGraphicsSettings() {
+     // The aspect, force-aspect and bloom settings below drive Mario Kart Wii's own screens and
+     // effects. Another game has neither, so it gets the one choice that does something for it.
+     const bool foreignGame = GuestRegion::IsForeignGame();
+-    if (foreignGame && GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0) {
++    if (foreignGame && TraumaCenterDisc::Running()) {
+         DrawTraumaCenterPictureSettings();
+     } else if (foreignGame) {
+         if (ImGui::BeginCombo("Picture", g_widescreen ? "Wide (fills the window)" : "Original (4:3)")) {
