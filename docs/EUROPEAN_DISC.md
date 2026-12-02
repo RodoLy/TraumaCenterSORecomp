@@ -113,16 +113,35 @@ Las que usan los parches `trauma-center-*`. ✓ = revisada a mano leyendo las do
 | `0x800204C8` | `0x8010A33C` | menú del título, opción 2 / title menu, item 2 | same calls, built differently |  |
 | `0x8000F120` | `0x800F77F4` | fin de cada cuadro / end of each frame | same calls, built differently | ✓ |
 
-### Qué falta para jugarla
+### Cómo se prepara
 
-1. Las tablas del SDK para el runtime (`wiicompiled/RKDP01-*-addresses.txt`, con
-   `tools/port_addresses.py`), el manifiesto `wiicompiled/RKDP01.yml` y su mapa.
-2. Que `play.ps1`, el empaquetado y el runtime acepten `RKDP01` además de `RKDEEB`.
-3. El idioma: el runtime ya contesta `SCGetLanguage` desde `[console] language` (se hizo para Animal
-   Parade); falta conectarlo en la dirección del ejecutable europeo.
-4. 60 Hz: que el juego europeo corra a 60 Hz como el de EE. UU.
-5. Los mods: los números de paso del título, el parche de esperas (estructuras de otro tamaño) y los
-   textos de controles en español, en los archivos y posiciones del disco europeo.
+Un solo paquete compila los dos discos. `play.ps1` lee el código del disco y usa su proyecto:
+`projects/trauma-center-so` para `RKDEEB` y `projects/trauma-center-so-europe` para `RKDP01`.
+
+- **Un runtime, dos tablas.** `patches/wiicompiled/second-foreign-game.patch` le da al runtime una
+  segunda columna de juego externo (`Id::SecondForeignGame`), con su propia tabla de direcciones, sus
+  datos y su IOS. El manifiesto `wiicompiled/RKDP01.yml` pide esa columna con `foreign_build: 2`, y el
+  traductor la escribe en la compilación. Así el runtime precompilado sirve para los dos y GitHub no
+  compila nada dos veces.
+- **Las tablas del SDK** (`wiicompiled/RKDP01-*-addresses.txt`) se pasaron desde las de EE. UU. con
+  `tools/port_addresses.py --target-id RKDP01`; 11 filas se terminaron a mano porque el SDK europeo es
+  más nuevo (el AX de sonido, VI y NAND). `tests/test_wiicompiled_addresses.py` comprueba cada fila
+  contra el `main.dol` europeo (`TC_SO_EUROPE_DOL`).
+- **`tools/export_wiicompiled_layer.py`** escribe las dos columnas: `foreign_game_*` y
+  `second_foreign_game_*`, más `native-europe/natives.cpp`. El disco europeo arranca con IOS21 (su
+  TMD) y su arena de MEM1 empieza en 0x80474E60.
+- **60 Hz.** El formato de TV es PAL, como en una consola europea, y `SCGetEuRgb60Mode` (que en este
+  disco está en 0x8018572C) contesta 60 Hz, así que el juego corre a 60 cuadros por segundo.
+- **El idioma.** `SCGetLanguage` contesta `[console] language` de `Config.toml`, que se elige en
+  F10 > Graphics > Language. Con el disco de EE. UU. (que solo tiene inglés) contesta siempre inglés y
+  la opción no aparece (`trauma-center-language-europe-only.patch`).
+
+### Qué falta
+
+Los mods del port todavía no corren con el disco europeo: cada uno revisa que el juego sea `RKDEEB`.
+Para pasarlos hacen falta los números de paso del título, el parche de esperas (estructuras de otro
+tamaño) y los textos de controles en español, en los archivos y posiciones del disco europeo. La
+primera prueba es que el disco europeo se prepare y llegue al título sin ellos.
 
 ## English
 
@@ -173,13 +192,31 @@ against both discs.
 The bilingual table in the Spanish section lists the addresses the `trauma-center-*` patches use.
 ✓ = checked by hand, reading both builds.
 
-### What is left to play it
+### How it is built
 
-1. The SDK tables for the runtime (`wiicompiled/RKDP01-*-addresses.txt`, with
-   `tools/port_addresses.py`), the `wiicompiled/RKDP01.yml` manifest and its map.
-2. `play.ps1`, the packaging and the runtime accepting `RKDP01` as well as `RKDEEB`.
-3. The language: the runtime already answers `SCGetLanguage` from `[console] language` (done for Animal
-   Parade); it needs hooking at the European executable's address.
-4. 60 Hz: the European game running at 60 Hz like the USA one.
-5. The mods: the title's step numbers, the waits patch (structures of another size) and the control
-   texts in Spanish, in the European disc's files and positions.
+One package builds both discs. `play.ps1` reads the disc's code and uses its project:
+`projects/trauma-center-so` for `RKDEEB` and `projects/trauma-center-so-europe` for `RKDP01`.
+
+- **One runtime, two tables.** `patches/wiicompiled/second-foreign-game.patch` gives the runtime a
+  second foreign game column (`Id::SecondForeignGame`), with its own address table, facts and IOS. The
+  `wiicompiled/RKDP01.yml` manifest asks for that column with `foreign_build: 2`, and the translator
+  writes it into the build. So the precompiled runtime serves both, and GitHub compiles nothing twice.
+- **The SDK tables** (`wiicompiled/RKDP01-*-addresses.txt`) were carried over from the USA ones with
+  `tools/port_addresses.py --target-id RKDP01`; 11 rows were finished by hand because the European SDK
+  is newer (AX sound, VI and NAND). `tests/test_wiicompiled_addresses.py` checks every row against the
+  European `main.dol` (`TC_SO_EUROPE_DOL`).
+- **`tools/export_wiicompiled_layer.py`** writes both columns: `foreign_game_*` and
+  `second_foreign_game_*`, plus `native-europe/natives.cpp`. The European disc boots under IOS21 (its
+  TMD) and its MEM1 arena starts at 0x80474E60.
+- **60 Hz.** The TV format is PAL, as on a European console, and `SCGetEuRgb60Mode` (at 0x8018572C on
+  this disc) answers 60 Hz, so the game runs at 60 frames a second.
+- **The language.** `SCGetLanguage` answers `[console] language` from `Config.toml`, chosen in
+  F10 > Graphics > Language. With the USA disc (English only) it always answers English and the choice
+  is not shown (`trauma-center-language-europe-only.patch`).
+
+### What is left
+
+The port's mods do not run with the European disc yet: each one checks that the game is `RKDEEB`.
+Carrying them over needs the title's step numbers, the waits patch (structures of another size) and
+the control texts in Spanish, in the European disc's files and positions. The first test is the
+European disc being prepared and reaching the title without them.
