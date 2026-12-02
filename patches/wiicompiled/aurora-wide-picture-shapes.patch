@@ -1,0 +1,193 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -187,6 +187,20 @@
+  * portrait, a story scene) turns it off, so they keep their shape with bars beside them.
+  */
+ void AuroraSetWidePictureStretchesBackgrounds(bool stretch);
++
++typedef enum _AuroraWideShape {
++  AURORA_WIDE_SHAPE_BARS = 0,    // The game's own 4:3 picture in the middle, between bars
++  AURORA_WIDE_SHAPE_WIDE = 1,    // A 3D scene shows more at the sides; flat drawings stay in the middle
++  AURORA_WIDE_SHAPE_ZOOM = 2,    // The whole picture enlarged evenly to the sides; its top and bottom are cut
++  AURORA_WIDE_SHAPE_STRETCH = 3, // The whole picture stretched sideways
++} AuroraWideShape;
++
++/**
++ * When pictures keep their shape (AuroraSetWidePictureStretchesBackgrounds off), how a wide frame shows
++ * the game's picture: flatFrames for a frame with no 3D model (a story scene, a menu, a notice; BARS,
++ * ZOOM or STRETCH), modelFrames for one with a 3D model (BARS or WIDE). By default BARS and WIDE.
++ */
++void AuroraSetWidePictureShapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames);
+ // Diagnostics: logs, for the next `frames` frames, where each draw lands in the 4:3 view
+ // ("draw-extent:" lines).
+ void AuroraLogDrawExtents(int frames);
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -53,6 +53,7 @@
+ 
+ namespace aurora::gx::fifo {
+ void set_wide_picture_stretches_backgrounds(bool stretch) noexcept;
++void set_wide_picture_shapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames) noexcept;
+ void log_draw_extents(int frames) noexcept;
+ }
+ 
+@@ -62,6 +63,10 @@
+   aurora::gx::fifo::set_wide_picture_stretches_backgrounds(stretch);
+ }
+ 
++void AuroraSetWidePictureShapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames) {
++  aurora::gx::fifo::set_wide_picture_shapes(flatFrames, modelFrames);
++}
++
+ void AuroraGetSurfaceSize(u32* width, u32* height) {
+   const auto windowSize = aurora::window::get_window_size();
+   if (width != nullptr) {
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -484,13 +484,27 @@
+ namespace fifo {
+ // Whether pictures keep their shape in a wide frame (AuroraSetWidePictureStretchesBackgrounds off).
+ bool wide_picture_keeps_shapes() noexcept;
++// How a frame without 3D models and one with them are shown (AuroraSetWidePictureShapes).
++AuroraWideShape flat_frame_shape() noexcept;
++AuroraWideShape model_frame_shape() noexcept;
+ } // namespace fifo
+ // When pictures keep their shape, a frame without 3D models - a title screen, a story scene, a menu,
+-// a notice - is a flat 4:3 picture that may carry text anywhere, so it is shown as it was, between
+-// bars, rather than enlarged or stretched. Decided from the frame before, as a draw cannot know what
+-// the rest of its frame will hold.
++// a notice - is a flat 4:3 picture that may carry text anywhere. The player picks how it is shown:
++// as it was, between bars (the default), enlarged evenly or stretched. A frame with 3D models shows
++// more of its scene at the sides (the default) or is cut to the 4:3 picture between bars as well.
++// Decided from the frame before, as a draw cannot know what the rest of its frame will hold.
++inline bool model_frame() noexcept { return g_gxState.meshDrawsLastFrame != 0; }
++inline AuroraWideShape frame_shape() noexcept {
++  return model_frame() ? fifo::model_frame_shape() : fifo::flat_frame_shape();
++}
++// Whether this frame is cut to the 4:3 picture in the middle, with bars beside it.
+ inline bool picture_only_frame() noexcept {
+-  return fifo::wide_picture_keeps_shapes() && g_gxState.meshDrawsLastFrame == 0;
++  return fifo::wide_picture_keeps_shapes() && frame_shape() == AURORA_WIDE_SHAPE_BARS;
++}
++// Whether this frame is a flat picture enlarged or stretched to the sides: every flat draw reaches them.
++inline bool flat_frame_fills_width() noexcept {
++  return fifo::wide_picture_keeps_shapes() && !model_frame() &&
++         (fifo::flat_frame_shape() == AURORA_WIDE_SHAPE_ZOOM || fifo::flat_frame_shape() == AURORA_WIDE_SHAPE_STRETCH);
+ }
+ void clear_static_texture_cache() noexcept;
+ void clear_copy_texture_cache() noexcept;
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -340,13 +340,21 @@
+   const float scaleY = static_cast<float>(targetHeight) / static_cast<float>(logicalFbHeight);
+ 
+   float left = static_cast<float>(logicalScissor.x) * scaleX;
+-  const float top = static_cast<float>(logicalScissor.y) * scaleY;
++  float top = static_cast<float>(logicalScissor.y) * scaleY;
+   float right = static_cast<float>(logicalScissor.x + logicalScissor.width) * scaleX;
+-  const float bottom = static_cast<float>(logicalScissor.y + logicalScissor.height) * scaleY;
++  float bottom = static_cast<float>(logicalScissor.y + logicalScissor.height) * scaleY;
+   // Wide picture keeps the game's own frame in the middle of a wider one, so a scissor that does not
+-  // span the frame moves towards the middle together with what it clips.
+-  if (const float wide = wide_picture_factor();
+-      wide > 1.f && static_cast<float>(logicalScissor.width) < static_cast<float>(logicalFbWidth) * WidePictureFullWidth) {
++  // span the frame moves towards the middle together with what it clips. A flat picture enlarged or
++  // stretched to the sides (flat_frame_fills_width) takes its scissors with it instead: they already
++  // reach as far sideways, and an enlarged one also grows from the middle up and down.
++  if (const float wide = wide_picture_factor(); wide > 1.f && flat_frame_fills_width()) {
++    if (fifo::flat_frame_shape() == AURORA_WIDE_SHAPE_ZOOM) {
++      const float middle = static_cast<float>(targetHeight) * 0.5f;
++      top = middle + (top - middle) * wide;
++      bottom = middle + (bottom - middle) * wide;
++    }
++  } else if (wide > 1.f &&
++             static_cast<float>(logicalScissor.width) < static_cast<float>(logicalFbWidth) * WidePictureFullWidth) {
+     const float middle = static_cast<float>(targetWidth) * 0.5f;
+     left = middle + (left - middle) / wide;
+     right = middle + (right - middle) / wide;
+@@ -466,8 +474,8 @@
+ gfx::ClipRect mapped_render_scissor() noexcept {
+   auto rect = has_scissor_offset() ? map_logical_scissor(offset_scissor().rect)
+                                    : map_logical_scissor(g_gxState.logicalScissor);
+-  // A frame that is only a flat picture (picture_only_frame) is cut to the 4:3 picture in the
+-  // middle, so nothing the game drew past its edges shows in the bars.
++  // A frame shown between bars (picture_only_frame) is cut to the 4:3 picture in the middle, so
++  // nothing the game drew past its edges - or the wide scene of a frame with 3D models - shows in them.
+   if (const float wide = wide_picture_factor(); wide > 1.f && picture_only_frame()) {
+     const auto targetWidth = static_cast<int32_t>(gfx::get_render_target_size().x);
+     const int32_t pictureWidth = static_cast<int32_t>(std::ceil(static_cast<float>(targetWidth) / wide));
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -493,6 +493,10 @@
+ // sideways as usual, and a draw that covers the whole picture is enlarged evenly instead (see
+ // shader_info.cpp).
+ static std::atomic_bool s_widePictureStretchesBackgrounds{true};
++// AuroraSetWidePictureShapes: how flat frames and frames with 3D models are shown when pictures keep
++// their shape.
++static std::atomic_int s_flatFrameShape{AURORA_WIDE_SHAPE_BARS};
++static std::atomic_int s_modelFrameShape{AURORA_WIDE_SHAPE_WIDE};
+ 
+ // The build assumes finite math, so the running minimum and maximum start from large numbers
+ // instead of infinity.
+@@ -508,9 +512,16 @@
+   edge = 0;
+   inner = 0.f;
+   const bool keepShapes = !s_widePictureStretchesBackgrounds.load(std::memory_order_relaxed);
+-  if (picture_only_frame()) {
++  const bool modelFrameBetweenBars = picture_only_frame() && model_frame();
++  if (picture_only_frame() && !modelFrameBetweenBars) {
+     return false;
+   }
++  // A flat picture enlarged or stretched to the sides: every draw in it reaches them, and when it is
++  // enlarged, every draw grows evenly (shader_info.cpp), so the picture keeps its shape as a whole.
++  if (flat_frame_fills_width()) {
++    coversPicture = fifo::flat_frame_shape() == AURORA_WIDE_SHAPE_ZOOM;
++    return true;
++  }
+   // A game that keeps its pictures' shape draws its bands a little past the edges (a line that runs
+   // to 1.2); such a band still spans the picture.
+   const float farthest = keepShapes ? 2.f : 1.1f;
+@@ -587,6 +598,13 @@
+   // end piece.
+   constexpr float kOnEdge = 0.985f;
+   constexpr float kPastEdge = 1.03f;
++  // A frame with 3D models cut to the 4:3 picture keeps its bands and its full-picture drawings in
++  // the middle, as they were. Only the scene drawn back from a copy, which is as wide as the frame,
++  // still has to reach both sides to line up with the scene around it.
++  if (modelFrameBetweenBars) {
++    coversPicture = false;
++    return fills && fillsHeight && g_gxState.texCopiesThisFrame > 0;
++  }
+   if (keepShapes && !fills) {
+     if (leftmost <= -kOnEdge && leftmost >= -kPastEdge) {
+       edge = -1;
+@@ -1315,4 +1333,24 @@
+   s_widePictureStretchesBackgrounds.store(stretch, std::memory_order_relaxed);
+ }
+ 
++AuroraWideShape flat_frame_shape() noexcept {
++  return static_cast<AuroraWideShape>(s_flatFrameShape.load(std::memory_order_relaxed));
++}
++
++AuroraWideShape model_frame_shape() noexcept {
++  return static_cast<AuroraWideShape>(s_modelFrameShape.load(std::memory_order_relaxed));
++}
++
++void set_wide_picture_shapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames) noexcept {
++  // A flat frame has no scene to show more of, and a frame with models is not enlarged or stretched.
++  if (flatFrames != AURORA_WIDE_SHAPE_ZOOM && flatFrames != AURORA_WIDE_SHAPE_STRETCH) {
++    flatFrames = AURORA_WIDE_SHAPE_BARS;
++  }
++  if (modelFrames != AURORA_WIDE_SHAPE_BARS) {
++    modelFrames = AURORA_WIDE_SHAPE_WIDE;
++  }
++  s_flatFrameShape.store(flatFrames, std::memory_order_relaxed);
++  s_modelFrameShape.store(modelFrames, std::memory_order_relaxed);
++}
++
+ } // namespace aurora::gx::fifo
