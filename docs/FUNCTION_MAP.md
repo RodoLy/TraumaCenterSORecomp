@@ -62,7 +62,8 @@ mano:
 `main.dol` es más grande (0x354560 contra 0x281920 bytes) y tiene 8220
 funciones, con 2133 en `extabindex` contra 39 del USA: está compilado de otra
 manera, no solo corrido de lugar. Pasar el mapa del USA al europeo será
-emparejar funciones por su código, no sumar un desplazamiento.
+emparejar funciones por su código, no sumar un desplazamiento. Eso ya se hizo: ver
+[EUROPEAN_DISC.md](EUROPEAN_DISC.md).
 
 ---
 
@@ -122,4 +123,5 @@ Animal Parade (`OSInitContext`, `__OSGetInterruptHandler`, `IPCGetBufferHi`,
 `main.dol` is bigger (0x354560 against 0x281920 bytes) and has 8220 functions,
 with 2133 in `extabindex` against the USA's 39: it was built differently, not
 just shifted. Carrying the USA map over to the European disc will mean pairing
-functions by their code, not adding an offset.
+functions by their code, not adding an offset. That is done now: see
+[EUROPEAN_DISC.md](EUROPEAN_DISC.md).
