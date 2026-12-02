@@ -1,0 +1,59 @@
+# Where this game keeps what WiiCompiled's native audio looks for at Mario Kart Wii's addresses.
+# Dónde guarda este juego lo que el audio nativo de WiiCompiled busca en las direcciones de Mario Kart Wii.
+#
+# The columns are those of RKDP01-os-addresses.txt; tests/test_wiicompiled_addresses.py checks every row.
+# Las columnas son las de RKDP01-os-addresses.txt.
+#
+# Carried over from the USA disc's table (RKDEEB) with tools/port_addresses.py, then finished by hand
+# where the European disc's newer SDK differs (docs/EUROPEAN_DISC.md); every row is checked by
+# tests/test_wiicompiled_addresses.py.
+# Pasado de la tabla del disco de EE. UU. (RKDEEB) con tools/port_addresses.py y terminado a mano donde
+# el SDK más nuevo del disco europeo cambia; cada fila la comprueba tests/test_wiicompiled_addresses.py.
+#
+# WiiCompiled runs AX translated and replaces what is below it (DSP and AI). Its DSP builds AX's task
+# itself, so it needs the task, AX's microcode and the four callbacks the task points at. In this game
+# __AXOutInitDSP (0x8015AC88) fills the task with the callbacks in the same order, but its DRAM is
+# 0x50 bytes after the task and 0x2000 bytes long at DSP address 0, where Mario Kart Wii's is 0x40
+# bytes at 0xCD2. The microcode is the old AX of the first Wii games (checksum 0xFA450138), which
+# WiiCompiled's mixer already knows.
+# En este juego la DRAM de la tarea es distinta (0x2000 bytes en la dirección 0 del DSP) y el
+# microcódigo es el AX viejo de los primeros juegos de Wii (checksum 0xFA450138), que WiiCompiled ya
+# conoce.
+#
+# covers: runtime/src/hle/audio
+
+# ---------------------------------------------------------------- AXOut.c: the callbacks of AX's DSP task
+0x8012B830  -           AXFXReverbStdExpCallback: this game uses AXFXReverbHi instead, which stays translated  -
+0x80126948  0x8012995C  __AXDSPInitCallback (the task's init_cb, at 0x28)  name
+0x80126954  0x801299CC  __AXDSPResumeCallback (res_cb, at 0x2C)         name
+0x801269A8  0x801299BC  __AXDSPRequestCallback (done_cb, at 0x30)       name
+0x801269B8  0x801299CC  the next function, four bytes long (req_cb, at 0x34); neither map names it  __AXOutInitDSP
+
+# ---------------------------------------------------------------- AXOut.c: the task and its microcode
+0x802F81A0  0x803B48A0  AX's DSP task                                   __AXOutInitDSP
+0x8027F820  0x8031B140  AX's microcode, which the task loads into the DSP's IRAM  __AXOutInitDSP
+0x802F8200  0x803B4900  the DRAM the task sends the DSP (0x60 bytes after the task, as in Mario Kart Wii; 0x50 on the USA disc)  __AXOutInitDSP
+0x80385800  0x8045FC38  the DSP's start address for the microcode       __AXOutInitDSP
+0x80385802  0x8045FC3A  the DSP's resume address                        __AXOutInitDSP
+0x80385804  0x8045FC3C  the microcode's length                          __AXOutInitDSP
+0x80386524  0x80460CB4  a flag __AXOutInitDSP clears before it adds the task  __AXDSPRequestCallback
+0x80386528  0x80460CB8  set by __AXDSPInitCallback once the DSP runs AX; __AXOutInitDSP waits on it  __AXDSPInitCallback
+
+# ---------------------------------------------------------------- ai.c
+0x80386448  0x80460BD8  the flag AIInit sets                            AIInit
+0x8038644C  0x80460BDC  whether the DMA callback is running             __AIDHandler
+0x8038647C  0x80460C0C  whether the DMA callback runs on its own stack  __AICallbackStackSwitch
+0x80386480  0x80460C10  the DMA callback                                __AIDHandler
+
+# ---------------------------------------------------------------- dsp.c, dsp_task.c
+0x80386608  0x80460D90  the flag DSPInit sets                           DSPCheckInit
+0x80386610  0x80460D98  whether DSPAssertTask has a task waiting        DSPAssertTask
+0x80386614  0x80460D9C  the task DSPAssertTask asked for                DSPAssertTask
+0x80386618  0x80460DA0  the next word, which DSPInit clears             DSPInit
+0x8038661C  0x80460DA4  __DSP_curr_task                                 DSPInit
+0x80386620  0x80460DA8  __DSP_first_task                                DSPAddTask
+0x80386624  0x80460DAC  the task that runs                              DSPAssertTask
+
+# ---------------------------------------------------------------- AXFXReverbStdExp (.sdata2)
+0x80388588  -           1.0 for AXFXReverbStdExpCallback, which this game does not have  -
+0x8038858C  -           0.6 for AXFXReverbStdExpCallback, which this game does not have  -

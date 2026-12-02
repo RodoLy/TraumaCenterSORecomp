@@ -27,10 +27,18 @@ main.dol, so a wrong guess cannot slip through.
 Cada fila escrita aquí la vuelve a comprobar tests/test_wiicompiled_addresses.py contra el main.dol de este
 juego, así que una suposición equivocada no puede colarse.
 
+The same carries the tables from the USA disc to the European one (RKDP01), whose symbols.txt has the
+USA names from tools/match_functions.py.
+Lo mismo pasa las tablas del disco de EE. UU. al europeo.
+
 Usage / Uso:
     python3 tools/port_addresses.py --reference-dol ../AnimalParade/orig/RBIEE9/sys/main.dol \\
         --reference-symbols ../AnimalParade/config/RBIEE9/symbols.txt \\
         ../AnimalParade/wiicompiled/RBIEE9-os-addresses.txt > wiicompiled/RKDEEB-os-addresses.txt
+    python3 tools/port_addresses.py --reference-dol orig/RKDEEB/sys/main.dol \\
+        --reference-symbols config/RKDEEB/symbols.txt --reference-id RKDEEB --target-id RKDP01 \\
+        --dol orig/RKDP01/sys/main.dol --symbols config/RKDP01/symbols.txt \\
+        wiicompiled/RKDEEB-os-addresses.txt > wiicompiled/RKDP01-os-addresses.txt
 """
 
 import argparse
@@ -280,13 +288,18 @@ def _through(
 
 
 def port_table(
-    text: str, reference: Game, target: Game, reference_id: str, names_found: dict[int, str]
+    text: str,
+    reference: Game,
+    target: Game,
+    reference_id: str,
+    names_found: dict[int, str],
+    target_id: str = GAME_ID,
 ) -> tuple[str, int, int]:
     """The table with this game's addresses in column 2; also how many rows were ported and left."""
     lines, ported, left = [], 0, 0
     for line in text.splitlines():
         if not line.startswith("0x"):
-            lines.append(line.replace(reference_id, GAME_ID))
+            lines.append(line.replace(reference_id, target_id))
             continue
         row = COLUMNS.split(line.strip(), maxsplit=3)
         address, evidence = port_row(row, reference, target, names_found)
@@ -305,6 +318,9 @@ def main() -> int:
     parser.add_argument("--reference-dol", type=Path, required=True, help="the other game's main.dol")
     parser.add_argument("--reference-symbols", type=Path, required=True, help="its symbols.txt")
     parser.add_argument("--reference-id", default="RBIEE9", help="its game ID (default: RBIEE9)")
+    parser.add_argument(
+        "--target-id", default=GAME_ID, help=f"the game ID written in the comments (default: {GAME_ID})"
+    )
     parser.add_argument("--dol", type=Path, default=MAIN_DOL_PATH)
     parser.add_argument("--symbols", type=Path, default=SYMBOLS_PATH)
     parser.add_argument(
@@ -323,6 +339,7 @@ def main() -> int:
         target,
         arguments.reference_id,
         names_found,
+        arguments.target_id,
     )
     sys.stdout.write(text)
     print(f"{arguments.table.name}: {ported} rows ported, {left} left for a person", file=sys.stderr)

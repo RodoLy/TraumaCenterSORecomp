@@ -1,4 +1,4 @@
-"""The tables wiicompiled/RKDEEB-*-addresses.txt, checked against the real main.dol and WiiCompiled's sources.
+"""The tables wiicompiled/RK*-*-addresses.txt, checked against each disc's main.dol and WiiCompiled's sources.
 
 Las tablas de direcciones para el código nativo de WiiCompiled, comprobadas contra el main.dol real y el
 código de WiiCompiled.
@@ -32,7 +32,10 @@ from function_finder import find_small_data_bases  # noqa: E402
 from project import SYMBOLS_PATH  # noqa: E402
 from symbols import SymbolTable  # noqa: E402
 
-TABLES = sorted((Path(__file__).resolve().parent.parent / "wiicompiled").glob("RKDEEB-*-addresses.txt"))
+REPOSITORY = Path(__file__).resolve().parent.parent
+# The USA disc's tables (RKDEEB) and the European disc's (RKDP01), each checked against its own main.dol.
+# Las tablas del disco de EE. UU. y las del europeo, cada una contra su propio main.dol.
+TABLES = sorted((REPOSITORY / "wiicompiled").glob("RK*-*-addresses.txt"))
 COLUMNS = re.compile(r"\s{2,}")
 COVERS = "# covers:"
 FUNCTION_EVIDENCE = "name"
@@ -45,12 +48,13 @@ GUEST_ADDRESS = re.compile(
     r"MKW_(?:GADDR(?:_CT|_LAZY|_IF_PRESENT|_IS)?|GUEST_FUNC|GUEST_NEXT)\((?P<address>[0-9A-Fa-f]{8})[,)]"
 )
 
-DOL_PATH = os.environ.get("TC_SO_DOL")
 WIICOMPILED = os.environ.get("TC_SO_WIICOMPILED")
-needs_game_files = pytest.mark.skipif(
-    not DOL_PATH or not Path(DOL_PATH).is_file(),
-    reason="set TC_SO_DOL to your extracted main.dol",
-)
+# Each game's main.dol: TC_SO_DOL for the USA disc, TC_SO_EUROPE_DOL for the European one.
+# El main.dol de cada juego: TC_SO_DOL para el de EE. UU., TC_SO_EUROPE_DOL para el europeo.
+GAMES = {
+    "RKDEEB": (os.environ.get("TC_SO_DOL"), SYMBOLS_PATH),
+    "RKDP01": (os.environ.get("TC_SO_EUROPE_DOL"), REPOSITORY / "config" / "RKDP01" / "symbols.txt"),
+}
 needs_wiicompiled = pytest.mark.skipif(
     not WIICOMPILED or not (Path(WIICOMPILED) / "runtime/src/hle").is_dir(),
     reason="set TC_SO_WIICOMPILED to a clone of WiiCompiled",
@@ -95,7 +99,8 @@ ALL_ROWS = [row for table in ALL_TABLES for row in table.rows]
 
 
 def row_id(row: Row) -> str:
-    return f"{row.table.split('-')[1]}-0x{row.reference_address:08X}"
+    game_id, table = row.table.split("-")[:2]
+    return f"{game_id}-{table}-0x{row.reference_address:08X}"
 
 
 @pytest.mark.parametrize("table", ALL_TABLES, ids=lambda table: table.name)
@@ -107,34 +112,40 @@ def test_a_table_says_what_it_covers_and_each_row_says_how_it_was_found(table):
         assert (row.address is None) == (row.evidence == NOTHING), row.what
 
 
-@pytest.fixture(scope="module")
-def game():
-    dol = Dol(Path(DOL_PATH))
-    return dol, SymbolTable.read(SYMBOLS_PATH), find_small_data_bases(dol)
+_LOADED: dict[str, tuple] = {}
 
 
-@needs_game_files
+def game_of(row: Row) -> tuple:
+    """The main.dol, symbols and small data bases of the game a row's table is for; skips without it."""
+    game_id = row.table.split("-")[0]
+    dol_path, symbols_path = GAMES[game_id]
+    if not dol_path or not Path(dol_path).is_file():
+        variable = "TC_SO_DOL" if game_id == "RKDEEB" else "TC_SO_EUROPE_DOL"
+        pytest.skip(f"set {variable} to {game_id}'s main.dol")
+    if game_id not in _LOADED:
+        dol = Dol(Path(dol_path))
+        _LOADED[game_id] = dol, SymbolTable.read(Path(symbols_path)), find_small_data_bases(dol)
+    return _LOADED[game_id]
+
+
 @pytest.mark.parametrize("row", [row for row in ALL_ROWS if row.evidence == FUNCTION_EVIDENCE], ids=row_id)
-def test_a_function_row_is_the_function_of_that_name(game, row):
-    _, symbols, _ = game
+def test_a_function_row_is_the_function_of_that_name(row):
+    _, symbols, _ = game_of(row)
     assert symbols.by_address[row.address].name == row.what.split()[0]
 
 
-@needs_game_files
 @pytest.mark.parametrize("row", [row for row in ALL_ROWS if row.evidence.startswith(HELD_AT)], ids=row_id)
-def test_a_variable_row_is_held_where_it_says(game, row):
-    dol, _, _ = game
+def test_a_variable_row_is_held_where_it_says(row):
+    dol, _, _ = game_of(row)
     assert dol.u32(int(row.evidence[len(HELD_AT) :], 16)) == row.address
 
 
-@needs_game_files
 @pytest.mark.parametrize("row", [row for row in ALL_ROWS if row.evidence == ENTRY_POINT], ids=row_id)
-def test_an_entry_point_row_is_where_main_dol_starts(game, row):
-    dol, _, _ = game
+def test_an_entry_point_row_is_where_main_dol_starts(row):
+    dol, _, _ = game_of(row)
     assert dol.entry == row.address
 
 
-@needs_game_files
 @pytest.mark.parametrize(
     "row",
     [
@@ -145,8 +156,8 @@ def test_an_entry_point_row_is_where_main_dol_starts(game, row):
     ],
     ids=row_id,
 )
-def test_a_variable_row_is_touched_by_its_evidence_function(game, row):
-    dol, symbols, bases = game
+def test_a_variable_row_is_touched_by_its_evidence_function(row):
+    dol, symbols, bases = game_of(row)
     if row.evidence.startswith("0x"):
         function = symbols.by_address[int(row.evidence, 16)]
     else:
