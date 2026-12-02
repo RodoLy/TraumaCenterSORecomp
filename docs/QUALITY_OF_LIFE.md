@@ -72,14 +72,16 @@ Select" y "PRACTICE", así que no hizo falta agregar nada.
 ## Imagen nítida / Sharp picture
 
 **Español.** El Wii pasa cada copia de la imagen por un filtro vertical hecho para suavizarla en una
-tele. Trauma Center lo deja puesto también para las copias con las que arma sus efectos en la
-operación (el fondo y los velos), así que salían más borrosas que en Dolphin. *Disable copy filter*
+tele. Trauma Center lo deja puesto también para sus copias de textura. Solo las usa en un lugar
+(0x80083D4C, un efecto que ondula la imagen con senos), mucho menos que Animal Parade, que hace 23
+por cuadro, pero esas copias salían más borrosas que en Dolphin. *Disable copy filter*
 (F10 > Graphics, encendido de inicio como en Dolphin) ahora se aplica también a esas copias, no solo
 a la imagen final. Es el mismo arreglo que se hizo en el port de Harvest Moon: Animal Parade.
 
 **English.** The Wii runs every copy of the picture through a vertical filter made to soften it on a
-TV. Trauma Center leaves it on for the copies it builds its operation effects from too (the backdrop
-and the tints), so they came out blurrier than in Dolphin. *Disable copy filter* (F10 > Graphics, on
+TV. Trauma Center leaves it on for its texture copies too. It makes them in one place only
+(0x80083D4C, an effect that waves the picture with sines), far less than Animal Parade's 23 a
+frame, but those copies came out blurrier than in Dolphin. *Disable copy filter* (F10 > Graphics, on
 from the start as in Dolphin) now applies to those copies as well, not only to the final picture. It
 is the same fix made in the Harvest Moon: Animal Parade port.
 
