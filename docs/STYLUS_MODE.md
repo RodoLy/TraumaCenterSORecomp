@@ -85,6 +85,24 @@ juego, así que un cambio de modo se ve en ellos después de reiniciar.
 Falta: la imagen de ayuda de controles de la pausa (`pause/i_allcon_help01.tpx`) es una textura, no
 texto.
 
+### Con un Wii Remote real
+
+WiiCompiled ya sabe conectar Wii Remotes reales por Bluetooth y pasárselos al juego tal cual, como en
+un Wii, con su Nunchuk. El juego los lee igual que en la consola.
+
+1. F10 > Controller settings > "Wii Remote setup (Bluetooth)": marcar "Use Wii Remotes" y reiniciar
+   el juego.
+2. "Pair a Wii Remote" y presionar el botón rojo SYNC (o 1 y 2). Si el menú pide emparejarlo desde
+   Windows, se hace en la configuración de Bluetooth del sistema y luego se presiona cualquier botón.
+3. Para el puntero hace falta una barra de sensores: la del Wii conectada a la corriente, una USB o
+   una DolphinBar. En el mismo menú se elige si está arriba o abajo de la pantalla y la sensibilidad.
+
+Conviene conectarlo antes de abrir el juego: mientras no hay un Wii Remote real, el primer jugador
+usa el control emulado (el mouse), y un Wii Remote que llega con el juego ya abierto espera a que se
+libere un lugar. Si al iniciar el juego hay un Wii Remote real en el primer jugador, los textos de
+los tutoriales se quedan como los originales, porque ya nombran sus botones
+(`trauma-center-real-wii-remote-texts.patch`).
+
 ## English
 
 ### What it is
@@ -164,3 +182,20 @@ regenerates the table from the disc. The texts are read when the game starts, so
 them after a restart.
 
 Still to do: the pause menu's controls help (`pause/i_allcon_help01.tpx`) is a picture, not text.
+
+### With a real Wii Remote
+
+WiiCompiled already connects real Wii Remotes over Bluetooth and hands them to the game as they are,
+like a Wii does, Nunchuk included. The game reads them just as on the console.
+
+1. F10 > Controller settings > "Wii Remote setup (Bluetooth)": tick "Use Wii Remotes" and restart the
+   game.
+2. "Pair a Wii Remote" and press the red SYNC button (or 1 and 2). If the menu asks to pair it in
+   Windows, do it in the system's Bluetooth settings, then press any button on it.
+3. The pointer needs a sensor bar: the Wii's own, plugged into power, a USB one or a DolphinBar. The
+   same menu says whether it sits above or below the screen, and sets the sensitivity.
+
+Connect it before starting the game: while no real Wii Remote is there, the first player uses the
+emulated one (the mouse), and a Wii Remote that arrives with the game already running waits until a
+place frees up. When the game starts with a real Wii Remote on the first player, the tutorial lines
+stay the game's own, since they already name its buttons (`trauma-center-real-wii-remote-texts.patch`).

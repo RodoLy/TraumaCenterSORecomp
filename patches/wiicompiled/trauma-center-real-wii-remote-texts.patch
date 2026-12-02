@@ -1,0 +1,36 @@
+diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime/src/hle/game_mods/trauma_center_control_texts.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_control_texts.cpp
+@@ -13,15 +13,19 @@
+ // different version of the game is simply left alone. The game's own text is not in this file.
+ //
+ // The files are read when the game starts, so a new control mode shows in the texts after a restart.
++// A real Wii Remote on the first player's channel at that moment (paired in F10, Controller settings,
++// Wii Remote setup) is played the way the game describes, so then every line stays the game's own.
+ //
+ // Los textos de los tutoriales que nombran botones del Wii Remote se cambian, al leerlos del disco,
+-// por unos que nombran el mouse, el teclado o el control, según el modo elegido en F10.
++// por unos que nombran el mouse, el teclado o el control, según el modo elegido en F10. Con un Wii
++// Remote real conectado se quedan los textos originales.
+ 
+ #include "hle/game_mods/trauma_center_control_texts.h"
+ 
+ #include "bluetooth/emulated_remote_host.h"
+ #include "guest_abi/guest_region.h"
+ #include "runtime_log.h"
++#include "wiimote_host.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -96,6 +100,11 @@
+     if (GuestRegion::ForeignGameAddress("RKDEEB", 1u) == 0 || block.empty()) {
+         return;
+     }
++    // The first player has a real Wii Remote: the game's lines already name its buttons.
++    constexpr size_t kFirstPlayer = 0;
++    if (Wiimote::Slot(kFirstPlayer).attached) {
++        return;
++    }
+     const std::string name = hostPath.filename().string();
+     const size_t mode = static_cast<size_t>(Bluetooth::CurrentControlMode());
+     const uint64_t blockEnd = fileOffset + block.size();
