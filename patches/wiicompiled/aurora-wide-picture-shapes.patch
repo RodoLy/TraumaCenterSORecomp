@@ -1,7 +1,7 @@
 diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
 --- a/include/dolphin/gx/GXAurora.h
 +++ b/include/dolphin/gx/GXAurora.h
-@@ -187,6 +187,20 @@
+@@ -187,6 +187,27 @@
   * portrait, a story scene) turns it off, so they keep their shape with bars beside them.
   */
  void AuroraSetWidePictureStretchesBackgrounds(bool stretch);
@@ -19,27 +19,37 @@ diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
 + * ZOOM or STRETCH), modelFrames for one with a 3D model (BARS or WIDE). By default BARS and WIDE.
 + */
 +void AuroraSetWidePictureShapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames);
++
++/**
++ * How the frame on screen shows the game's picture, for a caller that maps the mouse onto it: BARS
++ * and WIDE keep the 4:3 picture in the middle at the window's height, ZOOM enlarges it to the window's
++ * width, STRETCH makes it the window's shape. BARS while wide picture is off.
++ */
++AuroraWideShape AuroraGetFrameShape(void);
  // Diagnostics: logs, for the next `frames` frames, where each draw lands in the 4:3 view
  // ("draw-extent:" lines).
  void AuroraLogDrawExtents(int frames);
 diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
 --- a/lib/dolphin/gx/GXAurora.cpp
 +++ b/lib/dolphin/gx/GXAurora.cpp
-@@ -53,6 +53,7 @@
+@@ -53,6 +53,8 @@
  
  namespace aurora::gx::fifo {
  void set_wide_picture_stretches_backgrounds(bool stretch) noexcept;
 +void set_wide_picture_shapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames) noexcept;
++AuroraWideShape shown_frame_shape() noexcept;
  void log_draw_extents(int frames) noexcept;
  }
  
-@@ -62,6 +63,10 @@
+@@ -62,6 +64,12 @@
    aurora::gx::fifo::set_wide_picture_stretches_backgrounds(stretch);
  }
  
 +void AuroraSetWidePictureShapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames) {
 +  aurora::gx::fifo::set_wide_picture_shapes(flatFrames, modelFrames);
 +}
++
++AuroraWideShape AuroraGetFrameShape() { return aurora::gx::fifo::shown_frame_shape(); }
 +
  void AuroraGetSurfaceSize(u32* width, u32* height) {
    const auto windowSize = aurora::window::get_window_size();
@@ -123,7 +133,7 @@ diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -493,6 +493,10 @@
+@@ -493,6 +493,12 @@
  // sideways as usual, and a draw that covers the whole picture is enlarged evenly instead (see
  // shader_info.cpp).
  static std::atomic_bool s_widePictureStretchesBackgrounds{true};
@@ -131,10 +141,12 @@ diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
 +// their shape.
 +static std::atomic_int s_flatFrameShape{AURORA_WIDE_SHAPE_BARS};
 +static std::atomic_int s_modelFrameShape{AURORA_WIDE_SHAPE_WIDE};
++// The shape the next frame is shown in, for AuroraGetFrameShape (read from other threads).
++static std::atomic_int s_nextFrameShape{AURORA_WIDE_SHAPE_BARS};
  
  // The build assumes finite math, so the running minimum and maximum start from large numbers
  // instead of infinity.
-@@ -508,9 +512,16 @@
+@@ -508,9 +514,16 @@
    edge = 0;
    inner = 0.f;
    const bool keepShapes = !s_widePictureStretchesBackgrounds.load(std::memory_order_relaxed);
@@ -152,7 +164,7 @@ diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
    // A game that keeps its pictures' shape draws its bands a little past the edges (a line that runs
    // to 1.2); such a band still spans the picture.
    const float farthest = keepShapes ? 2.f : 1.1f;
-@@ -587,6 +598,13 @@
+@@ -587,6 +600,13 @@
    // end piece.
    constexpr float kOnEdge = 0.985f;
    constexpr float kPastEdge = 1.03f;
@@ -166,7 +178,7 @@ diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
    if (keepShapes && !fills) {
      if (leftmost <= -kOnEdge && leftmost >= -kPastEdge) {
        edge = -1;
-@@ -1315,4 +1333,24 @@
+@@ -1315,4 +1335,38 @@
    s_widePictureStretchesBackgrounds.store(stretch, std::memory_order_relaxed);
  }
  
@@ -176,6 +188,20 @@ diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
 +
 +AuroraWideShape model_frame_shape() noexcept {
 +  return static_cast<AuroraWideShape>(s_modelFrameShape.load(std::memory_order_relaxed));
++}
++
++// Called as each frame is shown: the next one is shown in the shape this one decides (see
++// picture_only_frame). Without wide picture the game's picture is the whole frame, as between bars.
++void remember_frame_shape() noexcept {
++  AuroraWideShape shape = AURORA_WIDE_SHAPE_BARS;
++  if (g_gxState.wideGameAspect > 0.f) {
++    shape = wide_picture_keeps_shapes() ? frame_shape() : AURORA_WIDE_SHAPE_WIDE;
++  }
++  s_nextFrameShape.store(shape, std::memory_order_relaxed);
++}
++
++AuroraWideShape shown_frame_shape() noexcept {
++  return static_cast<AuroraWideShape>(s_nextFrameShape.load(std::memory_order_relaxed));
 +}
 +
 +void set_wide_picture_shapes(AuroraWideShape flatFrames, AuroraWideShape modelFrames) noexcept {
@@ -191,3 +217,22 @@ diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
 +}
 +
  } // namespace aurora::gx::fifo
+diff --git a/lib/gx/regs.cpp b/lib/gx/regs.cpp
+--- a/lib/gx/regs.cpp
++++ b/lib/gx/regs.cpp
+@@ -9,6 +9,7 @@
+ namespace aurora::gx::fifo {
+ // Defined in command_processor.cpp (AuroraLogDrawExtents).
+ void draw_extents_frame_shown() noexcept;
++void remember_frame_shape() noexcept;
+ 
+ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+@@ -294,6 +295,7 @@
+     draw_extents_frame_shown();
+     g_gxState.meshDrawsLastFrame = g_gxState.meshDrawsThisFrame;
+     g_gxState.meshDrawsThisFrame = 0;
++    remember_frame_shape();
+     g_gxState.texCopiesLastFrame = g_gxState.texCopiesThisFrame;
+     g_gxState.texCopiesThisFrame = 0;
+   } else {

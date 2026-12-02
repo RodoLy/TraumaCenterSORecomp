@@ -41,7 +41,10 @@ Son imágenes planas pintadas a 4:3 que pueden traer texto en cualquier parte. E
 muestran como en el juego, entre barras, y lo que el juego dibuja fuera de la imagen no se ve
 (`aurora-wide-picture-flat-frames.patch`). Con "Zoom to fill" todo el cuadro se amplía parejo hasta
 los lados; con "Stretch to fill" se estira a lo ancho. Los recortes (scissor) de esos cuadros se
-amplían o estiran con ellos.
+amplían o estiran con ellos, y el mouse también: el puntero sigue quedando justo debajo de él
+(`trauma-center-mouse-follows-scenes.patch`, que pregunta a aurora con `AuroraGetFrameShape` cómo
+se ve el cuadro en pantalla). Con un Wii Remote real el puntero lo dibuja el juego, así que se amplía
+o se estira junto con la imagen.
 
 Un cuadro cuenta como 3D si el cuadro anterior dibujó al menos un modelo en perspectiva de más de
 20 vértices; un cuadro no puede saber de antemano qué va a traer.
@@ -97,7 +100,10 @@ These are flat pictures painted at 4:3 that may carry text anywhere. On "Origina
 in the game, between bars, and anything the game draws past the picture's edges stays hidden
 (`aurora-wide-picture-flat-frames.patch`). With "Zoom to fill" the whole frame is enlarged evenly to
 the sides; with "Stretch to fill" it is stretched sideways. The frames' scissors grow or stretch with
-them.
+them, and so does the mouse: the pointer still sits right under it
+(`trauma-center-mouse-follows-scenes.patch`, which asks aurora with `AuroraGetFrameShape` how the
+frame on screen looks). With a real Wii Remote the game draws the pointer itself, so it is enlarged or
+stretched along with the picture.
 
 A frame counts as 3D when the frame before drew at least one perspective model of more than 20
 vertices; a frame cannot know in advance what it will hold.

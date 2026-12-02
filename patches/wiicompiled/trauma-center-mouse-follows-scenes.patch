@@ -1,0 +1,41 @@
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -16,6 +16,7 @@
+ #include <SDL3/SDL_keyboard.h>
+ #include <SDL3/SDL_mouse.h>
+ #include <SDL3/SDL_video.h>
++#include <dolphin/gx.h>
+ #include <dolphin/pad.h>
+ 
+ #include <algorithm>
+@@ -98,11 +99,25 @@
+     return GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0;
+ }
+ 
+-// The game's 4:3 picture fills the window's height and is centered, with black bars at the sides.
+-// Window coordinates to that picture's 640x480; false when the mouse is on a bar.
++// The game's 4:3 picture fills the window's height and is centered, with black bars at the sides,
++// unless the frame on screen is a drawn scene enlarged or stretched to the window's width (F10,
++// Graphics, Drawn scenes). Window coordinates to that picture's 640x480; false when the mouse is on a
++// bar.
+ bool ToGamePicture(float x, float y, int width, int height, float& gameX, float& gameY) {
+-    const float pictureWidth = std::min(static_cast<float>(width), height * kGameWidth / kGameHeight);
+-    const float pictureHeight = pictureWidth * kGameHeight / kGameWidth;
++    float pictureWidth = std::min(static_cast<float>(width), height * kGameWidth / kGameHeight);
++    float pictureHeight = pictureWidth * kGameHeight / kGameWidth;
++    switch (AuroraGetFrameShape()) {
++    case AURORA_WIDE_SHAPE_ZOOM:  // as wide as the window; its top and bottom are cut
++        pictureWidth = std::max(static_cast<float>(width), height * kGameWidth / kGameHeight);
++        pictureHeight = pictureWidth * kGameHeight / kGameWidth;
++        break;
++    case AURORA_WIDE_SHAPE_STRETCH:  // the window's shape
++        pictureWidth = static_cast<float>(width);
++        pictureHeight = static_cast<float>(height);
++        break;
++    default:
++        break;
++    }
+     const float left = (width - pictureWidth) / 2.0f;
+     const float top = (height - pictureHeight) / 2.0f;
+     gameX = (x - left) / pictureWidth * kGameWidth;
