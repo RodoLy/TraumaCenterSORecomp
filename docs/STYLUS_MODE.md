@@ -103,6 +103,10 @@ libere un lugar. Si al iniciar el juego hay un Wii Remote real en el primer juga
 los tutoriales se quedan como los originales, porque ya nombran sus botones
 (`trauma-center-real-wii-remote-texts.patch`).
 
+Un Wii Remote real juega solo: mientras está en el primer jugador, el mouse, el teclado y el control
+no se usan, porque son del Wii Remote emulado. En F10, la opción "Controls" se apaga y lo explica, y
+debajo de "Use Wii Remotes" se avisa (`trauma-center-real-wii-remote-plays-alone.patch`).
+
 ## English
 
 ### What it is
@@ -199,3 +203,8 @@ Connect it before starting the game: while no real Wii Remote is there, the firs
 emulated one (the mouse), and a Wii Remote that arrives with the game already running waits until a
 place frees up. When the game starts with a real Wii Remote on the first player, the tutorial lines
 stay the game's own, since they already name its buttons (`trauma-center-real-wii-remote-texts.patch`).
+
+A real Wii Remote plays alone: while it is on the first player, the mouse, the keyboard and the
+controller are not used, since they belong to the emulated Wii Remote. In F10 the "Controls" choice
+is greyed out and says so, and a line under "Use Wii Remotes" warns about it
+(`trauma-center-real-wii-remote-plays-alone.patch`).

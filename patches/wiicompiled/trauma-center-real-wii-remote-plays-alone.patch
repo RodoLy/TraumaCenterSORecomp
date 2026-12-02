@@ -1,0 +1,76 @@
+diff --git a/runtime/include/bluetooth/emulated_remote_host.h b/runtime/include/bluetooth/emulated_remote_host.h
+--- a/runtime/include/bluetooth/emulated_remote_host.h
++++ b/runtime/include/bluetooth/emulated_remote_host.h
+@@ -18,4 +18,9 @@ ControlMode CurrentControlMode();
+ // Takes effect at once; the caller saves it to Config.toml.
+ void SetControlMode(ControlMode mode);
+ 
++// Whether the emulated remote is the first player now. False while a real Wii Remote plays there:
++// then the mouse, the keyboard and the controllers wait until no real remote is on as the game
++// connects its first remote again.
++bool EmulatedRemotePlays();
++
+ } // namespace Bluetooth
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -409,6 +409,8 @@ public:
+         return Emulates(slot) ? "Nintendo RVL-CNT-01" : m_real.DeviceName(slot);
+     }
+ 
++    bool EmulatesFirstSlot() const { return Emulates(kEmulatedSlot); }
++
+ private:
+     // The first slot is emulated for a foreign game while no real remote is attached there, and stays
+     // emulated while its connection is up, so a remote that arrives meanwhile waits for the next one.
+@@ -462,4 +464,8 @@ RemoteHost& RemoteHostForThisGame() {
+     return host;
+ }
+ 
++bool EmulatedRemotePlays() {
++    return static_cast<const Host&>(RemoteHostForThisGame()).EmulatesFirstSlot();
++}
++
+ } // namespace Bluetooth
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -400,6 +400,11 @@ void DrawWiiRemoteSetup() {
+     if (ImGui::IsItemHovered()) {
+         ImGui::SetTooltip("Takes effect after restarting the game. Turn this off to use a Wii U Pro Controller as a gamepad.");
+     }
++    if (GuestRegion::IsForeignGame()) {
++        PushMenuTextWrap();
++        ImGui::TextDisabled("A Wii Remote on when the game starts plays the first player instead of the mouse and keys.");
++        ImGui::PopTextWrapPos();
++    }
+     if (g_wiiRemotesSaveFailed) {
+         ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Could not save this setting to Config.toml.");
+     }
+@@ -1115,6 +1120,16 @@ void DrawControlModeSetting() {
+         {"Mouse and controller", "The mouse points and clicks; the controller's stick picks tools and its "
+                                  "buttons do the rest, like the Nunchuk."},
+     }};
++    // A real Wii Remote on the first player plays alone: the mouse, the keys and the controller are
++    // the emulated remote's, which waits until no real remote is on as the game connects one.
++    const bool realRemotePlays = !Bluetooth::EmulatedRemotePlays();
++    if (realRemotePlays) {
++        PushMenuTextWrap();
++        ImGui::TextUnformatted("A real Wii Remote is playing, so the mouse, the keyboard and the controller are not "
++                               "used. They play when no Wii Remote is on as the game starts.");
++        ImGui::PopTextWrapPos();
++        ImGui::BeginDisabled();
++    }
+     const int current = static_cast<int>(Bluetooth::CurrentControlMode());
+     if (ImGui::BeginCombo("Controls", kChoices[static_cast<size_t>(current)].label)) {
+         for (size_t i = 0; i < kChoices.size(); ++i) {
+@@ -1133,6 +1148,9 @@ void DrawControlModeSetting() {
+     ImGui::TextDisabled("%s", kChoices[static_cast<size_t>(current)].help);
+     ImGui::TextDisabled("The game's instructions follow the choice after a restart.");
+     ImGui::PopTextWrapPos();
++    if (realRemotePlays) {
++        ImGui::EndDisabled();
++    }
+     bool pause = ForeignGameOptions::g_pauseWhenUnfocused.load(std::memory_order_relaxed);
+     if (ImGui::Checkbox("Pause when the window is in the background", &pause)) {
+         ForeignGameOptions::g_pauseWhenUnfocused.store(pause, std::memory_order_relaxed);
