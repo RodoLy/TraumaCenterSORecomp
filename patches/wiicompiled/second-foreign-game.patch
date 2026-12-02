@@ -1,0 +1,302 @@
+diff --git a/runtime/include/guest_abi/guest_region.h b/runtime/include/guest_abi/guest_region.h
+--- a/runtime/include/guest_abi/guest_region.h
++++ b/runtime/include/guest_abi/guest_region.h
+@@ -14,6 +14,10 @@
+ // explicit table, guest_abi/foreign_game_addresses.inc, gives each PAL address it has. A native
+ // registered at a PAL address that game lacks is left unregistered, and MKW_GADDR of such an
+ // address stops the runtime when it is reached.
++//
++// SecondForeignGame is another build of that game, such as its release for another region, with
++// its own table (guest_abi/second_foreign_game_addresses.inc) and facts. Both columns are in every
++// row, so one compiled runtime serves both builds; the translator picks the column a build uses.
+ 
+ #include <cstddef>
+ #include <cstdint>
+@@ -25,8 +29,9 @@ enum class Id : uint8_t {
+     NtscU = 1,
+     NtscJ = 2,
+     ForeignGame = 3,
++    SecondForeignGame = 4,
+ };
+-inline constexpr size_t kCount = 4;
++inline constexpr size_t kCount = 5;
+ 
+ struct Row {
+     uint32_t address[kCount];
+@@ -65,15 +70,30 @@ inline constexpr ForeignAddress kForeignAddresses[] = {
+ };
+ inline constexpr size_t kForeignAddressCount = sizeof(kForeignAddresses) / sizeof(kForeignAddresses[0]) - 1;
+ 
+-constexpr bool ForeignAddressesAreSorted() {
+-    for (size_t i = 1; i < kForeignAddressCount; ++i) {
+-        if (kForeignAddresses[i - 1].pal >= kForeignAddresses[i].pal) {
++// The same for the second build, written by the same project.
++inline constexpr ForeignAddress kSecondForeignAddresses[] = {
++#if __has_include("guest_abi/second_foreign_game_addresses.inc")
++#define MKW_FOREIGN_ADDRESS(pal, address) {0x##pal##u, 0x##address##u},
++#include "guest_abi/second_foreign_game_addresses.inc"
++#undef MKW_FOREIGN_ADDRESS
++#endif
++    {0xFFFFFFFFu, 0u},
++};
++inline constexpr size_t kSecondForeignAddressCount =
++    sizeof(kSecondForeignAddresses) / sizeof(kSecondForeignAddresses[0]) - 1;
++
++constexpr bool ForeignAddressesAreSorted(const ForeignAddress* table, size_t count) {
++    for (size_t i = 1; i < count; ++i) {
++        if (table[i - 1].pal >= table[i].pal) {
+             return false;
+         }
+     }
+     return true;
+ }
+-static_assert(ForeignAddressesAreSorted(), "foreign_game_addresses.inc must be sorted by PAL address, each once");
++static_assert(ForeignAddressesAreSorted(kForeignAddresses, kForeignAddressCount),
++              "foreign_game_addresses.inc must be sorted by PAL address, each once");
++static_assert(ForeignAddressesAreSorted(kSecondForeignAddresses, kSecondForeignAddressCount),
++              "second_foreign_game_addresses.inc must be sorted by PAL address, each once");
+ 
+ constexpr bool Precedes(Id region, uint32_t address, const Range& range) {
+     return region < range.region || (region == range.region && address < range.first);
+@@ -98,19 +118,24 @@ struct Mapping {
+     uint32_t address;
+ };
+ 
+-constexpr Mapping MapForeign(uint32_t pal) {
++// Whether a region is one of the foreign games' columns, which hold only the addresses they have.
++constexpr bool IsForeign(Id region) {
++    return region == Id::ForeignGame || region == Id::SecondForeignGame;
++}
++
++constexpr Mapping MapForeign(uint32_t pal, const ForeignAddress* table, size_t count) {
+     size_t lo = 0;
+-    size_t hi = kForeignAddressCount;
++    size_t hi = count;
+     while (lo < hi) {
+         const size_t mid = lo + (hi - lo) / 2;
+-        if (kForeignAddresses[mid].pal < pal) {
++        if (table[mid].pal < pal) {
+             lo = mid + 1;
+         } else {
+             hi = mid;
+         }
+     }
+-    if (lo < kForeignAddressCount && kForeignAddresses[lo].pal == pal) {
+-        return {true, kForeignAddresses[lo].address};
++    if (lo < count && table[lo].pal == pal) {
++        return {true, table[lo].address};
+     }
+     return {false, 0};
+ }
+@@ -120,7 +145,10 @@ constexpr Mapping Map(uint32_t pal, Id region) {
+         return {true, pal};
+     }
+     if (region == Id::ForeignGame) {
+-        return MapForeign(pal);
++        return MapForeign(pal, kForeignAddresses, kForeignAddressCount);
++    }
++    if (region == Id::SecondForeignGame) {
++        return MapForeign(pal, kSecondForeignAddresses, kSecondForeignAddressCount);
+     }
+     size_t lo = 0;
+     size_t hi = kRangeCount;
+@@ -142,13 +170,15 @@ constexpr Mapping Map(uint32_t pal, Id region) {
+     return {true, static_cast<uint32_t>(static_cast<int64_t>(pal) + range.delta)};
+ }
+ 
+-// The foreign game's column is 0 where it has no such address.
++// A foreign game's column is 0 where it has no such address.
+ constexpr Row RowOf(uint32_t pal) {
+     const Mapping ntscU = Map(pal, Id::NtscU);
+     const Mapping ntscJ = Map(pal, Id::NtscJ);
+     const Mapping foreign = Map(pal, Id::ForeignGame);
+-    return ntscU.found && ntscJ.found ? Row{{pal, ntscU.address, ntscJ.address, foreign.address}}
+-                                      : throw "PAL address outside guest_abi/guest_versions.inc";
++    const Mapping secondForeign = Map(pal, Id::SecondForeignGame);
++    return ntscU.found && ntscJ.found
++               ? Row{{pal, ntscU.address, ntscJ.address, foreign.address, secondForeign.address}}
++               : throw "PAL address outside guest_abi/guest_versions.inc";
+ }
+ 
+ } // namespace GuestRegion
+@@ -165,7 +195,8 @@ inline Id Current() noexcept { return static_cast<Id>(kMkwGuestRegion); }
+ template <uint32_t Pal>
+ inline uint32_t Address() noexcept {
+     constexpr Row row = RowOf(Pal);
+-    if constexpr (row.address[1] == Pal && row.address[2] == Pal && row.address[3] == Pal) {
++    if constexpr (row.address[1] == Pal && row.address[2] == Pal && row.address[3] == Pal &&
++                  row.address[4] == Pal) {
+         return Pal;
+     } else {
+         const uint32_t address = row.In(Current());
+@@ -211,7 +242,7 @@ inline uint32_t Translate(uint32_t pal) noexcept {
+ // For the registration macros: 0, which the registry skips, where the foreign game has no such
+ // function. Any other region still stops at an unknown address.
+ inline uint32_t TranslateRegistration(uint32_t pal) noexcept {
+-    if (Current() == Id::ForeignGame && !Map(pal, Id::ForeignGame).found) {
++    if (IsForeign(Current()) && !Map(pal, Current()).found) {
+         return 0;
+     }
+     return Translate(pal);
+@@ -240,6 +271,11 @@ inline constexpr Facts kFacts[kCount] = {
+ #else
+     {"", '\0', 0u, 0u, 0u, "", "", "", "", ""},
+ #endif
++#if __has_include("guest_abi/second_foreign_game_facts.inc")
++#include "guest_abi/second_foreign_game_facts.inc"
++#else
++    {"", '\0', 0u, 0u, 0u, "", "", "", "", ""},
++#endif
+ };
+ 
+ inline const Facts& CurrentFacts() noexcept { return kFacts[static_cast<size_t>(Current())]; }
+@@ -253,6 +289,25 @@ inline constexpr uint32_t kForeignGameIosVersion =
+     0u
+ #endif
+     ;
++inline constexpr uint32_t kSecondForeignGameIosVersion =
++#if __has_include("guest_abi/second_foreign_game_ios.inc")
++#include "guest_abi/second_foreign_game_ios.inc"
++#else
++    0u
++#endif
++    ;
++
++// The running foreign game's IOS, or 0 for Mario Kart Wii.
++inline uint32_t ForeignGameIosVersion() noexcept {
++    switch (Current()) {
++    case Id::ForeignGame:
++        return kForeignGameIosVersion;
++    case Id::SecondForeignGame:
++        return kSecondForeignGameIosVersion;
++    default:
++        return 0u;
++    }
++}
+ 
+ } // namespace GuestRegion
+ 
+@@ -262,7 +317,7 @@ inline constexpr uint32_t kForeignGameIosVersion =
+ 
+ namespace GuestRegion {
+ 
+-inline bool IsForeignGame() noexcept { return Current() == Id::ForeignGame; }
++inline bool IsForeignGame() noexcept { return IsForeign(Current()); }
+ 
+ // For FOREIGN_GAME_NATIVE: address while the foreign game gameId is running, otherwise 0, which the
+ // registry skips.
+diff --git a/runtime/src/system_bridge.cpp b/runtime/src/system_bridge.cpp
+--- a/runtime/src/system_bridge.cpp
++++ b/runtime/src/system_bridge.cpp
+@@ -612,11 +612,11 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
+     entries.push_back({0x800000FCu, kCpuClockHz, "__OSClock"});
+     // A foreign game boots under the IOS its disc asks for. Newer SDKs check in OSInit that the IOS in
+     // 0x80003140 is the one the apploader left in 0x80003188, and stop with ERROR #002 otherwise.
+-    const bool foreignIos = ::GuestRegion::IsForeignGame() && ::GuestRegion::kForeignGameIosVersion != 0;
+-    const uint32_t iosVersion = foreignIos ? ::GuestRegion::kForeignGameIosVersion : kIos36Version;
++    const uint32_t foreignGameIos = ::GuestRegion::ForeignGameIosVersion();
++    const uint32_t iosVersion = foreignGameIos != 0 ? foreignGameIos : kIos36Version;
+     entries.push_back({0x80003140u, iosVersion, "IOS version"});
+     entries.push_back({0x80003144u, kIos36Date, "IOS date"});
+-    if (foreignIos) {
++    if (foreignGameIos != 0) {
+         entries.push_back({0x80003188u, iosVersion, "IOS the game asks for"});
+     }
+ 
+diff --git a/translator/src/Translator.Cli/Program.cs b/translator/src/Translator.Cli/Program.cs
+--- a/translator/src/Translator.Cli/Program.cs
++++ b/translator/src/Translator.Cli/Program.cs
+@@ -230,9 +230,10 @@ int RunCheckBaseModAwareness(string[] argsTail)
+ RuntimeNativeIndex ResolveRegionalNativeIndex(string nativeSourceDirectory, string? indexPath)
+ {
+     var index = RuntimeNativeIndexBuilder.Resolve(nativeSourceDirectory, indexPath, Console.Error);
+-    var region = GuestRegions.FromGameId(RequireProject().Identity.GameId);
++    var identity = RequireProject().Identity;
++    var region = GuestRegions.FromGameId(identity.GameId, identity.ForeignBuild);
+     // A foreign game's native sources already name its own addresses.
+-    if (region == GuestRegion.ForeignGame)
++    if (region.IsForeign())
+         return index;
+     var tablePath = GuestAddressTable.DefaultPath(nativeSourceDirectory);
+     // A runtime without a table can only be built for PAL.
+@@ -276,7 +277,7 @@ int RunEmitBuildShards(string[] argsTail)
+             string.IsNullOrWhiteSpace(resolvedProfile) ? null : Path.GetFullPath(resolvedProfile),
+             string.IsNullOrWhiteSpace(retroCpp) ? null : Path.GetFullPath(retroCpp),
+             NativeIndex: nativeIndex,
+-            Region: GuestRegions.FromGameId(project.Identity.GameId)));
++            Region: GuestRegions.FromGameId(project.Identity.GameId, project.Identity.ForeignBuild)));
+         Console.WriteLine("[translator] emitted stable translated build graph");
+         Console.WriteLine($"  base functions: {result.BaseFunctionCount:N0}");
+         Console.WriteLine($"  shared base functions: {result.SharedBaseFunctionCount:N0}");
+diff --git a/translator/src/Translator.Cli/TranslationProjectConfig.cs b/translator/src/Translator.Cli/TranslationProjectConfig.cs
+--- a/translator/src/Translator.Cli/TranslationProjectConfig.cs
++++ b/translator/src/Translator.Cli/TranslationProjectConfig.cs
+@@ -65,7 +65,8 @@ internal sealed class TranslationProjectConfig
+             dto.Project?.GameId,
+             dto.Project?.Region,
+             dto.Project?.BaseManifestFormat ?? "recomp-base-manifest",
+-            dto.Project?.BaseManifestStem ?? "base");
++            dto.Project?.BaseManifestStem ?? "base",
++            dto.Project?.ForeignBuild);
+         var memory = new ProjectMemory(
+             ParseUInt32(dto.Memory?.Base, MemoryLayout.RamBase, "memory.base"),
+             ParseInt32(dto.Memory?.Size, MemoryLayout.RamSize, "memory.size"),
+@@ -371,6 +372,8 @@ internal sealed class TranslationProjectConfig
+         public string? Region { get; init; }
+         public string? BaseManifestFormat { get; init; }
+         public string? BaseManifestStem { get; init; }
++        // Which foreign game column of the runtime this build uses: 1 (the default) or 2.
++        public int? ForeignBuild { get; init; }
+     }
+ 
+     private sealed class MemoryDto
+@@ -466,7 +469,8 @@ internal sealed record ProjectIdentity(
+     string? GameId,
+     string? Region,
+     string BaseManifestFormat,
+-    string BaseManifestStem);
++    string BaseManifestStem,
++    int? ForeignBuild = null);
+ internal sealed record ProjectMemory(uint Base, int Size, uint? SdaBase = null, uint? Sda2Base = null);
+ internal record ProjectBinaryInput(string Path, string? Sha256);
+ internal sealed record ProjectRelInput(string Path, string? Sha256, uint LoadAddress) : ProjectBinaryInput(Path, Sha256);
+diff --git a/translator/src/Translator.Core/GuestAddressTable.cs b/translator/src/Translator.Core/GuestAddressTable.cs
+--- a/translator/src/Translator.Core/GuestAddressTable.cs
++++ b/translator/src/Translator.Core/GuestAddressTable.cs
+@@ -11,6 +11,9 @@ public enum GuestRegion
+     // Another game on the same SDK: the runtime reads its addresses from
+     // guest_abi/foreign_game_addresses.inc, and its natives are already at its own addresses.
+     ForeignGame = 3,
++    // Another build of that game (its release for another region), with its own table,
++    // guest_abi/second_foreign_game_addresses.inc. A project asks for it with project.foreign_build: 2.
++    SecondForeignGame = 4,
+ }
+ 
+ public static class GuestRegions
+@@ -20,15 +23,24 @@ public static class GuestRegions
+     /// the address table are rejected; any other game is a foreign game, whose addresses Mario Kart
+     /// Wii's PAL addresses never are.
+     /// </summary>
+-    public static GuestRegion FromGameId(string? gameId) => gameId?.ToUpperInvariant() switch
++    public static GuestRegion FromGameId(string? gameId, int? foreignBuild = null) => gameId?.ToUpperInvariant() switch
+     {
+         "RMCE01" => GuestRegion.NtscU,
+         "RMCJ01" => GuestRegion.NtscJ,
+         "RMCP01" => GuestRegion.Pal,
+         { } id when id.StartsWith("RMC", StringComparison.Ordinal) =>
+             throw new InvalidDataException($"Mario Kart Wii release '{gameId}' is not supported."),
+-        _ => GuestRegion.ForeignGame,
++        _ => foreignBuild switch
++        {
++            null or 1 => GuestRegion.ForeignGame,
++            2 => GuestRegion.SecondForeignGame,
++            _ => throw new InvalidDataException($"project.foreign_build must be 1 or 2, not {foreignBuild}."),
++        },
+     };
++
++    /// <summary>Whether a region is a foreign game's, whose natives already name its own addresses.</summary>
++    public static bool IsForeign(this GuestRegion region) =>
++        region is GuestRegion.ForeignGame or GuestRegion.SecondForeignGame;
+ }
+ 
+ /// <summary>
