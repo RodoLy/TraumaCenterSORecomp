@@ -1,0 +1,35 @@
+diff --git a/runtime/src/hle/sc.cpp b/runtime/src/hle/sc.cpp
+--- a/runtime/src/hle/sc.cpp
++++ b/runtime/src/hle/sc.cpp
+@@ -77,6 +77,13 @@ PPC_NATIVE_OVERRIDE(801B1CAC, SCGetEuRgb60Mode_HLE, uint32_t, (), ());
+ // English, German, French, Spanish and Italian text); [console] language in Config.toml picks it.
+ extern "C" uint32_t SCGetLanguage_HLE()
+ {
++    // Trauma Center: Second Opinion's USA disc (RKDEEB) has only English; the choice is for its European
++    // disc (RKDP01), which has five languages. So the USA disc always hears English (1), as on a console
++    // of the United States.
++    constexpr uint32_t kEnglish = 1u;
++    if (GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0) {
++        return kEnglish;
++    }
+     return RuntimeConfigFile::ConsoleLanguageCode();
+ }
+ 
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -1616,8 +1616,12 @@ void DrawGraphicsSettings() {
+     }
+     // Fast loading (black screens between areas go by faster) is always on. Holding a key or
+     // button to fast-forward everything is chosen in the Controls part (DrawFastForwardSettings).
+-    ImGui::Separator();
+-    DrawLanguageChoice();
++    // Trauma Center's USA disc has only English (hle/sc.cpp), so the language is chosen only where it
++    // changes something: its European disc and the other games.
++    if (GuestRegion::ForeignGameAddress("RKDEEB", 1u) == 0) {
++        ImGui::Separator();
++        DrawLanguageChoice();
++    }
+     ImGui::Separator();
+     ImGui::Text("Graphics API in use: %s", GraphicsApiDisplayName());
+     DrawGraphicsApiChoice();
