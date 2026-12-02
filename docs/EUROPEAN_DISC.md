@@ -135,13 +135,24 @@ Un solo paquete compila los dos discos. `play.ps1` lee el código del disco y us
 - **El idioma.** `SCGetLanguage` contesta `[console] language` de `Config.toml`, que se elige en
   F10 > Graphics > Language. Con el disco de EE. UU. (que solo tiene inglés) contesta siempre inglés y
   la opción no aparece (`trauma-center-language-europe-only.patch`).
+- **Lo que el SDK nuevo trae de más.** El sonido del disco europeo llama a `AIGetDMABytesLeft`
+  (0x80127524) en cada cuadro, una función que el disco de EE. UU. no tiene. Sin nombre se quedaba
+  traducida, leía el registro del AI y WiiCompiled paraba el juego con un error fatal. Con su nombre en
+  `config/RKDP01/symbols.txt` usa la función nativa de WiiCompiled, igual que `AICheckInit`.
+- **Las esperas.** El juego espera dando vueltas en cuatro lugares (el hilo de sonido, la carga de
+  archivos, el Bluetooth de `KPADInit` y `PPCMfhid2` para los videos). `trauma-center-european-disc.patch`
+  pone esas esperas también en las direcciones del disco europeo, y el control con el mouse, las
+  imágenes anchas y la cámara funcionan con los dos discos (`runtime/include/trauma_center_disc.h`).
 
 ### Qué falta
 
-Los mods del port todavía no corren con el disco europeo: cada uno revisa que el juego sea `RKDEEB`.
-Para pasarlos hacen falta los números de paso del título, el parche de esperas (estructuras de otro
-tamaño) y los textos de controles en español, en los archivos y posiciones del disco europeo. La
-primera prueba es que el disco europeo se prepare y llegue al título sin ellos.
+Los mods del port todavía no corren con el disco europeo: saltar las pantallas del inicio, pausar en
+segundo plano y los textos de controles revisan que el juego sea `RKDEEB`. Para pasarlos hacen falta los
+números de paso del título (34 en vez de 32) y los textos de controles en español, en los archivos y
+posiciones del disco europeo. La primera prueba es que el disco europeo llegue al título sin ellos.
+
+`GXInitTexObjWrapMode` no está en el disco europeo (el compilador lo metió dentro de quien lo llama), así
+que esa función nativa no lo cubre; si alguna textura se ve estirada en vez de repetida, es por eso.
 
 ## English
 
@@ -213,10 +224,21 @@ One package builds both discs. `play.ps1` reads the disc's code and uses its pro
 - **The language.** `SCGetLanguage` answers `[console] language` from `Config.toml`, chosen in
   F10 > Graphics > Language. With the USA disc (English only) it always answers English and the choice
   is not shown (`trauma-center-language-europe-only.patch`).
+- **What the newer SDK adds.** The European disc's sound calls `AIGetDMABytesLeft` (0x80127524) every
+  frame, a function the USA disc does not have. Unnamed, it stayed translated, read the AI's register,
+  and WiiCompiled stopped the game with a fatal error. With its name in `config/RKDP01/symbols.txt` it
+  uses WiiCompiled's native, like `AICheckInit`.
+- **The waits.** The game waits by spinning in four places (the sound thread, the file loader,
+  `KPADInit`'s Bluetooth and `PPCMfhid2` for the movies). `trauma-center-european-disc.patch` puts those
+  waits at the European disc's addresses as well, and the mouse controls, the wide pictures and the
+  camera work with both discs (`runtime/include/trauma_center_disc.h`).
 
 ### What is left
 
-The port's mods do not run with the European disc yet: each one checks that the game is `RKDEEB`.
-Carrying them over needs the title's step numbers, the waits patch (structures of another size) and
-the control texts in Spanish, in the European disc's files and positions. The first test is the
-European disc being prepared and reaching the title without them.
+The port's mods do not run with the European disc yet: skipping the start screens, pausing in the
+background and the control texts check that the game is `RKDEEB`. Carrying them over needs the title's
+step numbers (34 instead of 32) and the control texts in Spanish, in the European disc's files and
+positions. The first test is the European disc reaching the title without them.
+
+`GXInitTexObjWrapMode` is not on the European disc (the compiler put it inside its callers), so that
+native does not cover it; if a texture looks stretched instead of repeated, that is why.
