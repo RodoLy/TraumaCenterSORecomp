@@ -4,7 +4,10 @@ Trauma Center: Second Opinion - native PC build (Windows)
 Español abajo.
 
 This package has no game in it. It builds the game on your computer from your own disc
-(RKDEEB, the USA release), with WiiCompiled's runtime and no emulator.
+(RKDEEB, the USA release, or RKDP01, the European one), with WiiCompiled's runtime and no
+emulator. Only the European disc has other languages (Spanish, French, German, Italian): choose
+yours in F10 > Graphics > Language. With the European disc the game runs, for now, without the
+port's mods.
 
 THIS IS A FIRST TEST BUILD. It may not reach the title screen yet.
 
@@ -42,7 +45,10 @@ Trauma Center: Second Opinion - versión nativa para PC (Windows)
 ================================================================
 
 Este paquete no trae el juego. Lo compila en tu computadora desde tu propio disco
-(RKDEEB, la versión de Estados Unidos), con el runtime de WiiCompiled y sin emulador.
+(RKDEEB, la versión de Estados Unidos, o RKDP01, la europea), con el runtime de WiiCompiled y
+sin emulador. Solo el disco europeo trae otros idiomas (español, francés, alemán, italiano):
+elige el tuyo en F10 > Graphics > Language. Con el disco europeo el juego corre, por ahora, sin
+los mods del port.
 
 ESTA ES UNA PRIMERA VERSIÓN DE PRUEBA. Puede que todavía no llegue a la pantalla de título.
 

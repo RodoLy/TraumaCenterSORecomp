@@ -20,11 +20,13 @@ el paquete lo compila junto con el runtime de WiiCompiled, y el juego queda en G
 configuración en UserData\Config.toml. La siguiente vez solo se compila lo que cambió.
 
 .PARAMETER Disc
-Your disc image (.rvz, .iso, .wbfs, .wia or .ciso), as Dolphin plays it. The script extracts it
+Your disc image (.rvz, .iso, .wbfs, .wia or .ciso), as Dolphin plays it: the USA disc (RKDEEB) or the
+European one (RKDP01), which also has the game in Spanish, French, German and Italian. The script extracts it
 once to Disc\ with nodtool, the same tool WiiCompiled uses. A folder already extracted by Dolphin
 (the one with sys\main.dol, sys\fst.bin and files\) works too. Asked for if left out, and
 remembered after that.
-Tu imagen del disco (.rvz, .iso, .wbfs, .wia o .ciso), la misma con la que juegas en Dolphin. El
+Tu imagen del disco (.rvz, .iso, .wbfs, .wia o .ciso), la misma con la que juegas en Dolphin: la de
+EE. UU. (RKDEEB) o la europea (RKDP01), que también trae el juego en español, francés, alemán e italiano. El
 script la extrae una vez a Disc\ con nodtool, la herramienta que usa WiiCompiled. También sirve una
 carpeta ya extraída con Dolphin (la que tiene sys\main.dol, sys\fst.bin y files\).
 
@@ -53,8 +55,13 @@ $game = Join-Path $root 'Game'
 $userData = Join-Path $root 'UserData'
 $rememberedDisc = Join-Path $userData 'disc.txt'
 $extracted = Join-Path $root 'Disc'
-$project = 'projects\trauma-center-so\recomp.yml'
-$gameId = 'RKDEEB'
+# The discs the package builds. Each one has its own translation project, and the translator builds
+# it for its own column of the runtime's address table (patches/wiicompiled/second-foreign-game.patch).
+# Los discos que el paquete compila: cada uno con su proyecto y su columna en la tabla del runtime.
+$supportedDiscs = @{
+    'RKDEEB' = @{ Name = 'USA'; Folder = 'projects\trauma-center-so'; GuestRegion = 3 }
+    'RKDP01' = @{ Name = 'Europe'; Folder = 'projects\trauma-center-so-europe'; GuestRegion = 4 }
+}
 
 # WiiCompiled's own helpers: Invoke-Checked, the configure flags, the precompiled package check.
 . (Join-Path $workspace 'NativeBuildFlags.ps1')
@@ -87,7 +94,7 @@ function Read-DiscId([string]$DiscRoot) {
 function Select-DiscImage {
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
-    $dialog.Title = 'Trauma Center: Second Opinion (RKDEEB) - disc image / imagen del disco'
+    $dialog.Title = 'Trauma Center: Second Opinion (RKDEEB or RKDP01) - disc image / imagen del disco'
     $dialog.Filter = 'Wii disc images (*.rvz;*.iso;*.wbfs;*.wia;*.ciso)|*.rvz;*.iso;*.wbfs;*.wia;*.ciso|All files (*.*)|*.*'
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
         throw 'No disc image was chosen. / No se eligió la imagen del disco.'
@@ -151,14 +158,19 @@ if (-not $discRoot) {
     throw "$Disc is not a disc image nor a folder with sys\main.dol, sys\fst.bin and files\. " +
         "/ $Disc no es una imagen de disco ni una carpeta con sys\main.dol, sys\fst.bin y files\."
 }
-$discId = Read-DiscId $discRoot
-if ($discId -and $discId -ne $gameId) {
-    throw "This disc is $discId; the package is for $gameId (Trauma Center: Second Opinion, USA). " +
-        "/ Este disco es $discId; el paquete es para $gameId."
+$gameId = Read-DiscId $discRoot
+if (-not $gameId) { $gameId = 'RKDEEB' }  # a folder without sys\boot.bin: the USA disc, as before
+if (-not $supportedDiscs.ContainsKey($gameId)) {
+    throw "This disc is $gameId; the package is for Trauma Center: Second Opinion, USA (RKDEEB) or Europe (RKDP01). " +
+        "/ Este disco es $gameId; el paquete es para RKDEEB (EE. UU.) o RKDP01 (Europa)."
 }
+# Not $disc: PowerShell names ignore case, and $Disc is the image the player chose.
+$discInfo = $supportedDiscs[$gameId]
+$projectFolder = $discInfo.Folder
+$project = Join-Path $projectFolder 'recomp.yml'
 Set-Content -LiteralPath $rememberedDisc -Value $Disc -Encoding UTF8
 $mainDol = Join-Path $discRoot 'sys\main.dol'
-Write-Host "Disc / Disco: $discRoot"
+Write-Host "Disc / Disco: $discRoot ($gameId, $($discInfo.Name))"
 
 # ---------------------------------------------------------------- the build
 
@@ -207,9 +219,11 @@ $cpuProfile = if ($env:MKW_TARGET_PROCESSOR -eq 'x86_64' -and
 
 $oldPath = $env:PATH
 $env:PATH = Get-MkwToolchainPath $toolkit
-$env:RECOMP_RKDEEB_DOL = $mainDol
+# The project names its main.dol through RECOMP_<game ID>_DOL.
+Set-Item -Path "Env:RECOMP_$($gameId)_DOL" -Value $mainDol
 Push-Location $workspace
 try {
+    # The stamp names the main.dol the translation came from, so changing disc translates again.
     $translated = (Test-Path -LiteralPath (Join-Path $shards 'shards.cmake') -PathType Leaf) -and
         (Test-Path -LiteralPath $stamp -PathType Leaf) -and
         ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq $dolSha)
@@ -217,7 +231,7 @@ try {
     # project file translates again.
     if ($translated) {
         $translatedAt = (Get-Item -LiteralPath $stamp).LastWriteTimeUtc
-        $newer = Get-ChildItem -LiteralPath (Join-Path $workspace 'projects\trauma-center-so') -Recurse -File |
+        $newer = Get-ChildItem -LiteralPath (Join-Path $workspace $projectFolder) -Recurse -File |
             Where-Object { $_.LastWriteTimeUtc -gt $translatedAt } | Select-Object -First 1
         if ($newer) {
             Write-Host "Project changed ($($newer.Name)); translating again / El proyecto cambió; se traduce otra vez"
@@ -239,14 +253,15 @@ try {
         Invoke-Checked $translator @(
             'emit-build-shards', '--project', $project, '--base-metadata', $metadata,
             '--base-functions-dir', $functions,
-            '--native-source-dir', (Join-Path $workspace 'projects\trauma-center-so\native'), '--out', $shards
+            '--native-source-dir', (Join-Path $workspace (Join-Path $projectFolder 'native')), '--out', $shards
         ) 'Preparing the build shards' -TimeoutSeconds 1800
         Set-Content -LiteralPath $stamp -Value $dolSha -Encoding ASCII
     } else {
         Write-Step 'The translation is current' 'La traducción está al día'
     }
-    if (-not (Select-String -LiteralPath (Join-Path $shards 'shards.cmake') -Pattern 'MKW_TRANSLATED_GUEST_REGION 3' -Quiet)) {
-        throw 'The translation was not made for a foreign game (region 3); the translator patch is missing.'
+    $region = "MKW_TRANSLATED_GUEST_REGION $($discInfo.GuestRegion)"
+    if (-not (Select-String -LiteralPath (Join-Path $shards 'shards.cmake') -Pattern $region -Quiet)) {
+        throw "The translation was not made for this disc ($region); the translator patch is missing."
     }
 
     if ($Rebuild -and (Test-Path -LiteralPath $build)) { Remove-Item -LiteralPath $build -Recurse -Force }

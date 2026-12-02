@@ -11,7 +11,8 @@ emulador. Sigue el mismo camino que el
 > siguiente es que el juego corra con DolRecomp y ModernGekko ([docs/PLAN.md](docs/PLAN.md)).
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center:
-Second Opinion (USA)`, ID `RKDEEB`.
+Second Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español,
+francés, alemán e italiano ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)).
 
 ## Lo que se planea
 
