@@ -1,0 +1,215 @@
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -33,6 +33,7 @@
+ 
+ struct RuntimeUserConfig {
+     std::optional<bool> widescreen;
++    std::optional<std::string> drawnScenes;
+     std::optional<bool> forceAspect;
+     bool legacyForceAspect = false;
+     std::optional<int32_t> windowPosX;
+@@ -471,6 +472,7 @@
+     }
+ 
+     config.widescreen = FindConfigValue<bool>(document, "video", "widescreen");
++    config.drawnScenes = FindConfigValue<std::string>(document, "video", "drawn_scenes");
+     config.forceAspect = FindConfigValue<bool>(document, "video", "force_aspect");
+     if (!config.forceAspect) {
+         // Legacy key; it always forced a 16:9 game.
+@@ -944,6 +946,26 @@
+     return WriteSetting("video", "force_aspect", value ? "true" : "false");
+ }
+ 
++// How a wide window shows a game's drawn scenes (a story scene, a menu: a frame with no 3D model),
++// for a game whose pictures keep their shape: "bars" (the 4:3 picture as it was, the default), "zoom"
++// (enlarged to the sides, its top and bottom cut) or "stretch" (made wider). [video] drawn_scenes.
++inline constexpr std::array<std::string_view, 3> kDrawnScenes = {"bars", "zoom", "stretch"};
++
++inline std::string_view DrawnScenes() {
++    const auto& value = Get().drawnScenes;
++    for (const std::string_view known : kDrawnScenes) {
++        if (value && *value == known) {
++            return known;
++        }
++    }
++    return kDrawnScenes[0];
++}
++
++inline bool SetDrawnScenes(std::string_view value) {
++    Mutable().drawnScenes = std::string(value);
++    return WriteSetting("video", "drawn_scenes", "\"" + std::string(value) + "\"");
++}
++
+ // The in-memory value stays as booted; SCGetAspectRatio must not change mid-session.
+ inline bool SetWidescreen(bool value) {
+     return WriteSetting("video", "widescreen", value ? "true" : "false");
+diff --git a/runtime/include/aurora_events.h b/runtime/include/aurora_events.h
+--- a/runtime/include/aurora_events.h
++++ b/runtime/include/aurora_events.h
+@@ -28,6 +28,13 @@
+ // shows more at the sides and the game's flat drawings keep their shape), false shows the game's own
+ // 4:3 picture with bars at the sides. Takes effect on the next frame.
+ void SetWidePicture(bool enabled);
++// For a game whose pictures keep their shape (Trauma Center: Second Opinion), how its drawn scenes -
++// the frames with no 3D model - are shown: as they were between bars, enlarged to the sides (their top
++// and bottom are cut) or stretched. Anything but bars makes the window's frame wide even when
++// SetWidePicture is off; then the 3D scenes are cut to their 4:3 picture between bars. Takes effect
++// on the next frame.
++enum class DrawnScenes { Bars, Zoom, Stretch };
++void SetDrawnScenes(DrawnScenes scenes);
+ // How much wider than asked a 3D camera of that game should be built while wide picture is on: the
+ // window's shape over 4:3, or 1 when it is off or the camera is not a 4:3 one (a square shadow camera).
+ float WidePictureAspectScale(float requestedAspect);
+diff --git a/runtime/src/dynamic_aspect.cpp b/runtime/src/dynamic_aspect.cpp
+--- a/runtime/src/dynamic_aspect.cpp
++++ b/runtime/src/dynamic_aspect.cpp
+@@ -4,6 +4,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include "aurora_events.h"
++#include "runtime_config.h"
+ #include "hle/gx/gx_dynamic_aspect.h"
+ 
+ #include <dolphin/vi.h>
+@@ -168,21 +169,41 @@
+ // (AuroraSetWidePicture), which shows more of the scene at the sides. "Original" keeps the 4:3
+ // picture and puts bars beside it.
+ std::atomic_bool g_requestedWidePicture{true};
++// Trauma Center: Second Opinion's drawn scenes (SetDrawnScenes); bars unless the player picks another.
++std::atomic_int g_requestedDrawnScenes{static_cast<int>(DrawnScenes::Bars)};
++
++bool KeepsPicturesShape() { return GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0; }
++
++// Whether the frame is wide: for the 3D scenes, or for drawn scenes enlarged or stretched.
++bool FrameIsWide() {
++    if (g_requestedWidePicture.load(std::memory_order_acquire)) {
++        return true;
++    }
++    return KeepsPicturesShape() &&
++           g_requestedDrawnScenes.load(std::memory_order_acquire) != static_cast<int>(DrawnScenes::Bars);
++}
+ 
+ void ApplyForeignPicture() {
+     static int applied = -1;
+-    const int requested = g_requestedWidePicture.load(std::memory_order_acquire) ? 1 : 0;
++    const int wideScenes = g_requestedWidePicture.load(std::memory_order_acquire) ? 1 : 0;
++    const int drawnScenes = KeepsPicturesShape() ? g_requestedDrawnScenes.load(std::memory_order_acquire) : 0;
++    const int requested = (FrameIsWide() ? 1 : 0) | (wideScenes << 1) | (drawnScenes << 2);
+     if (applied == requested) {
+         return;
+     }
+     applied = requested;
+-    if (requested != 0) {
++    if (FrameIsWide()) {
+         AuroraSetViewportPolicy(AURORA_VIEWPORT_STRETCH);
+         VIUnlockAspectRatio();
+         AuroraSetWidePicture(4.0f / 3.0f);
+         // Trauma Center: Second Opinion draws its story scenes and portraits as pictures that cover
+-        // the whole frame; stretched, the characters came out a third wider. They keep their shape.
+-        AuroraSetWidePictureStretchesBackgrounds(GuestRegion::ForeignGameAddress("RKDEEB", 1u) == 0);
++        // the whole frame; stretched, the characters came out a third wider. They keep their shape,
++        // and the player picks how each kind of frame fills the window.
++        AuroraSetWidePictureStretchesBackgrounds(!KeepsPicturesShape());
++        constexpr AuroraWideShape kDrawnShapes[] = {AURORA_WIDE_SHAPE_BARS, AURORA_WIDE_SHAPE_ZOOM,
++                                                    AURORA_WIDE_SHAPE_STRETCH};
++        AuroraSetWidePictureShapes(kDrawnShapes[std::clamp(drawnScenes, 0, 2)],
++                                   wideScenes != 0 ? AURORA_WIDE_SHAPE_WIDE : AURORA_WIDE_SHAPE_BARS);
+     } else {
+         AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+         VILockAspectRatio(4, 3);
+@@ -197,8 +218,14 @@
+     g_requestedWidePicture.store(enabled, std::memory_order_release);
+ }
+ 
++void SetDrawnScenes(DrawnScenes scenes) {
++    g_requestedDrawnScenes.store(static_cast<int>(scenes), std::memory_order_release);
++}
++
+ float WidePictureAspectScale(float requestedAspect) {
+-    if (!GuestRegion::IsForeignGame() || !g_requestedWidePicture.load(std::memory_order_acquire)) {
++    // While the frame is wide the camera is too, even when its 3D scene is then cut to 4:3 between
++    // bars: the scene must sit in the middle of the frame at its own shape either way.
++    if (!GuestRegion::IsForeignGame() || !FrameIsWide()) {
+         return 1.0f;
+     }
+     // Only the cameras made for the TV picture: 4:3, or close to it for a picture a little taller or
+@@ -269,6 +296,8 @@
+     if (GuestRegion::IsForeignGame()) {
+         // Applied by UpdateMkwDynamicAspectSurface once aurora is running.
+         SetWidePicture(widescreen);
++        const std::string_view scenes = RuntimeConfigFile::DrawnScenes();
++        SetDrawnScenes(scenes == "zoom" ? DrawnScenes::Zoom : scenes == "stretch" ? DrawnScenes::Stretch : DrawnScenes::Bars);
+         return;
+     }
+     g_widescreen = widescreen;
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -1377,12 +1377,65 @@
+     }
+ }
+ 
++// Trauma Center: Second Opinion has two kinds of picture, and each gets its own choice. Its operations
++// are 3D and can show more of the scene at the sides; its drawn scenes (the story, the menus, the
++// notices) are 4:3 pictures that can only be enlarged, which cuts their top and bottom, or stretched,
++// which makes everything wider. Both start as the original, a 4:3 picture between bars.
++void DrawTraumaCenterPictureSettings() {
++    if (ImGui::BeginCombo("Operations (3D)", g_widescreen ? "Wide (shows more at the sides)" : "Original (4:3)")) {
++        if (ImGui::Selectable("Original (4:3)", !g_widescreen) && g_widescreen) {
++            g_widescreen = false;
++            SetWidePicture(false);
++            RuntimeConfigFile::SetWidescreen(false);
++        }
++        if (ImGui::Selectable("Wide (shows more at the sides)", g_widescreen) && !g_widescreen) {
++            g_widescreen = true;
++            SetWidePicture(true);
++            RuntimeConfigFile::SetWidescreen(true);
++        }
++        ImGui::EndCombo();
++    }
++    ImGui::TextDisabled("The title screen has a 3D model, so it follows this choice.");
++
++    struct SceneChoice {
++        const char* label;
++        const char* note;
++        std::string_view configName;
++        DrawnScenes scenes;
++    };
++    static constexpr SceneChoice kSceneChoices[] = {
++        {"Original (4:3)", "The picture as it was, with bars at the sides.", "bars", DrawnScenes::Bars},
++        {"Zoom to fill", "Not recommended: cuts the top and bottom of some screens.", "zoom", DrawnScenes::Zoom},
++        {"Stretch to fill", "Not recommended: makes the characters and the text wider.", "stretch",
++         DrawnScenes::Stretch},
++    };
++    const std::string_view current = RuntimeConfigFile::DrawnScenes();
++    const SceneChoice* selected = &kSceneChoices[0];
++    for (const SceneChoice& choice : kSceneChoices) {
++        if (choice.configName == current) {
++            selected = &choice;
++        }
++    }
++    if (ImGui::BeginCombo("Drawn scenes (story, menus)", selected->label)) {
++        for (const SceneChoice& choice : kSceneChoices) {
++            if (ImGui::Selectable(choice.label, &choice == selected) && &choice != selected) {
++                SetDrawnScenes(choice.scenes);
++                RuntimeConfigFile::SetDrawnScenes(choice.configName);
++            }
++        }
++        ImGui::EndCombo();
++    }
++    ImGui::TextDisabled("%s", selected->note);
++}
++
+ void DrawGraphicsSettings() {
+     g_displayMode = static_cast<int>(aurora_get_display_mode());
+     // The aspect, force-aspect and bloom settings below drive Mario Kart Wii's own screens and
+     // effects. Another game has neither, so it gets the one choice that does something for it.
+     const bool foreignGame = GuestRegion::IsForeignGame();
+-    if (foreignGame) {
++    if (foreignGame && GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0) {
++        DrawTraumaCenterPictureSettings();
++    } else if (foreignGame) {
+         if (ImGui::BeginCombo("Picture", g_widescreen ? "Wide (fills the window)" : "Original (4:3)")) {
+             if (ImGui::Selectable("Wide (fills the window)", g_widescreen) && !g_widescreen) {
+                 g_widescreen = true;

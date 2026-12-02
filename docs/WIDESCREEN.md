@@ -2,10 +2,24 @@
 
 ## Español
 
-Trauma Center: Second Opinion está hecho para 4:3. Con la opción de pantalla ancha (F10 → Graphics →
-Wide picture), el port decide cuadro por cuadro qué hacer con cada dibujo.
+Trauma Center: Second Opinion está hecho para 4:3. El port distingue dos tipos de cuadro y cada uno
+tiene su propia opción en F10 → Graphics. Las dos vienen en "Original (4:3)", como el juego.
 
-### Cuadros con modelos 3D (las operaciones)
+| Opción | Valores | En `Config.toml` |
+|---|---|---|
+| Operations (3D) | Original (4:3) · Wide (se ve más a los lados) | `[video] widescreen = false / true` |
+| Drawn scenes (story, menus) | Original (4:3) · Zoom to fill · Stretch to fill | `[video] drawn_scenes = "bars" / "zoom" / "stretch"` |
+
+El zoom y el estirado no se recomiendan (el menú lo dice): el zoom corta arriba y abajo de algunas
+pantallas, y el estirado hace más anchos a los personajes y el texto. La pantalla de título tiene un
+modelo 3D, así que sigue la opción de las operaciones.
+
+Si una de las dos opciones no es "Original", la imagen de la ventana se hace ancha; el otro tipo de
+cuadro, si está en "Original", se recorta a su imagen 4:3 en medio, entre barras.
+Parches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) y
+`trauma-center-picture-choices.patch` (las dos opciones en F10).
+
+### Cuadros con modelos 3D (las operaciones), en "Wide"
 
 - **La cámara 3D se abre.** El juego conserva su cámara 4:3 para sus cálculos (dónde van la herida,
   las suturas y las líneas guía), y solo la copia que va a la tarjeta de video se hace ancha. Así el
@@ -23,9 +37,11 @@ Wide picture), el port decide cuadro por cuadro qué hacer con cada dibujo.
 
 ### Cuadros sin modelos 3D (título, historia, menús, avisos)
 
-Son imágenes planas pintadas a 4:3 que pueden traer texto en cualquier parte. Se muestran como en el
-original, entre barras, y lo que el juego dibuja fuera de la imagen no se ve.
-Parche: `aurora-wide-picture-flat-frames.patch`.
+Son imágenes planas pintadas a 4:3 que pueden traer texto en cualquier parte. En "Original" se
+muestran como en el juego, entre barras, y lo que el juego dibuja fuera de la imagen no se ve
+(`aurora-wide-picture-flat-frames.patch`). Con "Zoom to fill" todo el cuadro se amplía parejo hasta
+los lados; con "Stretch to fill" se estira a lo ancho. Los recortes (scissor) de esos cuadros se
+amplían o estiran con ellos.
 
 Un cuadro cuenta como 3D si el cuadro anterior dibujó al menos un modelo en perspectiva de más de
 20 vértices; un cuadro no puede saber de antemano qué va a traer.
@@ -43,10 +59,24 @@ Parches: `aurora-draw-extents-log.patch` y `gx-draw-extents-log.patch`.
 
 ## English
 
-Trauma Center: Second Opinion is made for 4:3. With the wide picture option (F10 → Graphics → Wide
-picture), the port decides frame by frame what to do with each draw.
+Trauma Center: Second Opinion is made for 4:3. The port tells two kinds of frame apart and each has
+its own choice in F10 → Graphics. Both start at "Original (4:3)", like the game.
 
-### Frames with 3D models (the operations)
+| Choice | Values | In `Config.toml` |
+|---|---|---|
+| Operations (3D) | Original (4:3) · Wide (shows more at the sides) | `[video] widescreen = false / true` |
+| Drawn scenes (story, menus) | Original (4:3) · Zoom to fill · Stretch to fill | `[video] drawn_scenes = "bars" / "zoom" / "stretch"` |
+
+Zoom and stretch are not recommended (the menu says so): zoom cuts the top and bottom of some
+screens, and stretch makes the characters and the text wider. The title screen has a 3D model, so it
+follows the operations choice.
+
+When either choice is not "Original", the window's frame becomes wide; the other kind of frame, if it
+is on "Original", is cut to its 4:3 picture in the middle, between bars.
+Patches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) and
+`trauma-center-picture-choices.patch` (the two choices in F10).
+
+### Frames with 3D models (the operations), on "Wide"
 
 - **The 3D camera opens up.** The game keeps its 4:3 camera for its own work (where the wound, the
   sutures and the guide lines go), and only the GPU's copy is made wide. The body and the marks line
@@ -63,9 +93,11 @@ picture), the port decides frame by frame what to do with each draw.
 
 ### Frames without 3D models (title, story, menus, notices)
 
-These are flat pictures painted at 4:3 that may carry text anywhere. They are shown as in the
-original, between bars, and anything the game draws past the picture's edges stays hidden.
-Patch: `aurora-wide-picture-flat-frames.patch`.
+These are flat pictures painted at 4:3 that may carry text anywhere. On "Original" they are shown as
+in the game, between bars, and anything the game draws past the picture's edges stays hidden
+(`aurora-wide-picture-flat-frames.patch`). With "Zoom to fill" the whole frame is enlarged evenly to
+the sides; with "Stretch to fill" it is stretched sideways. The frames' scissors grow or stretch with
+them.
 
 A frame counts as 3D when the frame before drew at least one perspective model of more than 20
 vertices; a frame cannot know in advance what it will hold.
