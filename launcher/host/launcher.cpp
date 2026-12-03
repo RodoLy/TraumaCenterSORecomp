@@ -14,6 +14,8 @@
 //   setKey, setPad, resetControls   the keyboard keys and controller buttons (as in Animal Parade)
 //   pairWii        look for a Wii Remote in pairing mode and pair it with Windows (PairWiiRemote)
 //   openFolder, openLog, setUiLanguage, minimize, drag, exit
+//   update         download a newer version with update.ps1, then close so that it can be put in
+//                  place (StartUpdate); seenWhatsNew: the new version's notes were shown
 // A disc image dropped on the window makes WebView2 open the file; that is caught here and taken as
 // the disc chosen (OnNavigationStarting).
 //
@@ -257,8 +259,17 @@ void ReadOldDisc() {
 
 // A disc's game is prepared once play.ps1 has built it and written built-from.txt. Whether it is
 // current (the same main.dol, the same package) is play.ps1's to check when it plays.
+// Built, and by this package: play.ps1 writes "<main.dol's SHA-256> <build.txt>" to built-from.txt,
+// and build.txt (the commit the package was made from) changes with every version. So after an
+// update the page says the game is to be prepared again, which play.ps1 then does.
 bool IsBuilt(const DiscKind& disc) {
-    return fs::exists(GameExe(disc)) && fs::exists(GameExe(disc).parent_path() / L"built-from.txt");
+    const fs::path builtFrom = GameExe(disc).parent_path() / L"built-from.txt";
+    if (!fs::exists(GameExe(disc)) || !fs::exists(builtFrom)) return false;
+    const std::wstring package = Trim(Wide(ReadText(Root() / L"build.txt")));
+    if (package.empty()) return true;
+    const std::wstring built = Trim(Wide(ReadText(builtFrom)));
+    return built.size() > package.size() && built.compare(built.size() - package.size(), package.size(), package) == 0 &&
+           built[built.size() - package.size() - 1] == L' ';
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -361,6 +372,7 @@ const std::vector<Option>& Options() {
         {"wiiAutoPair", "controller", "wii_auto_pair", {{"true", "true"}, {"false", "false"}}},
         {"sensorBar", "controller", "wii_sensor_bar", {{"below", "\"below\""}, {"above", "\"above\""}}},
         {"irSensitivity", "controller", "wii_ir_sensitivity", {{"3", "3"}, {"1", "1"}, {"2", "2"}, {"4", "4"}, {"5", "5"}}},
+        {"checkUpdates", "launcher", "check_updates", {{"true", "true"}, {"false", "false"}}},
     };
     return options;
 }
@@ -441,6 +453,32 @@ void ResetOptions() {
     config.Save();
 }
 
+// This package's version without the "v" of version.txt: "0.1.2", or "" for a build of no version.
+std::string BareVersion() {
+    std::string version = Utf8(Trim(Wide(ReadText(Root() / L"version.txt"))));
+    if (!version.empty() && version.front() == 'v') version.erase(0, 1);
+    return version;
+}
+
+// "0.1.2": numbers with dots between them, nothing else (it goes into a download address).
+bool IsVersion(const std::string& text) {
+    if (text.empty() || text.size() > 20 || !isdigit(static_cast<unsigned char>(text.front())) ||
+        !isdigit(static_cast<unsigned char>(text.back())))
+        return false;
+    bool dot = false;
+    for (char c : text) {
+        if (c == '.') {
+            if (dot) return false;
+            dot = true;
+        } else if (isdigit(static_cast<unsigned char>(c))) {
+            dot = false;
+        } else {
+            return false;
+        }
+    }
+    return text.find('.') != std::string::npos;
+}
+
 // The first time, before the game ever ran, the settings start as the original game. The game fills
 // in the rest of the file itself.
 void WriteFirstConfig() {
@@ -449,6 +487,8 @@ void WriteFirstConfig() {
     for (const auto& option : Options()) config.Set(option.section, option.key, option.values.front().second);
     config.Set("controls", "mode", "\"mouse\"");
     config.Set("launcher", "language", "\"en\"");
+    // A new install has nothing new to show: a version's notes show after updating to it.
+    if (IsVersion(BareVersion())) config.Set("launcher", "notes_seen", "\"" + BareVersion() + "\"");
     config.Save();
 }
 
@@ -1219,6 +1259,13 @@ std::wstring StateJson() {
     }
     const std::wstring version = Trim(Wide(ReadText(Root() / L"version.txt")));
     json << L"},\"version\":" << JsonString(version.empty() ? L"dev" : version);
+    // RecompLauncher updates the game itself, so then the page does not look for new versions.
+    json << L",\"recompLauncher\":" << (StartedByRecompLauncher() ? L"true" : L"false");
+    // After an update (the version whose notes were last shown is another one), the page shows this
+    // version's notes once.
+    const std::string bare = BareVersion();
+    if (IsVersion(bare) && config.Get("launcher", "notes_seen").value_or("") != bare)
+        json << L",\"whatsNewFor\":" << JsonString(Wide(bare));
     json << L",\"uiLanguage\":" << JsonString(Wide(config.Get("launcher", "language").value_or("en")));
     json << L",\"options\":{\"controlMode\":" << JsonString(Wide(ControlModeChoice(config)));
     for (const auto& option : Options()) json << L",\"" << Wide(option.page) << L"\":" << JsonString(Wide(PageChoice(option, config)));
@@ -1275,6 +1322,86 @@ void OpenNewestLog() {
     ShellExecuteW(g_window, L"open", newest.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+// ---------------------------------------------------------------------------------------------
+// New versions. The page asks GitHub for the newest release and offers it (web/launcher.js
+// lookForUpdate). Chosen, update.ps1 downloads this computer's package of that version while the
+// page shows how far it is, then says "apply": the launcher closes, and the script (which goes on
+// alone) puts the package over this folder and opens the launcher again. UserData is not in the
+// package, so the saves and the settings stay. The same as in the Animal Parade port.
+//
+// Versiones nuevas: la página pregunta a GitHub por el release más nuevo y lo ofrece; update.ps1 baja
+// el paquete, el launcher se cierra, el paquete se copia encima (UserData se queda) y el launcher se
+// abre otra vez.
+
+std::atomic<bool> g_updating{false};
+
+std::wstring UpdateJson(double fraction, const std::wstring& error) {
+    wchar_t number[16];
+    swprintf(number, std::size(number), L"%.3f", fraction);
+    return std::wstring(L"{\"type\":\"update\",\"fraction\":") + number + L",\"error\":" + JsonString(error) + L"}";
+}
+
+void StartUpdate(const std::string& version) {
+    if (!IsVersion(version) || g_updating.exchange(true)) return;
+    std::wstring command = L"powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" +
+                           (Root() / L"update.ps1").wstring() + L"\" -Version " + Wide(version) + L" -LauncherPid " +
+                           std::to_wstring(GetCurrentProcessId());
+    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
+    HANDLE readEnd = nullptr, writeEnd = nullptr;
+    CreatePipe(&readEnd, &writeEnd, &inherit, 0);
+    SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW startup{sizeof(startup)};
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdOutput = writeEnd;
+    startup.hStdError = writeEnd;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION process{};
+    // Not in a job that closes with the launcher: the script has to outlive it.
+    BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB,
+                                  nullptr, Root().c_str(), &startup, &process);
+    if (!started) {
+        started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, Root().c_str(),
+                                 &startup, &process);
+    }
+    CloseHandle(writeEnd);
+    if (!started) {
+        CloseHandle(readEnd);
+        g_updating = false;
+        PostToPage(UpdateJson(0, L"Windows PowerShell could not be started."));
+        return;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+
+    std::thread([readEnd] {
+        std::string pending;
+        std::wstring error;
+        bool applying = false;
+        char buffer[4096];
+        DWORD read = 0;
+        while (!applying && ReadFile(readEnd, buffer, sizeof(buffer), &read, nullptr) && read) {
+            pending.append(buffer, read);
+            size_t end;
+            while ((end = pending.find_first_of("\r\n")) != std::string::npos) {
+                // update.ps1 writes UTF-8 (its messages have accents).
+                const std::wstring line = Trim(Wide(pending.substr(0, end)));
+                pending.erase(0, end + 1);
+                if (line.rfind(L"progress ", 0) == 0) PostToPage(UpdateJson(_wtof(line.c_str() + 9), L""));
+                else if (line.rfind(L"error ", 0) == 0) error = line.substr(6);
+                else if (line == L"apply") { applying = true; break; }
+            }
+        }
+        CloseHandle(readEnd);
+        if (applying) {
+            // The script waits for this program to end before it replaces its files.
+            PostMessageW(g_window, WM_CLOSE, 0, 0);
+            return;
+        }
+        g_updating = false;
+        PostToPage(UpdateJson(0, error.empty() ? L"update.ps1 stopped." : error));
+    }).detach();
+}
+
 void OnPageMessage(const std::wstring& json) {
     auto message = ParseFlatJson(json);
     const std::wstring& cmd = message[L"cmd"];
@@ -1286,10 +1413,12 @@ void OnPageMessage(const std::wstring& json) {
         SelectDisc(message[L"id"]);
         PostToPage(StateJson());
     } else if (cmd == L"play" || cmd == L"prepare") {
+        // A new version is downloading: the launcher closes soon, so nothing starts.
+        if (g_updating) return;
         if (!DiscList::Load().Current()) { ChooseDisc(); return; }
         StartPreparation(cmd == L"play", CurrentDiscArgument());
     } else if (cmd == L"rebuild") {
-        if (DiscList::Load().Current()) StartPreparation(false, CurrentDiscArgument() + L" -Rebuild");
+        if (!g_updating && DiscList::Load().Current()) StartPreparation(false, CurrentDiscArgument() + L" -Rebuild");
     } else if (cmd == L"cancel") {
         CancelPreparation();
     } else if (cmd == L"setOption") {
@@ -1319,6 +1448,16 @@ void OnPageMessage(const std::wstring& json) {
         ConfigFile config = ConfigFile::Load();
         config.Set("launcher", "language", message[L"value"] == L"es" ? "\"es\"" : "\"en\"");
         config.Save();
+    } else if (cmd == L"update") {
+        if (!g_prep.running) StartUpdate(Utf8(message[L"version"]));
+    } else if (cmd == L"seenWhatsNew") {
+        // The page closed the new version's notes: they do not show again.
+        const std::string version = Utf8(message[L"version"]);
+        if (IsVersion(version)) {
+            ConfigFile config = ConfigFile::Load();
+            config.Set("launcher", "notes_seen", "\"" + version + "\"");
+            config.Save();
+        }
     } else if (cmd == L"minimize") {
         ShowWindow(g_window, SW_MINIMIZE);
     } else if (cmd == L"drag") {

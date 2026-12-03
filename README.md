@@ -91,7 +91,10 @@ mouse wheel) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
 `Launcher.exe` (or `play.cmd`) opens it. You choose your disc, it prepares the game (extracts the
 disc, translates it and compiles it, once) and you play. *Change disc* switches between the USA
 and the European disc; once both are prepared, changing is instant. Everything it sets is also in
-the game's F10 menu ([launcher/README.md](launcher/README.md)).
+the game's F10 menu ([launcher/README.md](launcher/README.md)). When a new version is out, it
+offers it: *Update to vX* downloads it and puts it over this one (saves and settings stay), and the
+first time the new version opens, a window shows what's new. *Look for new versions* in Options
+turns that off.
 
 | | |
 |---|---|
@@ -268,7 +271,10 @@ del mouse) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
 Lo abre `Launcher.exe` (o `play.cmd`). Eliges tu disco, prepara el juego (extrae el disco, lo
 traduce y lo compila, una sola vez) y juegas. *Cambiar de disco* pasa del disco de EE. UU. al
 europeo y al revés; cuando los dos están preparados, cambiar es instantáneo. Todo lo que ajusta
-también está en el menú F10 del juego ([launcher/README.md](launcher/README.md)).
+también está en el menú F10 del juego ([launcher/README.md](launcher/README.md)). Cuando sale una
+versión nueva, la ofrece: *Actualizar a la vX* la baja y la pone encima de esta (las partidas y los
+ajustes se quedan), y la primera vez que abre la versión nueva, una ventana muestra sus novedades.
+*Buscar versiones nuevas* en Opciones lo apaga.
 
 | | |
 |---|---|

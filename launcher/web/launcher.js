@@ -20,12 +20,15 @@
 //   { cmd: 'pairWii' }                       look for a Wii Remote in pairing mode and pair it
 //   { cmd: 'openFolder' } | { cmd: 'openLog' }
 //   { cmd: 'setUiLanguage', value } | { cmd: 'minimize' } | { cmd: 'drag' } | { cmd: 'exit' }
+//   { cmd: 'update', version }               download that version and put it over this one (update.ps1)
+//   { cmd: 'seenWhatsNew', version }         that version's notes were shown: not again
 // Messages from the program:
 //   { type: 'state', ... }                   everything the page shows about the game (onState)
 //   { type: 'progress', stage, fraction }    the preparation: 0 extract, 1 translate, 2 compile
 //   { type: 'finished', ok, cancelled, error }
 //   { type: 'wii', state, message }          the pairing: 'searching', 'connected', 'idle', 'failed'
 //   { type: 'toast', key }                   a line at the bottom (a key of STRINGS)
+//   { type: 'update', fraction, error }      how far the download of a new version is, or why it failed
 
 'use strict';
 
@@ -62,6 +65,7 @@ const STRINGS = {
     groupStart: 'START-UP', skipScreens: 'Skip warning, strap and logo', skipOpening: 'Skip the opening once seen',
     usaOnly: 'For now only with the USA disc.',
     skipLauncher: 'Open the game directly', skipLauncherHint: 'Hold Shift while opening to show it. Turn it off in the game with F10.',
+    checkUpdates: 'Look for new versions', checkUpdatesHint: 'Asks GitHub when the launcher opens.',
     groupPicture: 'PICTURE', operations: 'Operations (3D)', scenes: 'Drawn scenes (story, menus)',
     resolution: 'Internal resolution', display: 'Display', showFps: 'Frames per second',
     off: 'OFF', on: 'ON', original: 'ORIGINAL', wide: 'WIDE', zoom: 'ZOOM', stretch: 'STRETCH', windowRes: 'WINDOW',
@@ -92,7 +96,13 @@ const STRINGS = {
     ctlFooter: 'Click a key to change it. If the new one is in use, the two swap. Also in the game: F10 > Controller.',
     listenKey: 'Press the new key for {name}. Esc cancels.', listenPad: 'Press a button on the controller for {name}. Esc cancels.',
     reserved: 'F10 opens the game\u2019s menu; choose another key.', ctlReset: 'Default keys', changeTo: 'Change {name}, now {key}',
-    wrongDisc: 'That file is not a Trauma Center: Second Opinion disc.'
+    wrongDisc: 'That file is not a Trauma Center: Second Opinion disc.',
+    updateNew: 'NEW VERSION', updateTo: (v) => 'Update to v' + v, updating: 'UPDATING…',
+    updateLine: (from, to) => 'v' + from + '  →  v' + to,
+    updateHint: (v) => 'v' + v + ' is out. It is downloaded from GitHub and put over this one: your saves and settings stay. Then the game is prepared again.',
+    updatingHint: 'Downloading the new version. When it is done, the launcher closes for a moment, puts it in place and opens again.',
+    updateFailed: (e) => 'The update failed: ' + e + ' You can download it by hand from the GitHub page.',
+    whatsNew: (v) => 'WHAT\u2019S NEW IN V' + v, whatsNewClose: 'Let\u2019s operate!'
   },
   es: {
     tagline: 'PORT PARA PC', language: 'Idioma', minimize: 'Minimizar', close: 'Cerrar',
@@ -123,6 +133,7 @@ const STRINGS = {
     groupStart: 'ARRANQUE', skipScreens: 'Saltar advertencia, correa y logo', skipOpening: 'Saltar la apertura ya vista',
     usaOnly: 'Por ahora solo con el disco de EE. UU.',
     skipLauncher: 'Abrir el juego directo', skipLauncherHint: 'Mantén Shift al abrir para verlo. Se quita dentro del juego con F10.',
+    checkUpdates: 'Buscar versiones nuevas', checkUpdatesHint: 'Pregunta a GitHub al abrir el launcher.',
     groupPicture: 'IMAGEN', operations: 'Operaciones (3D)', scenes: 'Escenas dibujadas (historia, menús)',
     resolution: 'Resolución interna', display: 'Pantalla', showFps: 'Cuadros por segundo',
     off: 'NO', on: 'SÍ', original: 'ORIGINAL', wide: 'ANCHA', zoom: 'ZOOM', stretch: 'ESTIRAR', windowRes: 'VENTANA',
@@ -153,7 +164,13 @@ const STRINGS = {
     ctlFooter: 'Haz clic en una tecla para cambiarla. Si la nueva ya se usa, las dos se intercambian. También en el juego: F10 > Controller.',
     listenKey: 'Presiona la nueva tecla para {name}. Esc cancela.', listenPad: 'Presiona un botón del control para {name}. Esc cancela.',
     reserved: 'F10 abre el menú del juego; elige otra tecla.', ctlReset: 'Teclas de inicio', changeTo: 'Cambiar {name}, ahora {key}',
-    wrongDisc: 'Ese archivo no es un disco de Trauma Center: Second Opinion.'
+    wrongDisc: 'Ese archivo no es un disco de Trauma Center: Second Opinion.',
+    updateNew: 'VERSIÓN NUEVA', updateTo: (v) => 'Actualizar a la v' + v, updating: 'ACTUALIZANDO…',
+    updateLine: (from, to) => 'v' + from + '  →  v' + to,
+    updateHint: (v) => 'Ya salió la v' + v + '. Se baja de GitHub y se pone encima de esta: tus partidas y ajustes se quedan. Después el juego se prepara otra vez.',
+    updatingHint: 'Bajando la versión nueva. Al terminar, el launcher se cierra un momento, la pone en su lugar y se vuelve a abrir.',
+    updateFailed: (e) => 'No se pudo actualizar: ' + e + ' Puedes bajarla a mano de la página de GitHub.',
+    whatsNew: (v) => 'NOVEDADES DE LA V' + v, whatsNewClose: '¡A operar!'
   }
 };
 
@@ -174,7 +191,9 @@ const ORIGINAL = {
   controlMode: 'mouse', pause: false, fastForward: false,
   skipScreens: false, skipOpening: false, skipLauncher: false,
   operations: 'original', scenes: 'bars', resolution: '1', display: 'window', showFps: false,
-  gameLanguage: 'english', wiiAutoPair: true, sensorBar: 'below', irSensitivity: '3'
+  gameLanguage: 'english', wiiAutoPair: true, sensorBar: 'below', irSensitivity: '3',
+  // Not a change to the game: the launcher asking GitHub for a newer version, on unless turned off.
+  checkUpdates: true
 };
 
 // Keys: the browser's name for each key (KeyboardEvent.code), the game's number for it (an SDL
@@ -232,12 +251,21 @@ const state = {
   controls: { keys: {}, pad: {} },
   device: 'keys', listening: null,
   wii: { state: 'idle', bluetooth: true, paired: false },
-  dropping: false
+  dropping: false,
+  // Started by RecompLauncher, which updates the game itself: then the page does not look for updates.
+  recompLauncher: false,
+  // A newer release: { version, status: 'available' | 'downloading' | 'failed', fraction, error }.
+  update: null,
+  // After an update the program says which version's notes to show (whatsNewFor); the page reads
+  // them from GitHub (whatsNew: { version, notes }) and shows them until they are closed.
+  whatsNewFor: null, whatsNew: null
 };
 
 let send = () => {};
 const t = () => STRINGS[state.lang];
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// An on/off option: the page keeps true and false, the program sends "true" and "false".
+const isOn = (key) => String(state.options[key]) === 'true';
 
 // The screen shown: the one chosen, or the one the state asks for.
 function screen() {
@@ -348,14 +376,33 @@ function renderReady() {
     ['changeDisc', 'data-go-disc="1"'], ['rebuild', 'data-cmd="rebuild"'],
     ['openFolder', 'data-cmd="openFolder"'], ['openLog', 'data-cmd="openLog"']
   ].map(([label, attribute]) => '<div class="action-frame"><button class="action" ' + attribute + '>' + w[label] + '</button></div>').join('');
+  // While a new version downloads, the game is not prepared or started: the launcher closes soon.
+  const busy = state.update && state.update.status === 'downloading' ? ' aria-disabled="true"' : '';
   return '<div class="stack">' +
     '<h1>' + w.readyTitle + '</h1>' +
-    '<div class="play-frame"><button class="play" data-cmd="play"><span class="word">' + w.play + '</span>' +
+    '<div class="play-frame"><button class="play" data-cmd="play"' + busy + '><span class="word">' + w.play + '</span>' +
     '<span style="display:flex;flex-direction:column;gap:2px"><span class="caps">' + (built ? w.playCaps : w.prepareCaps) + '</span>' +
     '<span class="disc">' + discName(state.current) + '</span></span>' +
     '<span class="arrow" aria-hidden="true"><svg width="34" height="38" viewBox="0 0 34 38" style="margin-left:34px"><path d="M6 3 L31 19 L6 35 Z" fill="#F6E6C8"/></svg></span></button></div>' +
+    renderUpdate() +
     '<div class="info" style="max-width:600px;font-size:16px;padding:10px 16px">: ' + w.f10 + '</div>' +
     '<div class="actions-grid">' + actions + '</div></div>';
+}
+
+// The row that offers a newer version (lookForUpdate), then shows its download.
+function renderUpdate() {
+  const w = t(), u = state.update;
+  if (!u) return '';
+  const downloading = u.status === 'downloading';
+  const percent = Math.round(Math.max(0, Math.min(1, u.fraction)) * 100);
+  const head = '<div class="update-head"><span class="update-badge">' + (downloading ? w.updating : w.updateNew) + '</span>' +
+    '<span class="update-line">' + esc(w.updateLine(bareVersion(), u.version)) + '</span>' +
+    (downloading ? '' : '<button class="ring-button small" data-update="1">' + esc(w.updateTo(u.version)) + '</button>') + '</div>';
+  const body = downloading
+    ? '<div class="bar-row"><div class="bar"><div class="fill" style="width:' + percent + '%"></div></div><span class="count">' + percent + '%</span></div>' +
+      '<div class="update-text">' + w.updatingHint + '</div>'
+    : '<div class="update-text">' + esc(u.status === 'failed' ? w.updateFailed(u.error) : w.updateHint(u.version)) + '</div>';
+  return '<div class="update' + (u.status === 'failed' ? ' failed' : '') + '" role="status">' + head + body + '</div>';
 }
 
 // A choice written out like the game's own settings (OFF ON): the picked one dark with a glow.
@@ -390,7 +437,8 @@ function renderOptions() {
     '<div class="group spaced">' + w.groupStart + '</div>' +
     toggle('skipScreens', w.skipScreens, { disabled: europe, hint: europe ? w.usaOnly : '' }) +
     toggle('skipOpening', w.skipOpening, { disabled: europe, hint: europe ? w.usaOnly : '' }) +
-    toggle('skipLauncher', w.skipLauncher, { hint: w.skipLauncherHint });
+    toggle('skipLauncher', w.skipLauncher, { hint: w.skipLauncherHint }) +
+    (state.recompLauncher ? '' : toggle('checkUpdates', w.checkUpdates, { hint: w.checkUpdatesHint }));
   const right =
     '<div class="group">' + w.groupPicture + '</div>' +
     row('operations', w.operations, [['original', w.original], ['wide', w.wide]], { note: o.operations === 'wide' ? w.noteWide : w.noteOriginal }) +
@@ -497,6 +545,9 @@ function render() {
   const now = screen();
   const html = { disc: renderDisc, preparing: renderPreparing, ready: renderReady, options: renderOptions, controls: renderControls }[now]();
   document.getElementById('screen').innerHTML = html;
+  const news = document.getElementById('whatsNew');
+  news.hidden = !state.whatsNew;
+  news.innerHTML = state.whatsNew ? whatsNewWindow() : '';
 }
 
 let toastTimer = 0;
@@ -602,6 +653,10 @@ document.addEventListener('click', (event) => {
     render();
   } else if (d.bind) {
     listen(d.bind);
+  } else if (d.update) {
+    startUpdate();
+  } else if (d.closeNews) {
+    closeWhatsNew();
   } else if (d.cmd) {
     const cmd = d.cmd;
     if (cmd === 'play' || cmd === 'rebuild' || cmd === 'prepare') { state.failed = false; state.error = ''; }
@@ -637,6 +692,14 @@ window.addEventListener('keyup', (event) => {
   swallowKeyUp = false;
 }, true);
 
+// The new version's notes close with Enter or Esc too.
+window.addEventListener('keydown', (event) => {
+  if (state.whatsNew && (event.key === 'Enter' || event.key === 'Escape')) {
+    event.preventDefault();
+    closeWhatsNew();
+  }
+});
+
 // The title bar moves the window, like a normal one.
 document.getElementById('titlebar').addEventListener('mousedown', (event) => {
   if (event.button === 0 && !event.target.closest('button')) send({ cmd: 'drag' });
@@ -655,6 +718,8 @@ function onState(message) {
   if (message.uiLanguage && !state.languageChosen) state.lang = message.uiLanguage === 'es' ? 'es' : 'en';
   state.languageChosen = true;
   state.version = message.version || '';
+  state.recompLauncher = !!message.recompLauncher;
+  state.whatsNewFor = message.whatsNewFor || null;
   const wasPreparing = state.status === 'preparing';
   state.status = message.status;
   state.discs = message.discs || state.discs;
@@ -673,6 +738,13 @@ function onState(message) {
 function onMessage(message) {
   if (message.type === 'state') {
     onState(message);
+    lookForUpdate();
+    lookForNotes();
+  } else if (message.type === 'update') {
+    if (!state.update) return;
+    if (message.error) Object.assign(state.update, { status: 'failed', error: message.error });
+    else Object.assign(state.update, { status: 'downloading', fraction: message.fraction });
+    render();
   } else if (message.type === 'progress') {
     state.status = 'preparing';
     state.stage = message.stage;
@@ -699,6 +771,114 @@ function onMessage(message) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// New versions, as in the Animal Parade port. Once, when the launcher opens, the page asks GitHub
+// for the newest release (the public list the Releases page shows) and offers it on the ready
+// screen when it is newer than this one. The program does the rest (host/launcher.cpp StartUpdate):
+// update.ps1 downloads this computer's package, and after the launcher closes puts it over this
+// folder and opens the launcher again. Without internet nothing shows.
+//
+// Versiones nuevas, como en el port de Animal Parade: al abrir, la página pregunta a GitHub por el
+// release más nuevo y lo ofrece; el programa lo baja y lo pone encima. Después de actualizar, salen
+// una vez las novedades de esa versión (el texto de su release).
+
+const RELEASES = 'https://api.github.com/repos/RodoLy/TraumaCenterSORecomp/releases/';
+const isVersion = (text) => /^\d+(\.\d+)+$/.test(text);
+// version.txt says "v0.1.2"; GitHub's tags too, and the comparisons use the numbers alone.
+const bareVersion = () => String(state.version || '').replace(/^v/, '').split(' ')[0];
+
+// "0.1.10" is newer than "0.1.9": each part as a number.
+function newer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+
+// A release from GitHub ('latest' or 'tags/v0.1.2'), or null. The pretend program at the end of
+// this file answers this itself.
+let getRelease = (which) => fetch(RELEASES + which, { headers: { Accept: 'application/vnd.github+json' } })
+  .then((answer) => (answer.ok ? answer.json() : null)).catch(() => null);
+
+let lookedForUpdate = false;
+function lookForUpdate() {
+  if (lookedForUpdate || !isOn('checkUpdates') || state.recompLauncher || !isVersion(bareVersion())) return;
+  lookedForUpdate = true;
+  getRelease('latest').then((release) => {
+    const version = release && !release.draft && String(release.tag_name || '').replace(/^v/, '');
+    if (version && isVersion(version) && newer(version, bareVersion())) {
+      state.update = { version, status: 'available', fraction: 0, error: '' };
+      render();
+    }
+  });
+}
+
+function startUpdate() {
+  const u = state.update;
+  if (!u || u.status === 'downloading' || state.status === 'preparing') return;
+  Object.assign(u, { status: 'downloading', fraction: 0, error: '' });
+  send({ cmd: 'update', version: u.version });
+  render();
+}
+
+// This version's notes, once, after an update. Without internet they show the next time the
+// launcher opens with internet.
+let lookedForNotes = false;
+function lookForNotes() {
+  const version = state.whatsNewFor;
+  if (lookedForNotes || !version || !isVersion(version) || !isOn('checkUpdates')) return;
+  lookedForNotes = true;
+  getRelease('tags/v' + version).then((release) => {
+    if (release && release.body && newsItems(release.body, 'en').length) {
+      state.whatsNew = { version, notes: release.body };
+      render();
+    }
+  });
+}
+
+// The "What's new" list of the release notes (docs/releases/vX.md, the release's text): the bullets
+// under "### What's new" in the English part, or under "### Qué hay de nuevo" in the Spanish one
+// (which starts at "### Español").
+function newsItems(notes, lang) {
+  const spanish = notes.indexOf('### Español');
+  const part = lang === 'es' && spanish >= 0 ? notes.slice(spanish) : notes.slice(0, spanish >= 0 ? spanish : undefined);
+  const lines = part.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^(#+\s*)?(What's new|Qué hay de nuevo)/i.test(line.trim()));
+  if (start < 0) return [];
+  const items = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^\s*[-*]\s+/.test(line)) items.push(line.replace(/^\s*[-*]\s+/, ''));
+    else if (items.length && /^\s{2,}\S/.test(line)) items[items.length - 1] += ' ' + line.trim();
+    else if (items.length && line.trim()) break;
+  }
+  return items;
+}
+
+// The little Markdown the notes use: **bold**, *italics*, `code` and [links](...) (shown as their text).
+function inlineMarkdown(text) {
+  return esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>')
+    .replace(/`(.+?)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+}
+
+function whatsNewWindow() {
+  const w = t(), items = newsItems(state.whatsNew.notes || '', state.lang);
+  return '<div class="plate news" role="dialog" aria-modal="true" aria-labelledby="newsTitle"><div class="inner">' +
+    '<h1 class="caps" id="newsTitle">' + esc(w.whatsNew(state.whatsNew.version)) + '</h1>' +
+    '<svg aria-hidden="true" width="100%" height="22" viewBox="0 0 560 22" preserveAspectRatio="none"><polyline points="0,11 330,11 342,11 350,2 360,20 370,0 380,15 388,11 560,11" fill="none" stroke="#3CCFCB" stroke-width="2"/></svg>' +
+    '<div class="news-list">' + items.map((item) => '<div class="news-item"><span class="dot"></span><span>' + inlineMarkdown(item) + '</span></div>').join('') + '</div>' +
+    '<div class="news-foot"><button class="ring-button big" data-close-news="1">' + esc(w.whatsNewClose) + '</button></div></div></div>';
+}
+
+// Closed: the program remembers this version's notes were seen, so they show only once. The game
+// was built by the version before, so it is prepared now, as after choosing a disc.
+function closeWhatsNew() {
+  if (!state.whatsNew) return;
+  send({ cmd: 'seenWhatsNew', version: state.whatsNew.version });
+  state.whatsNew = null;
+  const known = state.current && state.discs[state.current];
+  if (known && !known.built && state.status !== 'preparing') send({ cmd: 'prepare' });
+  render();
+}
+
+// ---------------------------------------------------------------------------------------------
 // The program around the page, or, without it, a pretend one.
 
 if (window.chrome && window.chrome.webview) {
@@ -706,8 +886,10 @@ if (window.chrome && window.chrome.webview) {
   send = (message) => window.chrome.webview.postMessage(message);
 } else {
   // Without the program: a disc, a preparation that takes a few seconds, a Wii Remote that answers.
+  // index.html#update pretends a newer version is out; choosing it shows that version's notes.
+  const updated = location.hash === '#news';
   const pretend = {
-    status: 'notPrepared', version: 'v0.0.1', uiLanguage: navigator.language.startsWith('es') ? 'es' : 'en',
+    status: 'notPrepared', version: updated ? 'v0.1.2' : 'v0.1.1', whatsNewFor: updated ? '0.1.2' : null, uiLanguage: navigator.language.startsWith('es') ? 'es' : 'en',
     discs: { RKDEEB: null, RKDP01: null }, current: null, options: Object.assign({}, ORIGINAL),
     controls: {
       keys: { a: 44, b: 225, x: 30, y: 31, start: 40, z: 42, l: 20, r: 8, up: 82, down: 81, left: 80, right: 79,
@@ -718,6 +900,18 @@ if (window.chrome && window.chrome.webview) {
     wii: { bluetooth: true, paired: false }
   };
   const reply = (message) => setTimeout(() => onMessage(message), 30);
+  const notes = [
+    '## Trauma Center: Second Opinion port v0.1.2', '', '### What\'s new', '',
+    '- **Pretend notes:** this list is what the release on GitHub says under "What\'s new".',
+    '- A second line, long enough to wrap, to see how the list looks when an item takes more than one line in the window.',
+    '- A third one.', '', '### Español', '', '### Qué hay de nuevo', '',
+    '- **Notas de prueba:** esta lista es lo que dice el release de GitHub en "Qué hay de nuevo".',
+    '- Una segunda línea, lo bastante larga para ocupar dos renglones y ver cómo se ve la lista en la ventana.',
+    '- Una tercera.'
+  ].join('\n');
+  getRelease = (which) => Promise.resolve(
+    which === 'latest' ? (location.hash === '#update' ? { tag_name: 'v0.1.2', draft: false } : null)
+      : which === 'tags/v0.1.2' ? { tag_name: 'v0.1.2', body: notes } : null);
   const sendState = () => reply(Object.assign({ type: 'state' }, JSON.parse(JSON.stringify(pretend))));
   let timer = 0;
   const prepare = (start) => {
@@ -762,6 +956,17 @@ if (window.chrome && window.chrome.webview) {
         setTimeout(() => { pretend.wii.paired = true; reply({ type: 'wii', state: 'connected' }); }, 3000);
         break;
       case 'openLog': reply({ type: 'toast', key: 'noLog' }); break;
+      case 'update': {
+        // The download, then the launcher "opens again" with the new version.
+        let at = 0;
+        const download = setInterval(() => {
+          at = Math.min(1, at + 0.07);
+          reply({ type: 'update', fraction: at, error: '' });
+          if (at >= 1) { clearInterval(download); setTimeout(() => { location.hash = 'news'; location.reload(); }, 600); }
+        }, 150);
+        break;
+      }
+      case 'seenWhatsNew': pretend.whatsNewFor = null; break;
       default: break;
     }
   };

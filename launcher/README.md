@@ -48,8 +48,22 @@ the remote expects, its HID service turned on). Paired with the red SYNC button,
 without showing its window; the window shows when the game needs preparing, when something fails,
 or when Shift is held as it opens. F10 > Graphics inside the game turns it off.
 
+**New versions.** When the launcher opens, the page asks GitHub for the newest release
+(`api.github.com/repos/RodoLy/TraumaCenterSORecomp/releases/latest`). If it is newer than
+`version.txt`, the ready screen offers *Update to vX*. Chosen, the program runs
+`update.ps1 -Version X`, which downloads this computer's package of that version (x64 or arm64, as
+`Launcher.exe` is) to `.update\`, checks it and says `apply`; the launcher closes, the script copies
+the package over the folder with `robocopy` and opens the launcher again (its log is
+`UserData\Logs\update.log`). `UserData` is not in the package, so saves and settings stay, and
+`build.txt` changes, so the game is prepared again. The first time the new version opens, a window
+shows its notes: the bullets under `### What's new` (or `### Qué hay de nuevo`) of its release.
+`[launcher] notes_seen` in `Config.toml` remembers which version's notes were shown. *Look for new
+versions* in Options (`[launcher] check_updates`) turns all of it off; under RecompLauncher, which
+updates the game itself, the launcher does not look.
+
 **Try the page in a browser.** Open `web/index.html`: without the program around it the page
 pretends to prepare and to pair, so the design can be looked at and clicked through.
+`web/index.html#update` pretends a newer version is out, and choosing it shows the notes window.
 
 **Build.** In CI the package workflow runs `build.ps1 -Package <package folder>`. By hand, from a
 package: `powershell -File launcher\build.ps1 -Package C:\TCSO`.
@@ -90,8 +104,21 @@ recuerda.
 ventana; la ventana aparece cuando hay que preparar el juego, cuando algo falla o si mantienes Shift
 al abrirlo. Se quita dentro del juego en F10 > Graphics.
 
+**Versiones nuevas.** Al abrir, la página pregunta a GitHub por el release más nuevo. Si es más
+nuevo que `version.txt`, la pantalla de jugar ofrece *Actualizar a la vX*. Al elegirlo, el programa
+corre `update.ps1 -Version X`, que baja el paquete de esa versión para esta computadora (x64 o
+arm64, como `Launcher.exe`) a `.update\`, lo revisa y dice `apply`; el launcher se cierra, el
+script copia el paquete encima de la carpeta con `robocopy` y abre el launcher otra vez (su registro
+es `UserData\Logs\update.log`). `UserData` no viene en el paquete, así que las partidas y los
+ajustes se quedan, y `build.txt` cambia, así que el juego se prepara otra vez. La primera vez que
+abre la versión nueva, una ventana muestra sus novedades: las viñetas bajo `### What's new` (o
+`### Qué hay de nuevo`) de su release. `[launcher] notes_seen` en `Config.toml` recuerda de qué
+versión ya se mostraron. *Buscar versiones nuevas* en Opciones (`[launcher] check_updates`) lo apaga
+todo; con RecompLauncher, que actualiza el juego por su cuenta, el launcher no busca.
+
 **Probar la página en un navegador.** Abre `web/index.html`: sin el programa alrededor, la página
-finge que prepara y que empareja, para poder ver el diseño y probarlo.
+finge que prepara y que empareja, para poder ver el diseño y probarlo. `web/index.html#update`
+finge que salió una versión nueva, y al elegirla muestra la ventana de novedades.
 
 **Compilar.** En CI, el workflow del paquete corre `build.ps1 -Package <carpeta>`. A mano, desde un
 paquete: `powershell -File launcher\build.ps1 -Package C:\TCSO`.

@@ -36,6 +36,10 @@ Settings, saves and logs are in UserData\. The discs are remembered in
 UserData\discs.txt. The launcher's "Prepare again" (or play.cmd -Rebuild) builds
 everything again; play.cmd -Game RKDP01 plays the European disc without the launcher.
 
+New versions: when one is out, the launcher offers "Update to vX". It downloads the new
+package from GitHub and puts it over this folder; UserData stays. Then the game is prepared
+again, once. "Look for new versions" in Options turns this off.
+
 If the game stops, the window says why. Please report that message and the newest file
 in UserData\Logs (the launcher's "Open the newest log").
 
@@ -85,6 +89,10 @@ instantáneo.
 La configuración, las partidas y los registros están en UserData\. Los discos se recuerdan
 en UserData\discs.txt. "Volver a preparar" del launcher (o play.cmd -Rebuild) compila todo
 otra vez; play.cmd -Game RKDP01 juega el disco europeo sin el launcher.
+
+Versiones nuevas: cuando sale una, el launcher ofrece "Actualizar a la vX". Baja el paquete
+nuevo de GitHub y lo pone encima de esta carpeta; UserData se queda. Después el juego se
+prepara otra vez, una sola vez. "Buscar versiones nuevas" en Opciones lo apaga.
 
 Si el juego se detiene, la ventana dice por qué. Reporta ese mensaje y el archivo más nuevo
 de UserData\Logs ("Abrir el registro más nuevo" en el launcher).
