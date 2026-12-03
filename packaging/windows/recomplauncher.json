@@ -1,0 +1,242 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "RodoLy/TraumaCenterSORecomp",
+  "name": "Trauma Center: Second Recompinion",
+  "start": {
+    "program": [
+      "Launcher.exe"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [
+        {
+          "path": "{install}/UserData/Config.toml"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "control_mode",
+      "label": "How you play",
+      "help": "The mouse is the pointer in all three. Mouse only plays like the DS stylus.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Mouse only",
+          "set": {
+            "controls/mode": "\"mouse\""
+          }
+        },
+        {
+          "label": "Mouse and keys",
+          "set": {
+            "controls/mode": "\"mouse_keys\""
+          }
+        },
+        {
+          "label": "Mouse and controller",
+          "set": {
+            "controls/mode": "\"mouse_controller\""
+          }
+        }
+      ],
+      "defaults": {
+        "controls/mode": "\"mouse\""
+      }
+    },
+    {
+      "id": "pause_when_unfocused",
+      "label": "Pause in the background",
+      "help": "The game pauses while its window is not in front.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "controls/pause_when_unfocused": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "controls/pause_when_unfocused": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "controls/pause_when_unfocused": "false"
+      }
+    },
+    {
+      "id": "skip_start_screens",
+      "label": "Skip warning, strap and logo",
+      "help": "The start-up screens go by at once. For now only with the USA disc.",
+      "group": "Start-up",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods/trauma_center_skip_start_screens": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods/trauma_center_skip_start_screens": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mods/trauma_center_skip_start_screens": "false"
+      }
+    },
+    {
+      "id": "skip_seen_opening",
+      "label": "Skip the opening once seen",
+      "help": "The opening movie is skipped after it has been seen once. For now only with the USA disc.",
+      "group": "Start-up",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods/trauma_center_skip_seen_opening": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods/trauma_center_skip_seen_opening": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mods/trauma_center_skip_seen_opening": "false"
+      }
+    },
+    {
+      "id": "widescreen",
+      "label": "Wide operations",
+      "help": "The operations fill a wide screen, ultrawide ones too, showing more at the sides.",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/widescreen": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/widescreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/widescreen": "false"
+      }
+    },
+    {
+      "id": "drawn_scenes",
+      "label": "Drawn scenes",
+      "help": "The story and the menus: 4:3 with bars like the game, or zoomed or stretched (not recommended).",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Original (4:3)",
+          "set": {
+            "video/drawn_scenes": "\"bars\""
+          }
+        },
+        {
+          "label": "Zoom",
+          "set": {
+            "video/drawn_scenes": "\"zoom\""
+          }
+        },
+        {
+          "label": "Stretch",
+          "set": {
+            "video/drawn_scenes": "\"stretch\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/drawn_scenes": "\"bars\""
+      }
+    },
+    {
+      "id": "language",
+      "label": "Game language",
+      "help": "Only the European disc has other languages; the USA disc is always in English.",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "console/language": "\"english\""
+          }
+        },
+        {
+          "label": "Español",
+          "set": {
+            "console/language": "\"spanish\""
+          }
+        },
+        {
+          "label": "Français",
+          "set": {
+            "console/language": "\"french\""
+          }
+        },
+        {
+          "label": "Deutsch",
+          "set": {
+            "console/language": "\"german\""
+          }
+        },
+        {
+          "label": "Italiano",
+          "set": {
+            "console/language": "\"italian\""
+          }
+        }
+      ],
+      "defaults": {
+        "console/language": "\"english\""
+      }
+    }
+  ],
+  "saves": [
+    "{install}/UserData/NAND/title/00010000/524b4445/data",
+    "{install}/UserData/NAND/title/00010000/524b4450/data"
+  ],
+  "folders": {
+    "logs": [
+      {
+        "path": "{install}/UserData/Logs"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{install}/UserData/NAND/title/00010000/524b4445/data"
+      },
+      {
+        "path": "{install}/UserData/NAND/title/00010000/524b4450/data"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "open_logs",
+      "label": "Open the logs",
+      "help": "The game's logs, to send with a report.",
+      "open": "logs"
+    }
+  ]
+}
