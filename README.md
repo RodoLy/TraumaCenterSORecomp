@@ -42,29 +42,25 @@ your computer from it.
   screens, skip the opening once seen, pause in the background
   ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Inside the game, F10 opens the menu.
 
-### Playing with the mouse
+### Playing with the mouse only
 
-The mouse is the Wii Remote's pointer, and the game's pointer sits right under it. In the
-launcher's Options (or F10 > Controller) you choose how you play: **mouse only**, like the DS
-stylus; **mouse + keys**; or **mouse + controller**, whose stick picks the tools like the Nunchuk.
-The tutorials explain the controls you chose (after restarting the game).
+The whole game can be played with just the mouse, like the DS stylus (it is how the game starts:
+*How you play: MOUSE*). The game's pointer sits right under the mouse.
 
-| On the Wii | With the mouse |
-|---|---|
-| Point | Move the mouse |
-| A | Left click |
-| A + B together (grab) | Hold the left click |
-| B | Right click |
-| B + Z together | Hold the right click |
-| Z | Middle button |
-| C | Side button (forward) |
-| + (pause) | Side button (back) |
-| Nunchuk stick: pick a tool | Click the tool's hexagon in the ring at the bottom left |
+- **Point**: move the mouse.
+- **Menus and dialogue**: left click.
+- **Pick a tool**: click its hexagon in the ring at the bottom left of the operation.
+- **Use the tool**: left click, or hold the left click and drag (each tool below).
+- **Grab** (forceps): hold the left click.
+- **Healing Touch**: hold the right click and draw a star.
+- **Pause**: the mouse's back side button (with no side buttons, Enter).
+- **The other buttons the game asks for**: right click is B, the middle button is Z and the forward
+  side button is C (for example Z and C change the difficulty in the episode menu).
 
-With **mouse + keys**, keys 1 to 8 also pick the tools, clockwise from the top one, and Space held
-grabs. The other keys start as: Left Shift B, Q Z (Q and Left Shift together: the Healing Touch),
-E C, Enter +, Backspace −, the arrows the D-pad and WASD the Nunchuk stick. The launcher's Controls
-screen changes them.
+The tutorials explain the mouse instead of the Wii Remote (after restarting the game once the mode
+is chosen). Two other ways add to the mouse: **mouse + keys** (keys 1 to 8 pick the tools, clockwise
+from the top one, and Space held grabs) and **mouse + controller** (its stick picks the tools, like
+the Nunchuk). The launcher's Controls screen changes the keys and buttons.
 
 How each tool is used:
 
@@ -81,7 +77,7 @@ How each tool is used:
 | Magnifier | Click the area to look closer |
 | Bandage | Click the closed wound |
 | Healing Touch | Hold the right click and draw a star |
-| Defibrillator | Hold the right click (B and Z) when the gauge reaches the mark |
+| Defibrillator | Hold the right click when the gauge reaches the mark |
 
 Still to do: the defibrillator's push toward the screen and turning bone fragments (it will be the
 mouse wheel) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
@@ -199,29 +195,26 @@ tu computadora a partir de él.
   original: saltar las pantallas del inicio, saltar la apertura ya vista, pausar en segundo plano
   ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Dentro del juego, F10 abre el menú.
 
-### Jugar con el mouse
+### Jugar solo con el mouse
 
-El mouse es el puntero del Wii Remote, y el puntero del juego queda justo debajo de él. En las
-Opciones del launcher (o en F10 > Controller) eliges cómo se juega: **solo mouse**, como el stylus
-del DS; **mouse + teclas**; o **mouse + control**, cuya palanca elige las herramientas como el
-Nunchuk. Los tutoriales explican los controles que elegiste (después de reiniciar el juego).
+Todo el juego se puede jugar solo con el mouse, como con el stylus del DS (así arranca:
+*Cómo se juega: MOUSE*). El puntero del juego queda justo debajo del mouse.
 
-| En el Wii | Con el mouse |
-|---|---|
-| Apuntar | Mover el mouse |
-| A | Clic izquierdo |
-| A + B juntos (agarrar) | Mantener el clic izquierdo |
-| B | Clic derecho |
-| B + Z juntos | Mantener el clic derecho |
-| Z | Botón de en medio |
-| C | Botón lateral (adelante) |
-| + (pausa) | Botón lateral (atrás) |
-| Palanca del Nunchuk: elegir herramienta | Clic en el hexágono de la herramienta, en el anillo de abajo a la izquierda |
+- **Apuntar**: mueve el mouse.
+- **Menús y diálogos**: clic izquierdo.
+- **Elegir herramienta**: clic en su hexágono, en el anillo de abajo a la izquierda de la operación.
+- **Usar la herramienta**: clic izquierdo, o mantenerlo y arrastrar (cada herramienta abajo).
+- **Agarrar** (pinzas): mantén el clic izquierdo.
+- **Healing Touch**: mantén el clic derecho y dibuja una estrella.
+- **Pausa**: el botón lateral de atrás del mouse (si no tiene botones laterales, Enter).
+- **Los otros botones que pide el juego**: el clic derecho es B, el botón de en medio es Z y el
+  lateral de adelante es C (por ejemplo, Z y C cambian la dificultad en el menú de episodios).
 
-Con **mouse + teclas**, las teclas 1 a 8 también eligen las herramientas, en el sentido del reloj
-desde la de arriba, y Espacio sostenido agarra. Las demás teclas empiezan así: Shift izquierdo B,
-Q Z (Q y Shift izquierdo juntos: el Healing Touch), E C, Enter +, Retroceso −, las flechas la cruz y
-WASD la palanca del Nunchuk. La pantalla de Controles del launcher las cambia.
+Los tutoriales explican el mouse en lugar del Wii Remote (después de reiniciar el juego una vez
+elegido el modo). Hay otras dos formas que se suman al mouse: **mouse + teclas** (las teclas 1 a 8
+eligen las herramientas, en el sentido del reloj desde la de arriba, y Espacio sostenido agarra) y
+**mouse + control** (su palanca elige las herramientas, como el Nunchuk). La pantalla de Controles
+del launcher cambia las teclas y los botones.
 
 Cómo se usa cada herramienta:
 
@@ -238,7 +231,7 @@ Cómo se usa cada herramienta:
 | Lupa | Haz clic en la zona para verla de cerca |
 | Venda | Haz clic en la herida ya cerrada |
 | Healing Touch | Mantén el clic derecho y dibuja una estrella |
-| Desfibrilador | Mantén el clic derecho (B y Z) cuando el medidor llega a la marca |
+| Desfibrilador | Mantén el clic derecho cuando el medidor llega a la marca |
 
 Falta: el empujón hacia la pantalla del desfibrilador y girar fragmentos de hueso (será con la rueda
 del mouse) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
