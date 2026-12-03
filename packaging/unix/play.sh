@@ -367,14 +367,17 @@ pick_cpu_profile() {
 }
 
 # --check-package: for the package workflows. Configures the runtime from the package as a player's
-# computer would, without a game (no translated code), and on macOS compiles the runtime, so a
-# package that cannot build is caught before anyone downloads it.
+# computer would, without a game (no translated code), and on macOS compiles aurora, its dependencies
+# and the runtime, so a package that cannot build is caught before anyone downloads it.
 if [ "$check_package" = 1 ]; then
     check_compiler
     pick_cpu_profile
     check_build=$(mktemp -d)/build
     run_configure "$check_build" -DMKW_BUILD_PRODUCTS=OFF
-    if [ "$system" = Darwin ]; then "$cmake" --build "$check_build" --target mkw_macos_native_compile --parallel "$global_jobs"; fi
+    if [ "$system" = Darwin ]; then
+        "$cmake" --build "$check_build" --parallel "$global_jobs" --target mkw_macos_native_compile \
+            aurora_core aurora_gx aurora_vi aurora_pad aurora_si aurora_mtx
+    fi
     rm -rf "$(dirname "$check_build")"
     echo "The package configures on this computer. / El paquete se configura en esta computadora."
     exit 0
