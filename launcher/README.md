@@ -32,7 +32,9 @@ of `host/launcher.cpp`. To prepare the game the program runs `play.ps1 -NoStart`
 and builds it into `Game\USA` or `Game\Europe`; `UserData\discs.txt` remembers them and which one
 plays. *Change disc* shows both: clicking the other one makes it the one that plays, and if it was
 prepared before it opens at once, with nothing to compile. A disc image can also be dropped on the
-window.
+window: the page takes the drop and sends the file with its message
+(`postMessageWithAdditionalObjects`), and the program reads its path. Left to WebView2, a dropped
+.rvz or .iso became a download.
 
 **Options and controls.** Every option is a line of `UserData\Config.toml`, the same ones F10
 changes inside the game; they all start as the original game. The keys go to
@@ -93,7 +95,9 @@ programa corre `play.ps1 -NoStart`, oculto, y convierte sus líneas en los tres 
 y lo compila en `Game\USA` o `Game\Europe`; `UserData\discs.txt` los recuerda junto con el que se
 juega. *Cambiar de disco* muestra los dos: al hacer clic en el otro pasa a ser el que se juega, y si
 ya estaba preparado se abre enseguida, sin compilar nada. También se puede soltar una imagen del
-disco sobre la ventana.
+disco sobre la ventana: la página recibe el archivo y lo manda con su mensaje
+(`postMessageWithAdditionalObjects`), y el programa lee su ruta. Si se dejaba a WebView2, un .rvz o
+.iso soltado se volvía una descarga.
 
 **Opciones y controles.** Cada opción es una línea de `UserData\Config.toml`, las mismas que cambia
 F10 dentro del juego; todas empiezan como el juego original. Las teclas van a
