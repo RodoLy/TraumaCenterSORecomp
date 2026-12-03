@@ -199,6 +199,10 @@ jobs:
           Copy-Item (Join-Path $wc 'projects\trauma-center-so-europe') (Join-Path $workspace 'projects\trauma-center-so-europe') -Recurse
           Copy-Item (Join-Path $wc 'Launcher\NativeBuildFlags.ps1') $workspace
           Copy-Item (Join-Path $artifacts 'dependencies') (Join-Path $workspace 'Dependencies') -Recurse
+          # Only the C++/WinRT headers the runtime includes, and the libraries without their
+          # documents, tests, examples and tools (tools/trim_build_workspace.py).
+          python tools/trim_build_workspace.py $workspace
+          if ($LASTEXITCODE -ne 0) { throw 'BuildWorkspace could not be trimmed.' }
 
           foreach ($file in 'play.ps1', 'play.cmd', 'update.ps1', 'README.txt', 'recomplauncher.json') {
             Copy-Item "packaging\windows\$file" $env:PACKAGE
@@ -255,6 +259,13 @@ jobs:
           $answer = & "$probe\check.exe"
           if ($LASTEXITCODE -ne 0 -or "$answer" -ne 'compiler check: 1') { throw "The program built by the trimmed compiler did not run ($answer)." }
           Write-Host $answer
+          # Every C++/WinRT header left after tools/trim_build_workspace.py still compiles.
+          $winrt = Join-Path $workspace 'Dependencies\cppwinrt'
+          $lines = @(Get-ChildItem (Join-Path $winrt 'winrt') -Filter '*.h' -File | ForEach-Object { "#include <winrt/$($_.Name)>" })
+          Set-Content -LiteralPath "$probe\winrt.cpp" -Encoding ASCII -Value ($lines + 'int main() { return 0; }')
+          & (Join-Path $bin "$triple-clang++.exe") -std=c++20 -fsyntax-only "-I$winrt" "$probe\winrt.cpp"
+          if ($LASTEXITCODE -ne 0) { throw 'The trimmed C++/WinRT headers do not compile.' }
+          Write-Host "C++/WinRT check: $($lines.Count) headers compile"
 
           # A rejected precompiled package would make every player compile aurora from source.
           $prebuilt = Resolve-MkwNativePrebuiltDirectory (Join-Path $workspace 'Dependencies') `
