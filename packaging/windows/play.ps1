@@ -348,10 +348,12 @@ $env:PATH = Get-MkwToolchainPath $toolkit
 Set-Item -Path "Env:RECOMP_$($gameId)_DOL" -Value $mainDol
 Push-Location $workspace
 try {
-    # The stamp names the main.dol the translation came from, so changing disc translates again.
+    # The stamp names the main.dol the translation came from and where the package is, so changing
+    # disc or moving the package (RecompLauncher can move it) translates again.
+    $wantedStamp = "$dolSha $workspace"
     $translated = (Test-Path -LiteralPath (Join-Path $shards 'shards.cmake') -PathType Leaf) -and
         (Test-Path -LiteralPath $stamp -PathType Leaf) -and
-        ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq $dolSha)
+        ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq $wantedStamp)
     # The project (recomp.yml, MAP.txt, the natives' addresses) decides what is translated, so a newer
     # project file translates again.
     if ($translated) {
@@ -380,7 +382,7 @@ try {
             '--base-functions-dir', $functions,
             '--native-source-dir', (Join-Path $workspace (Join-Path $projectFolder 'native')), '--out', $shards
         ) 'Preparing the build shards' -TimeoutSeconds 1800
-        Set-Content -LiteralPath $stamp -Value $dolSha -Encoding ASCII
+        Set-Content -LiteralPath $stamp -Value $wantedStamp -Encoding UTF8
     } else {
         Write-Step 'The translation is current' 'La traducción está al día'
     }
@@ -395,6 +397,16 @@ try {
     # configuration (a fix copied into BuildWorkspace) therefore configures again; what was compiled is
     # kept. A changed aurora is compiled from source, which takes a while once.
     $cache = Join-Path $build 'CMakeCache.txt'
+    # A build folder from where the package was before it moved cannot be used: it starts again.
+    if (Test-Path -LiteralPath $cache -PathType Leaf) {
+        $configuredHome = Select-String -LiteralPath $cache -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$' | Select-Object -First 1
+        $runtimeHere = (Join-Path $workspace 'runtime').Replace('\', '/')
+        if (-not $configuredHome -or -not [string]::Equals($configuredHome.Matches[0].Groups[1].Value.Trim(), $runtimeHere,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            Write-Host 'The package moved; building from the start / El paquete se movió; se compila desde el principio'
+            Remove-Item -LiteralPath $build -Recurse -Force
+        }
+    }
     if (Test-Path -LiteralPath $cache -PathType Leaf) {
         $configured = (Get-Item -LiteralPath $cache).LastWriteTimeUtc
         $sources = (Join-Path $workspace 'runtime'), (Join-Path $workspace 'aurora-main\lib'),
