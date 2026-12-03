@@ -6,8 +6,8 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Trauma Center: Second Opinion disc image: the USA release (RKDEEB) or the European one (RKDP01).",
-      "help": "The same .rvz, .iso, .wbfs, .wia or .ciso file Dolphin plays. Only the European disc has other languages (Spanish, French, German, Italian).",
+      "label": "Your Trauma Center: Second Opinion disc image (.rvz, .iso, .wbfs, .wia, .ciso or .gcz): the USA release (RKDEEB) or the European one (RKDP01).",
+      "help": "The same file Dolphin plays; it is read as it is, with no need to convert it. Only the European disc has other languages (Spanish, French, German, Italian).",
       "formats": [
         {
           "type": "file",
@@ -16,7 +16,8 @@
             "iso",
             "wbfs",
             "wia",
-            "ciso"
+            "ciso",
+            "gcz"
           ]
         }
       ],

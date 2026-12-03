@@ -11,8 +11,11 @@ There the port is called **Trauma Center: Second Recompinion**.
 
 What it says:
 
-- **Easy Setup.** The player picks their disc image (`inputs`: `.rvz`, `.iso`, `.wbfs`, `.wia` or
-  `.ciso`), which RecompLauncher checks by its game ID: `RKDEEB` (USA) or `RKDP01` (Europe).
+- **Easy Setup.** The player picks their disc image (`inputs`: `.rvz`, `.iso`, `.wbfs`, `.wia`,
+  `.ciso` or `.gcz`), which RecompLauncher checks by its game ID: `RKDEEB` (USA) or `RKDP01`
+  (Europe). The input's label names those formats on purpose: RecompLauncher offers to convert a
+  compressed image (`.rvz`, `.wia`, `.wbfs`, `.gcz`) to a plain `.iso` unless the label names it,
+  and the port reads them as they are.
 - **The setup step** (`prepare`) builds the game from that disc, without a window, the way the
   launcher's Prepare button does: `Launcher.exe --prepare --game=<disc>` on Windows,
   `play.sh --prepare --game=<disc>` on Linux and macOS. Both print `progress <0-1> <text>` lines for
@@ -58,8 +61,10 @@ Ahí el port se llama **Trauma Center: Second Recompinion**.
 
 Lo que dice:
 
-- **Easy Setup.** El jugador elige su imagen del disco (`inputs`: `.rvz`, `.iso`, `.wbfs`, `.wia` o
-  `.ciso`), que RecompLauncher revisa por su código: `RKDEEB` (EE. UU.) o `RKDP01` (Europa).
+- **Easy Setup.** El jugador elige su imagen del disco (`inputs`: `.rvz`, `.iso`, `.wbfs`, `.wia`,
+  `.ciso` o `.gcz`), que RecompLauncher revisa por su código: `RKDEEB` (EE. UU.) o `RKDP01` (Europa).
+  La etiqueta nombra esos formatos a propósito: RecompLauncher ofrece convertir una imagen comprimida
+  (`.rvz`, `.wia`, `.wbfs`, `.gcz`) a `.iso` si la etiqueta no la nombra, y el port las lee tal cual.
 - **El paso de preparación** (`prepare`) compila el juego desde ese disco, sin ventana, igual que el
   botón Preparar del launcher: `Launcher.exe --prepare --game=<disco>` en Windows,
   `play.sh --prepare --game=<disco>` en Linux y macOS. Los dos van diciendo
