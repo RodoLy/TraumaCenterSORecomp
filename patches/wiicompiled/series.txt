@@ -36,6 +36,7 @@
 . trauma-center-language-europe-only
 . trauma-center-european-disc
 . trauma-center-launcher-switch
+. trauma-center-keyboard-diagonals
 
 aurora-main aurora-storage-buffer
 aurora-main aurora-overrun-layout

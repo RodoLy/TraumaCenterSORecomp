@@ -1,0 +1,68 @@
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+index deb23c9..59055e6 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -268,6 +268,53 @@ bool PushToolStickFromKeys(const bool* keys, EmulatedInput& input) {
+     return true;
+ }
+ 
++// With the keyboard the stick (W, A, S and D) points at a diagonal tool with two keys held together,
++// and two keys are never let go at the same instant: for a moment only one is down, the stick points
++// straight, and the game picks the tool next to the one chosen (the forceps became the gel or the
++// scalpel). So when a diagonal loses one of its two directions, the diagonal stays for
++// kDiagonalReleaseUs: when the other key goes up within that time the game only ever sees the
++// diagonal and then the stick at rest, and a key held on for longer turns the stick straight, as
++// before. A controller's stick sweeps through the angles in between and is not held back. Only in
++// Trauma Center.
++//
++// Con el teclado, al soltar una diagonal una tecla siempre se suelta antes que la otra y el juego
++// elegía la herramienta de al lado. Ahora la diagonal se queda un momento al soltar una de sus teclas.
++void KeepDiagonalOnRelease(EmulatedInput& input) {
++    constexpr uint64_t kDiagonalReleaseUs = 150000;
++    constexpr float kPushed = 0.25f;  // a direction this far out counts as held
++    constexpr float kLetGo = 0.05f;   // and this close to the middle as let go
++    static float s_diagonalX = 0.0f;
++    static float s_diagonalY = 0.0f;
++    static uint64_t s_straightSinceUs = 0;
++    const float x = input.stickX;
++    const float y = input.stickY;
++    if (std::fabs(x) > kPushed && std::fabs(y) > kPushed) {
++        s_diagonalX = x;
++        s_diagonalY = y;
++        s_straightSinceUs = 0;
++        return;
++    }
++    // One of the last diagonal's two directions, exactly: the other key just went up.
++    const bool keptUp = std::fabs(x) < kLetGo && std::fabs(y) > kPushed && y * s_diagonalY > 0.0f;
++    const bool keptSide = std::fabs(y) < kLetGo && std::fabs(x) > kPushed && x * s_diagonalX > 0.0f;
++    if (!keptUp && !keptSide) {
++        s_diagonalX = 0.0f;
++        s_diagonalY = 0.0f;
++        return;
++    }
++    const uint64_t now = NowUs();
++    if (s_straightSinceUs == 0) {
++        s_straightSinceUs = now;
++    }
++    if (now - s_straightSinceUs < kDiagonalReleaseUs) {
++        input.stickX = s_diagonalX;
++        input.stickY = s_diagonalY;
++    } else {
++        s_diagonalX = 0.0f;
++        s_diagonalY = 0.0f;
++    }
++}
++
+ } // namespace TraumaCenterMouse
+ 
+ EmulatedInput ReadControls() {
+@@ -276,6 +323,9 @@ EmulatedInput ReadControls() {
+         return {};
+     }
+     EmulatedInput input = MapGameCubePad(ReadGameCubePads());
++    if (TraumaCenterMouse::IsRunning()) {
++        TraumaCenterMouse::KeepDiagonalOnRelease(input);
++    }
+ 
+     float x = 0.0f;
+     float y = 0.0f;
