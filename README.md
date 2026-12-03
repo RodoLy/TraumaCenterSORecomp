@@ -82,10 +82,10 @@ How each tool is used:
 | Magnifier | Click the area to look closer |
 | Bandage | Click the closed wound |
 | Healing Touch | Hold the right click and draw a star |
-| Defibrillator | Hold the right click when the gauge reaches the mark |
+| Defibrillator | Hold both buttons and move the mouse forward to place the paddles, then hold the right click when the gauge reaches the mark |
 
-Still to do: the defibrillator's push toward the screen and turning bone fragments (it will be the
-mouse wheel) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
+Still to do: turning bone fragments (it will be the mouse wheel)
+([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
 
 ### The launcher
 
@@ -263,10 +263,10 @@ Cómo se usa cada herramienta:
 | Lupa | Haz clic en la zona para verla de cerca |
 | Venda | Haz clic en la herida ya cerrada |
 | Healing Touch | Mantén el clic derecho y dibuja una estrella |
-| Desfibrilador | Mantén el clic derecho cuando el medidor llega a la marca |
+| Desfibrilador | Mantén los dos botones y mueve el mouse hacia adelante para colocar las paletas; luego mantén el clic derecho cuando el medidor llega a la marca |
 
-Falta: el empujón hacia la pantalla del desfibrilador y girar fragmentos de hueso (será con la rueda
-del mouse) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
+Falta: girar fragmentos de hueso (será con la rueda del mouse)
+([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
 
 ### El launcher
 

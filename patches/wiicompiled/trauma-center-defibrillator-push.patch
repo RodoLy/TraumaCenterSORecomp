@@ -1,0 +1,343 @@
+diff --git a/runtime/include/bluetooth/emulated_remote.h b/runtime/include/bluetooth/emulated_remote.h
+index 92e58ff..fac8658 100644
+--- a/runtime/include/bluetooth/emulated_remote.h
++++ b/runtime/include/bluetooth/emulated_remote.h
+@@ -45,6 +45,12 @@ struct EmulatedInput {
+     float stickY = 0.0f;
+     bool c = false;
+     bool z = false;
++    // A push of both controllers toward the screen (Trauma Center's defibrillator,
++    // trauma_center_push.h): their forward acceleration in g, negative while they speed up toward the
++    // screen and positive while they stop; and 0..1, how much nearer the screen the remote has come,
++    // which its camera sees as the sensor bar's two lights further apart. 0 held still.
++    float pushG = 0.0f;
++    float nearer = 0.0f;
+ };
+ 
+ // A GameCube pad as Aurora's PADRead and the runtime's input bindings give it.
+diff --git a/runtime/include/trauma_center_push.h b/runtime/include/trauma_center_push.h
+new file mode 100644
+index 0000000..06c7a06
+--- /dev/null
++++ b/runtime/include/trauma_center_push.h
+@@ -0,0 +1,86 @@
++#pragma once
++
++// Trauma Center: Second Opinion's defibrillator with the mouse.
++//
++// On the Wii the paddles go on the patient when the player pushes the Wii Remote and the Nunchuk
++// toward the screen together, and the game feels that push in the two controllers' accelerometers
++// (and in the remote's camera, which sees the sensor bar come nearer). A mouse has none of that, so
++// here both mouse buttons held and the mouse moved forward (up the desk, the pointer goes up) make
++// the emulated Wii Remote and Nunchuk read a push: for kSpeedUpUs they speed up toward the screen,
++// then for as long they stop, as a real push reads (bluetooth/emulated_remote.cpp turns pushG and
++// nearer into the accelerometer and camera bytes). The axes and the signs follow Dolphin's emulated
++// remote: forward is the accelerometer's -Y on both.
++//
++// While both buttons are held they are the gesture and nothing else: no A or B, and the pointer stays
++// where it was when the second button went down, so moving the mouse forward does not move the
++// paddles. One push per press of both buttons.
++//
++// El desfibrilador con el mouse: con los dos botones apretados y el mouse movido hacia adelante, el
++// Wii Remote y el Nunchuk emulados leen un empujón hacia la pantalla, como uno de verdad.
++
++#include <algorithm>
++#include <cstdint>
++
++namespace TraumaCenterPush {
++
++// How far forward the mouse has to go, on the 640x480 picture (480 is its height).
++constexpr float kForwardDistance = 30.0f;
++// The push's two halves, and how hard: a firm push with the arms reads 2 to 3 g. The Nunchuk reads
++// up to about 2.5 g, so this stays under it on both.
++constexpr uint64_t kSpeedUpUs = 100000;
++constexpr uint64_t kStopUs = 100000;
++constexpr float kPushG = 2.2f;
++
++struct Motion {
++    bool gesture = false;  // both buttons are held: they are not A or B now
++    float aimX = 0.0f;     // where the pointer stays meanwhile, on the 640x480 picture
++    float aimY = 0.0f;
++    float pushG = 0.0f;    // forward acceleration of both controllers, in g (- speeding up, + stopping)
++    float nearer = 0.0f;   // 0..1, how much of the push toward the screen has been done
++};
++
++class Gesture {
++public:
++    // Every sample of the controls: both mouse buttons held or not, where the mouse is on the picture
++    // (a smaller Y is further forward) and the time in microseconds.
++    Motion Update(bool bothHeld, float gameX, float gameY, uint64_t nowUs) {
++        if (bothHeld && !m_held) {
++            m_aimX = gameX;
++            m_aimY = gameY;
++            m_pushedUs = 0;
++        }
++        m_held = bothHeld;
++        if (bothHeld && m_pushedUs == 0 && m_aimY - gameY >= kForwardDistance) {
++            m_pushedUs = nowUs == 0 ? 1 : nowUs;
++        }
++
++        Motion motion;
++        motion.gesture = bothHeld;
++        motion.aimX = m_aimX;
++        motion.aimY = m_aimY;
++        if (m_pushedUs != 0) {
++            // A push that started goes all the way, even if the buttons are let go halfway.
++            const uint64_t since = nowUs - m_pushedUs;
++            if (since < kSpeedUpUs) {
++                motion.pushG = -kPushG;
++            } else if (since < kSpeedUpUs + kStopUs) {
++                motion.pushG = kPushG;
++            }
++            const float done = static_cast<float>(since) / static_cast<float>(kSpeedUpUs + kStopUs);
++            // The remote stays near the screen while the buttons are held, and goes back after.
++            motion.nearer = bothHeld ? std::min(done, 1.0f) : 0.0f;
++            if (!bothHeld && since >= kSpeedUpUs + kStopUs) {
++                m_pushedUs = 0;
++            }
++        }
++        return motion;
++    }
++
++private:
++    bool m_held = false;
++    float m_aimX = 0.0f;
++    float m_aimY = 0.0f;
++    uint64_t m_pushedUs = 0;  // when this press's push started; 0 before it
++};
++
++} // namespace TraumaCenterPush
+diff --git a/runtime/src/hle/bluetooth/emulated_remote.cpp b/runtime/src/hle/bluetooth/emulated_remote.cpp
+index a7a43a0..18b2dc4 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote.cpp
+@@ -64,6 +64,9 @@ constexpr int kCameraCenterY = 384;
+ constexpr float kCameraReachX = 400.0f;
+ constexpr float kCameraReachY = 300.0f;
+ constexpr int kDotHalfDistance = 100;
++// A remote pushed all the way toward the screen (EmulatedInput::nearer 1) sees the two lights this
++// much further apart: a third nearer, about 60 cm closer from 2 m.
++constexpr float kNearerSpread = 0.5f;
+ constexpr uint8_t kDotSize = 3;
+ 
+ constexpr std::array<uint8_t, 6> kNunchukId = {0x00, 0x00, 0xA4, 0x20, 0x00, 0x00};
+@@ -86,6 +89,12 @@ int ClampCamera(int value, int maximum) {
+     return std::clamp(value, 0, maximum);
+ }
+ 
++// An accelerometer's byte for `g` on an axis that reads `zero` at rest and `oneG` with 1 g on it.
++uint8_t AccelerometerByte(uint8_t zero, uint8_t oneG, float g) {
++    const long value = std::lround(zero + g * (oneG - zero));
++    return static_cast<uint8_t>(std::clamp(value, 0L, 255L));
++}
++
+ } // namespace
+ 
+ EmulatedInput MapGameCubePad(const GameCubePad& pad) {
+@@ -432,9 +441,10 @@ void EmulatedRemote::AppendButtons(std::vector<uint8_t>& out) const {
+ }
+ 
+ void EmulatedRemote::AppendAccelerometer(std::vector<uint8_t>& out) const {
+-    // Held still, pointing at the screen: 1 g on Z. The low bits in the button bytes stay 0.
+-    out.push_back(kAccelZero);
++    // Held still, pointing at the screen: 1 g on Z. A push toward the screen is on Y (forward is -Y).
++    // The low bits in the button bytes stay 0.
+     out.push_back(kAccelZero);
++    out.push_back(AccelerometerByte(kAccelZero, kRemoteOneG, m_input.pushG));
+     out.push_back(kRemoteOneG);
+ }
+ 
+@@ -453,8 +463,9 @@ void EmulatedRemote::AppendIr(std::vector<uint8_t>& out, size_t bytes) const {
+         const bool mirrorY = TraumaCenterDisc::Running();
+         const int offsetY = static_cast<int>(std::lround(m_input.pointerY * kCameraReachY));
+         const int centerY = mirrorY ? kCameraCenterY + offsetY : kCameraCenterY - offsetY;
+-        dots[0] = Dot{ClampCamera(centerX - kDotHalfDistance, 1023), ClampCamera(centerY, 767)};
+-        dots[1] = Dot{ClampCamera(centerX + kDotHalfDistance, 1023), ClampCamera(centerY, 767)};
++        const int halfDistance = static_cast<int>(std::lround(kDotHalfDistance * (1.0f + kNearerSpread * m_input.nearer)));
++        dots[0] = Dot{ClampCamera(centerX - halfDistance, 1023), ClampCamera(centerY, 767)};
++        dots[1] = Dot{ClampCamera(centerX + halfDistance, 1023), ClampCamera(centerY, 767)};
+     }
+     if (bytes == 12) {
+         // Extended: three bytes a dot, with its size.
+@@ -490,7 +501,7 @@ void EmulatedRemote::AppendExtension(std::vector<uint8_t>& out, size_t bytes) co
+         static_cast<uint8_t>(std::lround(kStickCenter + m_input.stickX * kStickReach)),
+         static_cast<uint8_t>(std::lround(kStickCenter + m_input.stickY * kStickReach)),
+         kAccelZero,
+-        kAccelZero,
++        AccelerometerByte(kAccelZero, kNunchukOneG, m_input.pushG),
+         kNunchukOneG,
+         static_cast<uint8_t>((m_input.c ? 0x00 : 0x02) | (m_input.z ? 0x00 : 0x01)),
+     };
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+index e17fefb..4d3d71f 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -12,6 +12,7 @@
+ #include "runtime_log.h"
+ #include "memory.h"
+ #include "trauma_center_disc.h"
++#include "trauma_center_push.h"
+ #include "trauma_center_story.h"
+ #include "wiimote_host.h"
+ 
+@@ -361,13 +362,27 @@ EmulatedInput ReadControls() {
+         input.pointerValid = true;
+         input.pointerX = x / width * 2.0f - 1.0f;
+         input.pointerY = y / height * 2.0f - 1.0f;
+-        const bool left = (mouse & SDL_BUTTON_LMASK) != 0;
++        bool left = (mouse & SDL_BUTTON_LMASK) != 0;
++        bool right = (mouse & SDL_BUTTON_RMASK) != 0;
+         bool leftIsTool = false;
+         if (TraumaCenterMouse::IsRunning()) {
+             // The game's pointer sits right under the mouse, on the 4:3 picture between the side bars.
+             float gameX = 0.0f;
+             float gameY = 0.0f;
+             const bool onPicture = TraumaCenterMouse::ToGamePicture(x, y, width, height, gameX, gameY);
++            // Both buttons held and the mouse moved forward: the defibrillator's push toward the
++            // screen (trauma_center_push.h). Meanwhile the two buttons are not A or B, and the pointer
++            // stays where they went down.
++            static TraumaCenterPush::Gesture s_push;
++            const TraumaCenterPush::Motion push = s_push.Update(left && right, gameX, gameY, NowUs());
++            input.pushG = push.pushG;
++            input.nearer = push.nearer;
++            if (push.gesture) {
++                gameX = push.aimX;
++                gameY = push.aimY;
++                left = false;
++                right = false;
++            }
+             TraumaCenterMouse::AimAtPicture(gameX, gameY, input);
+             leftIsTool = TraumaCenterMouse::PushToolStick(left, onPicture, gameX, gameY, input);
+         }
+@@ -378,7 +393,6 @@ EmulatedInput ReadControls() {
+             // next line of text) is A alone, a held one also pinches.
+             input.buttons |= RemoteButton::kB;
+         }
+-        const bool right = (mouse & SDL_BUTTON_RMASK) != 0;
+         if (right) input.buttons |= RemoteButton::kB;
+         if (TraumaCenterMouse::IsRunning() && TraumaCenterMouse::HeldLongEnoughForHealingTouch(right)) {
+             // The Healing Touch is Z and B held while drawing a star with the pointer: the right
+diff --git a/runtime/tests/emulated_remote_tests.cpp b/runtime/tests/emulated_remote_tests.cpp
+index 0c4e3a9..1feab83 100644
+--- a/runtime/tests/emulated_remote_tests.cpp
++++ b/runtime/tests/emulated_remote_tests.cpp
+@@ -2,6 +2,7 @@
+ // Nunchuk does. Each test plays the game's side of one exchange.
+ 
+ #include "bluetooth/emulated_remote.h"
++#include "trauma_center_push.h"
+ 
+ #include <cstdio>
+ #include <vector>
+@@ -173,6 +174,101 @@ void TestTheGameCubeLayout() {
+     CHECK(Bluetooth::MapGameCubePad(pad).buttons == 0);
+ }
+ 
++// Trauma Center's defibrillator: a push toward the screen reads on both accelerometers' Y, the
++// remote's (1 g is 0x9A - 0x80 = 26) and the Nunchuk's (1 g is 0xB3 - 0x80 = 51), forward being -Y.
++void TestAPushReadsOnBothAccelerometers() {
++    EmulatedRemote remote = Connected();
++    Send(remote, {0x12, 0x04, 0x35});  // buttons + accelerometer + 16 extension bytes
++    EmulatedInput input;
++    remote.SetInput(input);
++    Bytes still = Next(remote);
++    CHECK(still[3] == 0x80 && still[4] == 0x80 && still[5] == 0x9A);  // remote X, Y, Z
++    CHECK(still[8] == 0x80 && still[9] == 0x80 && still[10] == 0xB3);  // Nunchuk X, Y, Z
++
++    input.pushG = -2.2f;  // speeding up toward the screen
++    remote.SetInput(input);
++    const Bytes pushing = Next(remote);
++    CHECK(pushing[4] == 0x80 - 57);
++    CHECK(pushing[9] == 0x80 - 112);
++    CHECK(pushing[3] == 0x80 && pushing[5] == 0x9A && pushing[8] == 0x80 && pushing[10] == 0xB3);
++
++    input.pushG = 2.2f;  // stopping
++    remote.SetInput(input);
++    const Bytes stopping = Next(remote);
++    CHECK(stopping[4] == 0x80 + 57);
++    CHECK(stopping[9] == 0x80 + 112);
++
++    input.pushG = 9.0f;  // more than a byte holds stays at its end
++    remote.SetInput(input);
++    const Bytes hard = Next(remote);
++    CHECK(hard[4] == 0xFF && hard[9] == 0xFF);
++}
++
++// A remote nearer the screen sees the sensor bar's two lights further apart.
++void TestNearerSpreadsTheLights() {
++    EmulatedRemote remote = Connected();
++    Send(remote, {0x13, 0x04});
++    Send(remote, {0x1A, 0x04});
++    Send(remote, {0x12, 0x04, 0x33});
++    EmulatedInput input;
++    input.pointerValid = true;
++    auto apart = [&](float nearer) {
++        input.nearer = nearer;
++        remote.SetInput(input);
++        g_now += 5000;
++        const Bytes report = Next(remote);
++        const int left = report[6] | ((report[8] >> 4) & 3) << 8;
++        const int right = report[9] | ((report[11] >> 4) & 3) << 8;
++        return right - left;
++    };
++    CHECK(apart(0.0f) == 200);
++    CHECK(apart(1.0f) == 300);
++}
++
++// The gesture: both mouse buttons held and the mouse moved forward.
++void TestTheMouseGesturePushesOnce() {
++    using TraumaCenterPush::Gesture;
++    using TraumaCenterPush::Motion;
++    Gesture gesture;
++    uint64_t t = 5000000;
++    Motion m = gesture.Update(false, 320.0f, 300.0f, t);
++    CHECK(!m.gesture && m.pushG == 0.0f && m.nearer == 0.0f);
++
++    m = gesture.Update(true, 320.0f, 300.0f, t += 4000);  // both buttons down
++    CHECK(m.gesture && m.pushG == 0.0f && m.aimX == 320.0f && m.aimY == 300.0f);
++    m = gesture.Update(true, 322.0f, 280.0f, t += 4000);  // 20 forward: not yet
++    CHECK(m.gesture && m.pushG == 0.0f && m.aimY == 300.0f);
++    m = gesture.Update(true, 323.0f, 265.0f, t += 4000);  // 35 forward: the push starts
++    const uint64_t started = t;
++    CHECK(m.pushG < -2.0f && m.aimX == 320.0f && m.aimY == 300.0f);
++    m = gesture.Update(true, 323.0f, 250.0f, started + 99000);
++    CHECK(m.pushG < -2.0f);
++    m = gesture.Update(true, 323.0f, 250.0f, started + 100000);
++    CHECK(m.pushG > 2.0f && m.nearer > 0.4f && m.nearer < 0.6f);
++    m = gesture.Update(true, 323.0f, 250.0f, started + 199000);
++    CHECK(m.pushG > 2.0f);
++    m = gesture.Update(true, 323.0f, 200.0f, started + 200000);
++    CHECK(m.pushG == 0.0f && m.nearer == 1.0f && m.gesture);
++    m = gesture.Update(true, 323.0f, 100.0f, started + 400000);  // further forward: no second push
++    CHECK(m.pushG == 0.0f && m.nearer == 1.0f);
++
++    m = gesture.Update(false, 323.0f, 100.0f, started + 404000);  // let go
++    CHECK(!m.gesture && m.pushG == 0.0f && m.nearer == 0.0f);
++
++    // A new press pushes again, and a push let go of halfway still goes all the way.
++    t = started + 1000000;
++    gesture.Update(true, 100.0f, 400.0f, t);
++    m = gesture.Update(true, 100.0f, 360.0f, t += 4000);
++    const uint64_t again = t;
++    CHECK(m.pushG < -2.0f && m.aimX == 100.0f && m.aimY == 400.0f);
++    m = gesture.Update(false, 100.0f, 360.0f, again + 50000);
++    CHECK(!m.gesture && m.pushG < -2.0f);
++    m = gesture.Update(false, 100.0f, 360.0f, again + 150000);
++    CHECK(m.pushG > 2.0f);
++    m = gesture.Update(false, 100.0f, 360.0f, again + 250000);
++    CHECK(m.pushG == 0.0f);
++}
++
+ } // namespace
+ 
+ int main() {
+@@ -184,6 +280,9 @@ int main() {
+     TestALongReadComesSixteenBytesAtATime();
+     TestThePointerMovesTheSensorBarTheOtherWay();
+     TestTheGameCubeLayout();
++    TestAPushReadsOnBothAccelerometers();
++    TestNearerSpreadsTheLights();
++    TestTheMouseGesturePushesOnce();
+     if (g_failures != 0) {
+         std::fprintf(stderr, "%d check(s) failed\n", g_failures);
+         return 1;
