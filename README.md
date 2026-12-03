@@ -42,6 +42,50 @@ your computer from it.
   screens, skip the opening once seen, pause in the background
   ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Inside the game, F10 opens the menu.
 
+### Playing with the mouse
+
+The mouse is the Wii Remote's pointer, and the game's pointer sits right under it. In the
+launcher's Options (or F10 > Controller) you choose how you play: **mouse only**, like the DS
+stylus; **mouse + keys**; or **mouse + controller**, whose stick picks the tools like the Nunchuk.
+The tutorials explain the controls you chose (after restarting the game).
+
+| On the Wii | With the mouse |
+|---|---|
+| Point | Move the mouse |
+| A | Left click |
+| A + B together (grab) | Hold the left click |
+| B | Right click |
+| B + Z together | Hold the right click |
+| Z | Middle button |
+| C | Side button (forward) |
+| + (pause) | Side button (back) |
+| Nunchuk stick: pick a tool | Click the tool's hexagon in the ring at the bottom left |
+
+With **mouse + keys**, keys 1 to 8 also pick the tools, clockwise from the top one, and Space held
+grabs. The other keys start as: Left Shift B, Q Z (Q and Left Shift together: the Healing Touch),
+E C, Enter +, Backspace −, the arrows the D-pad and WASD the Nunchuk stick. The launcher's Controls
+screen changes them.
+
+How each tool is used:
+
+| Tool | With the mouse |
+|---|---|
+| Antibiotic gel | Hold the left click and paint over the area |
+| Scalpel | Hold the left click and draw along the dotted line |
+| Sutures | Hold the left click and draw back and forth across the wound |
+| Forceps | Point at the piece, hold the left click to grab it, pull it out and let go over the tray |
+| Drain | Hold the left click over the blood |
+| Laser | Hold the left click on the target |
+| Syringe | Click the medicine to fill it, then hold the left click where it goes |
+| Ultrasound | Pick it, right-click to turn it on and move it over the area |
+| Magnifier | Click the area to look closer |
+| Bandage | Click the closed wound |
+| Healing Touch | Hold the right click and draw a star |
+| Defibrillator | Hold the right click (B and Z) when the gauge reaches the mark |
+
+Still to do: the defibrillator's push toward the screen and turning bone fragments (it will be the
+mouse wheel) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
+
 ### The launcher
 
 `Launcher.exe` (or `play.cmd`) opens it. You choose your disc, it prepares the game (extracts the
@@ -154,6 +198,50 @@ tu computadora a partir de él.
 - **Opciones de comodidad**, todas apagadas al principio para que el juego arranque como el
   original: saltar las pantallas del inicio, saltar la apertura ya vista, pausar en segundo plano
   ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Dentro del juego, F10 abre el menú.
+
+### Jugar con el mouse
+
+El mouse es el puntero del Wii Remote, y el puntero del juego queda justo debajo de él. En las
+Opciones del launcher (o en F10 > Controller) eliges cómo se juega: **solo mouse**, como el stylus
+del DS; **mouse + teclas**; o **mouse + control**, cuya palanca elige las herramientas como el
+Nunchuk. Los tutoriales explican los controles que elegiste (después de reiniciar el juego).
+
+| En el Wii | Con el mouse |
+|---|---|
+| Apuntar | Mover el mouse |
+| A | Clic izquierdo |
+| A + B juntos (agarrar) | Mantener el clic izquierdo |
+| B | Clic derecho |
+| B + Z juntos | Mantener el clic derecho |
+| Z | Botón de en medio |
+| C | Botón lateral (adelante) |
+| + (pausa) | Botón lateral (atrás) |
+| Palanca del Nunchuk: elegir herramienta | Clic en el hexágono de la herramienta, en el anillo de abajo a la izquierda |
+
+Con **mouse + teclas**, las teclas 1 a 8 también eligen las herramientas, en el sentido del reloj
+desde la de arriba, y Espacio sostenido agarra. Las demás teclas empiezan así: Shift izquierdo B,
+Q Z (Q y Shift izquierdo juntos: el Healing Touch), E C, Enter +, Retroceso −, las flechas la cruz y
+WASD la palanca del Nunchuk. La pantalla de Controles del launcher las cambia.
+
+Cómo se usa cada herramienta:
+
+| Herramienta | Con el mouse |
+|---|---|
+| Gel antibiótico | Mantén el clic izquierdo y pinta sobre la zona |
+| Bisturí | Mantén el clic izquierdo y traza sobre la línea punteada |
+| Sutura | Mantén el clic izquierdo y ve de un lado a otro de la herida |
+| Pinzas | Apunta a la pieza, mantén el clic izquierdo para agarrarla, sácala y suéltala sobre la bandeja |
+| Drenaje | Mantén el clic izquierdo sobre la sangre |
+| Láser | Mantén el clic izquierdo sobre el objetivo |
+| Jeringa | Haz clic en el medicamento para llenarla y luego mantén el clic izquierdo donde va |
+| Ultrasonido | Elígelo, haz clic derecho para encenderlo y muévelo sobre la zona |
+| Lupa | Haz clic en la zona para verla de cerca |
+| Venda | Haz clic en la herida ya cerrada |
+| Healing Touch | Mantén el clic derecho y dibuja una estrella |
+| Desfibrilador | Mantén el clic derecho (B y Z) cuando el medidor llega a la marca |
+
+Falta: el empujón hacia la pantalla del desfibrilador y girar fragmentos de hueso (será con la rueda
+del mouse) ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
 
 ### El launcher
 
