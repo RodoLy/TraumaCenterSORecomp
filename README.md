@@ -17,7 +17,8 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 [*Harvest Moon: Animal Parade* port](https://github.com/RodoLy/HarvestMoonAnimalParadeRecomp).
 
 > **Test builds.** The game starts, reaches the title screen and plays its operations and story on
-> Windows on ARM. Expect rough edges; reports with the newest log are welcome.
+> Windows on ARM. The Windows x64, Linux and macOS packages are new and not tried on those systems
+> yet. Expect rough edges; reports with the newest log are welcome.
 
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
 (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
@@ -26,7 +27,8 @@ your computer from it.
 
 ### What it has
 
-- **Native**: the whole game runs as a Windows program, at 60 frames per second like on the Wii.
+- **Native**: the whole game runs as a Windows, Linux or macOS program, at 60 frames per second
+  like on the Wii.
 - **Play with the mouse**: the mouse is the Wii Remote's pointer. Choose how you play: mouse only
   (click a tool to pick it, like the DS stylus), mouse and keys, or mouse and a controller
   ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
@@ -98,20 +100,40 @@ the game's F10 menu ([launcher/README.md](launcher/README.md)).
 
 ### How to play
 
-What you need: Windows on ARM (the package is built for it for now), Microsoft Edge WebView2 (it
-comes with Windows 10 and 11), your disc as an image (`.rvz`, `.iso`, `.wbfs`, `.wia` or `.ciso`)
-or as a folder extracted by Dolphin, and about 6 GB free for each disc.
+What you need: your disc as an image (`.rvz`, `.iso`, `.wbfs`, `.wia` or `.ciso`) or as a folder
+extracted by Dolphin, and about 6 GB free for each disc. Get the package for your computer from the
+[newest release](https://github.com/RodoLy/TraumaCenterSORecomp/releases):
 
-1. Get the package: the newest run of the
-   [Windows ARM64 package](https://github.com/RodoLy/TraumaCenterSORecomp/actions/workflows/package-windows-arm64.yml)
-   workflow, *Artifacts*, `TraumaCenterSO-windows-arm64.zip` (you need to be signed in to GitHub).
-2. Unzip it to a short folder, like `C:\TCSO` (the build makes long file names), not one that
-   OneDrive keeps in sync.
-3. Open `play.cmd`, choose your disc, wait for the first preparation (several minutes) and press
+| Computer | Package |
+|---|---|
+| Windows, Intel or AMD | `TraumaCenterSO-v…-Windows-x64.zip` |
+| Windows on ARM (Snapdragon) | `TraumaCenterSO-v…-Windows-arm64.zip` |
+| Linux, Intel or AMD | `TraumaCenterSO-v…-Linux-x64.tar.xz` |
+| Linux on ARM | `TraumaCenterSO-v…-Linux-arm64.tar.xz` |
+| Mac with Apple Silicon | `TraumaCenterSO-v…-macOS-arm64.zip` |
+
+**Windows** (it needs Microsoft Edge WebView2, which comes with Windows 10 and 11):
+
+1. Unzip the package to a short folder, like `C:\TCSO` (the build makes long file names), not one
+   that OneDrive keeps in sync. Windows' own unzip is slow with its many files;
+   `tar -xf TraumaCenterSO-v…-Windows-x64.zip -C C:\` in a command prompt is much faster.
+2. Open `play.cmd`, choose your disc, wait for the first preparation (several minutes) and press
    *Play*.
 
-Settings, saves and logs are in `UserData\`. If the game stops, the window says why; please report
-that message with the newest file in `UserData\Logs` (the launcher's *Open the newest log*).
+**Linux and macOS** (no launcher window yet; the options are in the game's F10 menu):
+
+1. Linux needs the system's C and C++ development files (`sudo apt install build-essential`, or your
+   system's equivalent); macOS, Apple's Command Line Tools (`play.sh` offers to install them).
+2. Unpack the package to a short folder, like `~/TCSO`, and in a terminal there run
+   `./play.sh /path/to/your/disc.rvz` (on macOS, `bash play.sh …` the first time). The game starts
+   when it is built; after that `./play.sh` alone plays it. The package's `README.txt` has the rest.
+
+**With [RecompLauncher](https://recomplauncher.com)**: it installs the package, asks for your disc,
+builds the game and plays it, with the options on the game's page
+([docs/RECOMPLAUNCHER.md](docs/RECOMPLAUNCHER.md)).
+
+Settings, saves and logs are in `UserData`. If the game stops, the window says why; please report
+that message with the newest file in `UserData/Logs` (the launcher's *Open the newest log*).
 
 ### How it is made
 
@@ -122,8 +144,10 @@ that message with the newest file in `UserData\Logs` (the launcher's *Open the n
   translated game and replaces the hardware with native code. `wiicompiled/` tells it where this
   game keeps what it looks for, and `patches/wiicompiled/` adds what this game needs: the waits,
   the mouse controls, the widescreen, the second disc, the launcher's switch.
-- **The package**: a GitHub workflow builds the runtime once, and `packaging/windows/play.ps1`
-  builds the game on the player's computer from their disc.
+- **The packages**: a GitHub workflow for each system builds the runtime once
+  (`.github/workflows/package-*.yml`, with the patches of `patches/wiicompiled/series.txt`), and
+  `packaging/windows/play.ps1` or `packaging/unix/play.sh` builds the game on the player's computer
+  from their disc. The *Release* workflow puts the five packages in a draft release.
 - **The plan** and what comes next: [docs/PLAN.md](docs/PLAN.md).
 
 #### Working on it
@@ -168,8 +192,9 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 [port de *Harvest Moon: Animal Parade*](https://github.com/RodoLy/HarvestMoonAnimalParadeRecomp).
 
 > **Versiones de prueba.** El juego arranca, llega a la pantalla de título y se juegan sus
-> operaciones y su historia en Windows en ARM. Puede tener detalles; los reportes con el registro
-> más nuevo son bienvenidos.
+> operaciones y su historia en Windows en ARM. Los paquetes de Windows x64, Linux y macOS son nuevos
+> y todavía no se prueban en esos sistemas. Puede tener detalles; los reportes con el registro más
+> nuevo son bienvenidos.
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
@@ -178,8 +203,8 @@ tu computadora a partir de él.
 
 ### Qué tiene
 
-- **Nativo**: todo el juego corre como un programa de Windows, a 60 cuadros por segundo como en el
-  Wii.
+- **Nativo**: todo el juego corre como un programa de Windows, Linux o macOS, a 60 cuadros por
+  segundo como en el Wii.
 - **Se juega con el mouse**: el mouse es el puntero del Wii Remote. Eliges cómo se juega: solo con
   el mouse (clic en una herramienta para elegirla, como el stylus del DS), mouse y teclas, o mouse
   y control ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
@@ -252,20 +277,43 @@ también está en el menú F10 del juego ([launcher/README.md](launcher/README.m
 
 ### Cómo jugar
 
-Qué necesitas: Windows en ARM (por ahora el paquete se compila para él), Microsoft Edge WebView2
-(viene con Windows 10 y 11), tu disco como imagen (`.rvz`, `.iso`, `.wbfs`, `.wia` o `.ciso`) o
-como carpeta extraída con Dolphin, y unos 6 GB libres por disco.
+Qué necesitas: tu disco como imagen (`.rvz`, `.iso`, `.wbfs`, `.wia` o `.ciso`) o como carpeta
+extraída con Dolphin, y unos 6 GB libres por disco. Descarga el paquete de tu computadora del
+[release más nuevo](https://github.com/RodoLy/TraumaCenterSORecomp/releases):
 
-1. Descarga el paquete: la ejecución más nueva del workflow
-   [Windows ARM64 package](https://github.com/RodoLy/TraumaCenterSORecomp/actions/workflows/package-windows-arm64.yml),
-   *Artifacts*, `TraumaCenterSO-windows-arm64.zip` (hay que tener sesión en GitHub).
-2. Descomprímelo en una carpeta corta, como `C:\TCSO` (la compilación crea nombres de archivo
-   largos), que no sea una que OneDrive sincroniza.
-3. Abre `play.cmd`, elige tu disco, espera la primera preparación (varios minutos) y presiona
+| Computadora | Paquete |
+|---|---|
+| Windows, Intel o AMD | `TraumaCenterSO-v…-Windows-x64.zip` |
+| Windows en ARM (Snapdragon) | `TraumaCenterSO-v…-Windows-arm64.zip` |
+| Linux, Intel o AMD | `TraumaCenterSO-v…-Linux-x64.tar.xz` |
+| Linux en ARM | `TraumaCenterSO-v…-Linux-arm64.tar.xz` |
+| Mac con Apple Silicon | `TraumaCenterSO-v…-macOS-arm64.zip` |
+
+**Windows** (necesita Microsoft Edge WebView2, que viene con Windows 10 y 11):
+
+1. Descomprime el paquete en una carpeta corta, como `C:\TCSO` (la compilación crea nombres de
+   archivo largos), que no sea una que OneDrive sincroniza. El descompresor de Windows tarda mucho
+   con tantos archivos; `tar -xf TraumaCenterSO-v…-Windows-x64.zip -C C:\` en una terminal es mucho
+   más rápido.
+2. Abre `play.cmd`, elige tu disco, espera la primera preparación (varios minutos) y presiona
    *Jugar*.
 
-La configuración, las partidas y los registros están en `UserData\`. Si el juego se detiene, la
-ventana dice por qué; reporta ese mensaje con el archivo más nuevo de `UserData\Logs` (*Abrir el
+**Linux y macOS** (todavía sin ventana de launcher; las opciones están en el menú F10 del juego):
+
+1. Linux necesita los archivos de desarrollo de C y C++ del sistema (`sudo apt install
+   build-essential`, o lo equivalente en tu sistema); macOS, las Command Line Tools de Apple
+   (`play.sh` ofrece instalarlas).
+2. Descomprime el paquete en una carpeta corta, como `~/TCSO`, y en una terminal ahí corre
+   `./play.sh /ruta/a/tu/disco.rvz` (en macOS, `bash play.sh …` la primera vez). El juego se abre
+   cuando termina de compilarse; después `./play.sh` solo lo juega. El `README.txt` del paquete
+   tiene lo demás.
+
+**Con [RecompLauncher](https://recomplauncher.com)**: instala el paquete, pide tu disco, compila el
+juego y lo juega, con las opciones en la página del juego
+([docs/RECOMPLAUNCHER.md](docs/RECOMPLAUNCHER.md)).
+
+La configuración, las partidas y los registros están en `UserData`. Si el juego se detiene, la
+ventana dice por qué; reporta ese mensaje con el archivo más nuevo de `UserData/Logs` (*Abrir el
 registro más nuevo* en el launcher).
 
 ### Cómo está hecho
@@ -278,8 +326,10 @@ registro más nuevo* en el launcher).
   juego traducido y reemplaza el hardware con código nativo. `wiicompiled/` le dice dónde guarda
   este juego lo que busca, y `patches/wiicompiled/` agrega lo que este juego necesita: las esperas,
   los controles con mouse, la pantalla ancha, el segundo disco, el interruptor del launcher.
-- **El paquete**: un workflow de GitHub compila el runtime una vez, y
-  `packaging/windows/play.ps1` compila el juego en la computadora de quien juega, desde su disco.
+- **Los paquetes**: un workflow de GitHub por sistema compila el runtime una vez
+  (`.github/workflows/package-*.yml`, con los parches de `patches/wiicompiled/series.txt`), y
+  `packaging/windows/play.ps1` o `packaging/unix/play.sh` compila el juego en la computadora de
+  quien juega, desde su disco. El workflow *Release* pone los cinco paquetes en un release borrador.
 - **El plan** y lo que sigue: [docs/PLAN.md](docs/PLAN.md).
 
 #### Para trabajar en él
