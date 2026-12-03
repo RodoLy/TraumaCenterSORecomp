@@ -1,0 +1,41 @@
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+index e4c9ae4..841546c 100644
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -1447,6 +1447,25 @@ void DrawTraumaCenterPictureSettings() {
+     ImGui::TextDisabled("%s", selected->note);
+ }
+ 
++// Trauma Center's launcher (Launcher.exe in the package) opens the game straight away, without its
++// window, when [launcher] skip_launcher in Config.toml is true. This switch is the way back to the
++// launcher from inside the game; the launcher writes the same line.
++// El launcher abre el juego directo con [launcher] skip_launcher; este interruptor lo regresa.
++void DrawLauncherChoice() {
++    static bool skip = [] {
++        try {
++            const auto document = toml::parse(RuntimeConfigFile::ResolveConfigPath());
++            return RuntimeConfigFile::FindConfigValue<bool>(document, "launcher", "skip_launcher").value_or(false);
++        } catch (const std::exception&) {
++            return false;
++        }
++    }();
++    if (ImGui::Checkbox("Open the game directly, without the launcher", &skip)) {
++        RuntimeConfigFile::WriteSetting("launcher", "skip_launcher", skip ? "true" : "false");
++    }
++    ImGui::TextDisabled("Hold Shift while the launcher opens to see it anyway.");
++}
++
+ void DrawGraphicsSettings() {
+     g_displayMode = static_cast<int>(aurora_get_display_mode());
+     // The aspect, force-aspect and bloom settings below drive Mario Kart Wii's own screens and
+@@ -1623,6 +1642,10 @@ void DrawGraphicsSettings() {
+         ImGui::Separator();
+         DrawLanguageChoice();
+     }
++    if (TraumaCenterDisc::Running()) {
++        ImGui::Separator();
++        DrawLauncherChoice();
++    }
+     ImGui::Separator();
+     ImGui::Text("Graphics API in use: %s", GraphicsApiDisplayName());
+     DrawGraphicsApiChoice();
