@@ -55,10 +55,10 @@ index e2b3660..14a0337 100644
 +} // namespace TraumaCenterStory
 diff --git a/runtime/src/hle/game_mods/trauma_center_story.cpp b/runtime/src/hle/game_mods/trauma_center_story.cpp
 new file mode 100644
-index 0000000..381a992
+index 0000000..f91737c
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_story.cpp
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,175 @@
 +// Trauma Center: Second Opinion: two changes to how the story is told, on both discs. Both start off,
 +// so the game starts like the original; each has a switch in F10 > Mods > Trauma Center and a line in
 +// Config.toml [mods]:
@@ -170,20 +170,18 @@ index 0000000..381a992
 +
 +void DrawSettings() {
 +    bool skipStory = g_skipStoryFirstTime.load(std::memory_order_relaxed);
-+    if (ImGui::Checkbox("Ask to skip the story the first time too", &skipStory)) {
++    if (ImGui::Checkbox("Ask to skip the story always", &skipStory)) {
 +        Save(kSkipStoryFirstTimeKey, g_skipStoryFirstTime, skipStory);
 +    }
 +    ImGui::Indent();
-+    ImGui::TextDisabled("After starting a new episode, the game asks whether to jump to the briefing,");
-+    ImGui::TextDisabled("as it does for an episode played before.");
++    ImGui::TextDisabled("The game's own question to jump to the briefing, for new episodes too.");
 +    ImGui::Unindent();
 +    bool holdText = g_holdToSkipText.load(std::memory_order_relaxed);
-+    if (ImGui::Checkbox("Hold - to skip the text", &holdText)) {
++    if (ImGui::Checkbox("Hold - for fast text", &holdText)) {
 +        Save(kHoldToSkipTextKey, g_holdToSkipText, holdText);
 +    }
 +    ImGui::Indent();
-+    ImGui::TextDisabled("The text goes by fast while - is held (keyboard: the - key you set, mouse: middle");
-+    ImGui::TextDisabled("button). Without this, each press of - turns the fast text on or off.");
++    ImGui::TextDisabled("The game's fast text works while - is held. Its key or button is in Controls.");
 +    ImGui::Unindent();
 +}
 +

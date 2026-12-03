@@ -294,7 +294,7 @@
     },
     {
       "id": "skip_story_first_time",
-      "label": "Ask to skip the story the first time too",
+      "label": "Ask to skip the story always",
       "help": "Starting a new episode, the game asks whether to jump straight to the operation briefing, as it already does for an episode played before.",
       "group": "Story",
       "choices": [
@@ -317,8 +317,8 @@
     },
     {
       "id": "hold_to_skip_text",
-      "label": "Hold - to skip the text",
-      "help": "The text goes by fast while the - button is held. Without this, each press of - turns the game's fast text on or off.",
+      "label": "Hold - for fast text",
+      "help": "The game's fast text works while the - button is held, instead of each press turning it on or off. The key or button of - is in the controls."
       "group": "Story",
       "choices": [
         {

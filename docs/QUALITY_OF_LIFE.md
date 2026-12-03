@@ -69,25 +69,26 @@ trauma_center_opening_seen = true         # lo escribe el juego / written by the
 **Español.** Dos casillas más en F10 > Mods > Trauma Center (y en la pantalla Mods del launcher),
 apagadas al principio, para los dos discos:
 
-- "Ask to skip the story the first time too": el juego ya pregunta si saltar la historia e ir directo
+- "Ask to skip the story always" ("Pregunta de saltar historia" en el launcher): el juego ya pregunta si saltar la historia e ir directo
   a la explicación de la operación, pero solo al elegir un episodio ya jugado. Con esto, la misma
   pregunta sale también después de confirmar que empiezas un episodio nuevo. Es la función del
   propio juego, no una copia: si dices que sí, la historia de ese episodio se salta igual que al
   repetirlo.
-- "Hold − to skip the text": el juego ya tiene un texto rápido (cada línea sale completa y la siguiente
+- "Hold − for fast text" ("Mantener − para texto rápido"): el juego ya tiene un texto rápido (cada línea sale completa y la siguiente
   pasa sola), que se prende y se apaga con cada toque de −. Con esto funciona mientras se mantiene −,
-  como en las entregas posteriores. La tecla del teclado es la que tenga − en Controles.
+  como en las entregas posteriores. La tecla o el botón de − se cambian en Controles, donde − dice
+  "Texto rápido".
 
 **English.** Two more checkboxes in F10 > Mods > Trauma Center (and on the launcher's Mods screen),
 off at first, for both discs:
 
-- "Ask to skip the story the first time too": the game already asks whether to skip the story and go
+- "Ask to skip the story always": the game already asks whether to skip the story and go
   straight to the operation briefing, but only when you pick an episode you have played before. With
   this, the same question also comes after you confirm starting a new episode. It is the game's own
   feature, not a copy of it: answering yes skips that episode's story the same way a replay does.
-- "Hold − to skip the text": the game already has fast text (each line shows at once and the next one
+- "Hold − for fast text": the game already has fast text (each line shows at once and the next one
   follows by itself), turned on and off by each press of −. With this it works while − is held, as in
-  the later games. On the keyboard it is whichever key − has in Controls.
+  the later games. The key or button of − is changed in Controls, where − now says "Fast text".
 
 | Parche / Patch | Qué cambia / What it changes |
 |---|---|
