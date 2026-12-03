@@ -25,7 +25,7 @@
 # ---------------------------------------------------------------- AXOut.c: the callbacks of AX's DSP task
 0x8012B830  -           AXFXReverbStdExpCallback: this game uses AXFXReverbHi instead, which stays translated  -
 0x80126948  0x8012995C  __AXDSPInitCallback (the task's init_cb, at 0x28)  name
-0x80126954  0x801299CC  __AXDSPResumeCallback (res_cb, at 0x2C)         name
+0x80126954  0x80129968  __AXDSPResumeCallback (res_cb, at 0x2C)         name
 0x801269A8  0x801299BC  __AXDSPRequestCallback (done_cb, at 0x30)       name
 0x801269B8  0x801299CC  the next function, four bytes long (req_cb, at 0x34); neither map names it  __AXOutInitDSP
 
