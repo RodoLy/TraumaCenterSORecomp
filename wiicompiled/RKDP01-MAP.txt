@@ -5356,10 +5356,10 @@
 80178d28 __LCEnable
 80178df4 LCEnable
 80178e2c LCDisable
-80178e54 0x80178e54
+80178e54 LCLoadBlocks
 80178e78 LCStoreBlocks
 80178e9c LCStoreData
-80178f3c 0x80178f3c
+80178f3c LCQueueLength
 80178f48 LCQueueWait
 80178f5c DMAErrorHandler
 801790a4 __OSCacheInit
