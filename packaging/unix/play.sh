@@ -216,9 +216,11 @@ choose_disc_image() {
 
 # ------------------------------------------------------------------ the package's programs
 
-if [ "$system" = Darwin ]; then
+if [ "$system" = Darwin ] && xattr -p com.apple.quarantine "$toolkit/nodtool" > /dev/null 2>&1; then
     # Files unzipped from a download carry Apple's quarantine mark, and macOS refuses to start an
-    # unsigned program that has it, like this package's translator. They are the package's own.
+    # unsigned program that has it, like this package's translator. They are the package's own, so
+    # the mark comes off them, once.
+    echo "Letting macOS run the package's programs / Permitiendo que macOS abra los programas del paquete"
     xattr -dr com.apple.quarantine "$root" 2> /dev/null || true
 fi
 
