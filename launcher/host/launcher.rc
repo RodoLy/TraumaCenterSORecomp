@@ -1,0 +1,3 @@
+// The program's icon: the launcher's logo, a teal hexagon with a heartbeat line on the title bar's
+// grey (made by hand, no game art). El icono del programa: el logo del launcher.
+1 ICON "../../packaging/windows/TraumaCenterSO.ico"

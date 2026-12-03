@@ -1,0 +1,50 @@
+<!doctype html>
+<!--
+  The launcher's page. Launcher.exe (host/launcher.cpp) shows it in a WebView2 window and answers its
+  messages; opened in a browser on its own, it pretends to be that program (launcher.js, "Without the
+  program"), so the design can be looked at and clicked through.
+  La página del launcher. Launcher.exe la muestra en una ventana de WebView2 y contesta sus mensajes.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trauma Center: Second Opinion</title>
+<meta name="viewport" content="width=960">
+<link rel="stylesheet" href="launcher.css">
+</head>
+<body>
+<div id="app">
+  <svg class="backdrop" aria-hidden="true" width="960" height="600">
+    <defs>
+      <pattern id="hexT" width="36" height="62.35" patternUnits="userSpaceOnUse"><path d="M18 0 L36 10.4 L36 31.2 L18 41.6 L0 31.2 L0 10.4 Z M18 41.6 L18 62.35" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.2"/></pattern>
+      <linearGradient id="streak" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.95"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+    </defs>
+    <polygon points="560,0 960,0 960,600 250,600" fill="url(#hexT)"/>
+    <line x1="470" y1="640" x2="860" y2="-40" stroke="url(#streak)" stroke-width="6"/>
+    <line x1="520" y1="640" x2="900" y2="-20" stroke="url(#streak)" stroke-width="2"/>
+    <line x1="300" y1="660" x2="700" y2="-40" stroke="#5FE2DF" stroke-opacity="0.45" stroke-width="3"/>
+    <polyline class="pulse" points="232,250 560,250 586,250 598,214 612,284 628,200 644,262 656,250 820,250 842,250 852,228 864,272 876,250 960,250" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.9"/>
+  </svg>
+
+  <header id="titlebar">
+    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26"><path d="M13 1.5 L23 7.25 L23 18.75 L13 24.5 L3 18.75 L3 7.25 Z" fill="none" stroke="#5FE2DF" stroke-width="2"/><polyline points="6,14 10,14 12,9 14,18 16,14 20,14" fill="none" stroke="#FFFFFF" stroke-width="1.8"/></svg>
+    <span class="brand">TCSO Recomp</span>
+    <span class="tagline" id="tagline"></span>
+    <div class="grow"></div>
+    <div class="ui-language" role="group" id="uiLanguage">
+      <button data-ui-language="en">EN</button>
+      <button data-ui-language="es">ES</button>
+    </div>
+    <button class="window-button" id="minimize"><svg aria-hidden="true" width="12" height="12"><line x1="1" y1="6" x2="11" y2="6" stroke="#FFFFFF" stroke-width="1.6"/></svg></button>
+    <button class="window-button" id="close"><svg aria-hidden="true" width="12" height="12"><line x1="1" y1="1" x2="11" y2="11" stroke="#FFFFFF" stroke-width="1.6"/><line x1="11" y1="1" x2="1" y2="11" stroke="#FFFFFF" stroke-width="1.6"/></svg></button>
+  </header>
+
+  <div id="body">
+    <aside id="side"></aside>
+    <main id="screen"></main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="launcher.js"></script>
+</body>
+</html>
