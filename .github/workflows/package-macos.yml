@@ -1,0 +1,200 @@
+name: macOS package
+
+# The package for Macs with Apple Silicon, with packaging/unix/play.sh in place of play.ps1 (there is
+# no launcher window on macOS yet). The player's Mac translates their disc and compiles the game with
+# Apple's compiler (the Xcode Command Line Tools), as WiiCompiled's Launcher/local-build-macos.command
+# does; aurora is compiled there too, from dependency sources this workflow fetches and puts in the
+# package, so the player's build downloads nothing. No game data is involved here.
+#
+# El paquete para Macs con Apple Silicon, con play.sh en lugar de play.ps1. La Mac del jugador traduce
+# su disco y compila el juego con el compilador de Apple; las fuentes de las dependencias van en el
+# paquete, así que no se descarga nada al compilar. Aquí no hay datos del juego.
+#
+# It only runs when asked for: Actions tab > macOS package > Run workflow. Its check compiles aurora
+# and the whole runtime once, as a player's Mac would (about half an hour).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build, assemble and check the package
+    runs-on: macos-15
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      WIICOMPILED_URL: https://github.com/patchzyy/wiicompiled.git
+      WIICOMPILED_COMMIT: 27ff3b03fd5c88e783a8b6f4d821b38e3b091297
+      WIICOMPILED: /tmp/wc
+      LAYER: /tmp/layer
+      PUBLISH: /tmp/publish
+      PACKAGE: /tmp/package/TCSO
+      # The versions WiiCompiled's own package.yml pins for its macOS setup.
+      NODTOOL_VERSION: v2.0.0-alpha.10
+      NODTOOL_SHA256: e23ca466999b720c55e6d29c9683fce8cc74451ba64ead2e543d50129f24528a
+      NINJA_VERSION: 1.13.2
+      NINJA_SHA256: c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b
+      CMAKE_VERSION: 4.4.3
+      CMAKE_SHA256: 0c5d65251c14cc884bfa16bdbed3c263ce5bffe2e21c0d0d00962cb0610464fa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Check the runner is an Apple Silicon Mac with Apple's compiler
+        run: |
+          test "$(uname -m)" = arm64
+          xcrun --show-sdk-path
+
+      - name: Download WiiCompiled at the commit the project is pinned to
+        run: |
+          git init -q "$WIICOMPILED"
+          git -C "$WIICOMPILED" remote add origin "$WIICOMPILED_URL"
+          git -C "$WIICOMPILED" fetch --depth 1 origin "$WIICOMPILED_COMMIT"
+          git -C "$WIICOMPILED" checkout --detach FETCH_HEAD
+          git -C "$WIICOMPILED" submodule update --init --recursive
+
+      - name: Apply this project's patches to WiiCompiled
+        # In the order of patches/wiicompiled/series.txt, the same for every system.
+        run: python tools/apply_wiicompiled_patches.py --wiicompiled "$WIICOMPILED"
+
+      - name: Place WiiCompiled's natives at this game's addresses
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          python tools/export_wiicompiled_layer.py --wiicompiled "$WIICOMPILED" --out "$LAYER"
+          for game in trauma-center-so:RKDEEB:native trauma-center-so-europe:RKDP01:native-europe; do
+            IFS=: read -r folder id natives <<< "$game"
+            project="$WIICOMPILED/projects/$folder"
+            mkdir -p "$project/native"
+            cp "wiicompiled/$id.yml" "$project/recomp.yml"
+            cp "wiicompiled/$id-MAP.txt" "$project/MAP.txt"
+            cp "$LAYER/$natives/natives.cpp" "$project/native/"
+          done
+          cp "$LAYER"/guest_abi/*.inc "$WIICOMPILED/runtime/include/guest_abi/"
+
+      - name: Publish the translator as one program
+        run: |
+          dotnet publish "$WIICOMPILED/translator/src/Translator.Cli/Translator.Cli.csproj" \
+            -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true \
+            -p:DebugType=None -o "$PUBLISH/translator"
+
+      - name: Download the disc tool, Ninja and CMake, checked against their pinned digests
+        run: |
+          mkdir -p "$PUBLISH/download"
+          cd "$PUBLISH/download"
+          curl -fsSL --retry 3 "https://github.com/encounter/nod/releases/download/$NODTOOL_VERSION/nodtool-macos-arm64" -o nodtool
+          printf '%s  %s\n' "$NODTOOL_SHA256" nodtool | shasum -a 256 -c -
+          curl -fsSL --retry 3 "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-mac.zip" -o ninja-mac.zip
+          printf '%s  %s\n' "$NINJA_SHA256" ninja-mac.zip | shasum -a 256 -c -
+          unzip -q ninja-mac.zip
+          cmake_archive="cmake-$CMAKE_VERSION-macos-universal.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/$cmake_archive" -o "$cmake_archive"
+          printf '%s  %s\n' "$CMAKE_SHA256" "$cmake_archive" | shasum -a 256 -c -
+          tar -xzf "$cmake_archive"
+          mv "cmake-$CMAKE_VERSION-macos-universal/CMake.app/Contents" cmake
+          chmod +x nodtool ninja
+
+      # aurora's dependencies (SDL3, Dawn's prebuilt package, fmt, zlib-ng and the rest) are fetched
+      # by CMake when it configures. Configuring once here, with the flags play.sh uses, leaves their
+      # sources in _deps; the package carries them, and play.sh points CMake at them.
+      - name: Fetch aurora's dependency sources
+        run: |
+          cmake="$PUBLISH/download/cmake/bin/cmake"
+          "$cmake" -S "$WIICOMPILED/runtime" -B /tmp/fetch -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$(xcrun -f clang)" -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" \
+            -DCMAKE_MAKE_PROGRAM="$PUBLISH/download/ninja" -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)" \
+            -DAURORA_SDL3_PROVIDER=vendor -DMKW_BUILD_PRODUCTS=OFF
+          ls /tmp/fetch/_deps
+
+      - name: Assemble the package
+        run: |
+          wc=$WIICOMPILED
+          toolkit=$PACKAGE/Toolkit
+          workspace=$PACKAGE/BuildWorkspace
+          rm -rf "$PACKAGE"
+          mkdir -p "$toolkit/Translator" "$workspace/projects" "$workspace/Dependencies" "$workspace/Launcher/macos" "$PACKAGE/licenses"
+
+          cp -a "$PUBLISH/translator/." "$toolkit/Translator/"
+          cp -a "$PUBLISH/download/nodtool" "$PUBLISH/download/ninja" "$toolkit/"
+          cp -a "$PUBLISH/download/cmake" "$toolkit/cmake"
+
+          cp -a "$wc/runtime" "$workspace/runtime"
+          rm -rf "$workspace/runtime/build"
+          cp -a "$wc/aurora-main" "$workspace/aurora-main"
+          find "$workspace" -name .git -prune -exec rm -rf {} +
+          find "$workspace/aurora-main/extern" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+          cp -a "$wc/projects/trauma-center-so" "$wc/projects/trauma-center-so-europe" "$workspace/projects/"
+          # FetchContent keeps each dependency in _deps/<name>-src; play.sh passes each folder to
+          # CMake as FETCHCONTENT_SOURCE_DIR_<NAME>.
+          for source in /tmp/fetch/_deps/*-src; do
+            name=$(basename "$source")
+            cp -a "$source" "$workspace/Dependencies/${name%-src}"
+          done
+          find "$workspace/Dependencies" -name .git -prune -exec rm -rf {} +
+          # WiiCompiled's script that makes the game's .app, with this game's icon in place of its own.
+          cp "$wc/Launcher/macos/publish-app.command" "$workspace/Launcher/macos/"
+          cp packaging/macos/TraumaCenterSO.icns "$workspace/runtime/resources/WiiCompiled.icns"
+
+          cp packaging/unix/play.sh packaging/unix/README.txt packaging/windows/recomplauncher.json "$PACKAGE/"
+          chmod +x "$PACKAGE/play.sh"
+          echo "v$(tr -d '[:space:]' < VERSION)" > "$PACKAGE/version.txt"
+          echo "$GITHUB_SHA" > "$PACKAGE/build.txt"
+          echo 'Trauma Center: Second Opinion keeps its user data in UserData.' > "$PACKAGE/portable.txt"
+          cp LICENSE "$PACKAGE/licenses/trauma-center-so-recomp.txt"
+          cp "$wc/LICENSE" "$PACKAGE/licenses/wiicompiled.txt"
+          cp "$wc/THIRD-PARTY-NOTICES.md" "$PACKAGE/licenses/wiicompiled-third-party.md"
+          du -sh "$PACKAGE" "$workspace/Dependencies"
+
+      # As a player's Mac runs it: CMake configures from the package alone, without the network, and
+      # Apple's compiler builds aurora, its dependencies and the whole runtime (no game, so no
+      # translated code). Then play.sh has to stop a disc of another game.
+      - name: Check the package
+        run: |
+          "$PACKAGE/play.sh" --check-package
+          "$PACKAGE/Toolkit/nodtool" --help > /dev/null
+          # The translator has to start on a Mac (it is signed for this one when published here).
+          "$PACKAGE/Toolkit/Translator/Translator.Cli" --help 2>&1 | head -n 3 || true
+          fake=/tmp/fake-disc
+          mkdir -p "$fake/sys" "$fake/files"
+          printf 'RMCP01' > "$fake/sys/boot.bin"
+          echo 'not a game' > "$fake/sys/main.dol"
+          echo 'not a game' > "$fake/sys/fst.bin"
+          output=$("$PACKAGE/play.sh" --prepare --game="$fake" 2>&1 || true)
+          echo "$output"
+          grep -q '^progress 0 ' <<< "$output"
+          grep -q '^wrong-input game This disc is RMCP01' <<< "$output"
+          rm -rf "$PACKAGE/UserData" "$PACKAGE/Disc"
+
+      # Named as RecompLauncher looks for it. ditto keeps the programs runnable and the links.
+      - name: Zip the package
+        run: |
+          archive=/tmp/TraumaCenterSO-v$(tr -d '[:space:]' < VERSION)-macOS-arm64.zip
+          ditto -c -k --keepParent "$PACKAGE" "$archive"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          du -h "$archive"
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.ARCHIVE }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
