@@ -257,14 +257,25 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Write-Host $output
           if ($output -notmatch 'This disc is RMCP01') { throw 'play.ps1 did not stop at the disc check.' }
+          # RecompLauncher's setup step on the same disc: it has to ask for the disc again.
+          $prepareLog = 'C:\prepare-output.txt'
+          Start-Process -FilePath (Join-Path $env:PACKAGE 'Launcher.exe') -ArgumentList '--prepare', "--game=$fake" `
+            -RedirectStandardOutput $prepareLog -Wait -NoNewWindow
+          $prepared = Get-Content $prepareLog -Raw
+          Write-Host $prepared
+          if ($prepared -notmatch '(?m)^progress 0 ' -or $prepared -notmatch '(?m)^wrong-input game This disc is RMCP01') {
+            throw 'Launcher.exe --prepare did not report the wrong disc the way RecompLauncher reads it.'
+          }
           # And the disc tool it extracts images with has to start on a clean Windows.
           & (Join-Path $env:PACKAGE 'Toolkit\nodtool.exe') --help
           if ($LASTEXITCODE -ne 0) { throw 'nodtool does not start.' }
           Remove-Item (Join-Path $env:PACKAGE 'UserData') -Recurse -Force -ErrorAction SilentlyContinue
 
+      # Named as RecompLauncher looks for it: the version, the system and the processor.
       - name: Zip the package
         run: |
-          $zip = 'C:\TraumaCenterSO-windows-arm64.zip'
+          $zip = 'C:\TraumaCenterSO-v' + (Get-Content VERSION).Trim() + '-Windows-arm64.zip'
+          "ZIP=$zip" | Add-Content $env:GITHUB_ENV
           tar -a -c -f $zip -C (Split-Path $env:PACKAGE) (Split-Path $env:PACKAGE -Leaf)
           if ($LASTEXITCODE -ne 0) { throw 'The zip could not be written.' }
           Write-Host ("{0:N0} MB" -f ((Get-Item $zip).Length / 1MB))
@@ -274,7 +285,7 @@ jobs:
         with:
           # The package is already a zip: upload it as it is, so the download is that zip and not a
           # zip holding it. / El paquete ya es un zip: se sube tal cual, sin meterlo en otro zip.
-          path: C:\TraumaCenterSO-windows-arm64.zip
+          path: ${{ env.ZIP }}
           archive: false
           if-no-files-found: error
           retention-days: 14
