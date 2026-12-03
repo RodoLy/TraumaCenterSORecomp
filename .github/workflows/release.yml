@@ -59,9 +59,17 @@ jobs:
             test -s "package/TraumaCenterSO-v$version-$name" || { echo "Missing TraumaCenterSO-v$version-$name"; exit 1; }
           done
 
-      - name: Make the release
+      # A release that is already there (a fix made right after publishing it) gets the new packages
+      # in place of its old ones, with the same names, and the notes again. / Si el release ya
+      # existe, sus paquetes se cambian por los nuevos, con los mismos nombres.
+      - name: Make the release, or replace the packages of the one already there
         run: |
           notes="docs/releases/$TAG.md"
           test -f "$notes" || { echo "No notes at $notes"; exit 1; }
-          gh release create "$TAG" package/TraumaCenterSO-* --repo "$GITHUB_REPOSITORY" --draft \
-            --target "$GITHUB_SHA" --title "Trauma Center: Second Opinion $TAG" --notes-file "$notes"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" package/TraumaCenterSO-* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
+          else
+            gh release create "$TAG" package/TraumaCenterSO-* --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$GITHUB_SHA" --title "Trauma Center: Second Opinion $TAG" --notes-file "$notes"
+          fi
