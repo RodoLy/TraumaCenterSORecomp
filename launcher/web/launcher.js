@@ -268,9 +268,9 @@ const MODS = [
       es: 'Con un episodio ya jugado, el juego pregunta si saltar su historia e ir directo a la explicación de la operación; con uno nuevo solo pregunta si empezar. Con este mod esa pregunta también sigue al empezar un episodio nuevo, y con un sí su historia se salta como al repetirlo. Donde el original nunca pregunta, sigue sin preguntar.' } },
   { key: 'holdText', group: 'story',
     en: 'Hold \u2212 for fast text', es: 'Mantener \u2212 para texto rápido',
-    summary: { en: 'The text flies by while \u2212 is held.', es: 'El texto vuela mientras mantienes \u2212.' },
-    hint: { en: 'The game already has fast text: each line shows whole and the next one follows by itself, turned on or off by each press of \u2212. With this mod it works while \u2212 is held and stops when you let go, as in the later games. The key or button of \u2212 is changed in Controls.',
-      es: 'El juego ya tiene texto rápido: cada línea sale completa y la siguiente pasa sola, y cada toque de \u2212 lo prende o lo apaga. Con este mod funciona mientras mantienes \u2212 y se detiene al soltarlo, como en las entregas posteriores. La tecla o el botón de \u2212 se cambian en Controles.' } }
+    summary: { en: 'The text boxes fly by while \u2212 is held.', es: 'Los textos pasan solos mientras mantienes \u2212.' },
+    hint: { en: 'While \u2212 is held over the text, each box shows whole and goes on to the next by itself, one after another, and it stops when you let go, as in the later games. It uses the game\u2019s own fast text, which in the original each press of \u2212 turns on or off. The key or button of \u2212 is changed in Controls.',
+      es: 'Mientras mantienes \u2212 sobre el texto, cada cuadro sale completo y pasa solo al siguiente, uno tras otro, y se detiene al soltarlo, como en las entregas posteriores. Usa el texto rápido del propio juego, que en el original cada toque de \u2212 prende o apaga. La tecla o el botón de \u2212 se cambian en Controles.' } }
 ];
 
 // ---------------------------------------------------------------------------------------------

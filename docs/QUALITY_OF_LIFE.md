@@ -76,7 +76,8 @@ apagadas al principio, para los dos discos:
   repetirlo.
 - "Hold − for fast text" ("Mantener − para texto rápido"): el juego ya tiene un texto rápido (cada línea sale completa y la siguiente
   pasa sola), que se prende y se apaga con cada toque de −. Con esto funciona mientras se mantiene −,
-  como en las entregas posteriores. La tecla o el botón de − se cambian en Controles, donde − dice
+  como en las entregas posteriores, y además A se aprieta sola, así que los cuadros de texto pasan
+  uno tras otro (con un Wii Remote de verdad solo queda el texto rápido). La tecla o el botón de − se cambian en Controles, donde − dice
   "Texto rápido".
 
 **English.** Two more checkboxes in F10 > Mods > Trauma Center (and on the launcher's Mods screen),
@@ -88,11 +89,13 @@ off at first, for both discs:
   feature, not a copy of it: answering yes skips that episode's story the same way a replay does.
 - "Hold − for fast text": the game already has fast text (each line shows at once and the next one
   follows by itself), turned on and off by each press of −. With this it works while − is held, as in
-  the later games. The key or button of − is changed in Controls, where − now says "Fast text".
+  the later games, and A also clicks by itself, so the text boxes go by one after another (with a
+  real Wii Remote only the fast text is left). The key or button of − is changed in Controls, where − now says "Fast text".
 
 | Parche / Patch | Qué cambia / What it changes |
 |---|---|
 | `trauma-center-story.patch` | Nuevo `trauma_center_story.cpp`. La pantalla de episodios es una lista de pasos (tabla en 0x80249F98): el paso 0xA lee la respuesta a "¿empezar este episodio?" y con "sí" va al paso 0x11, que lo empieza; con el mod va al paso 0xF, el mismo que pregunta por la historia al elegir un episodio ya jugado (y que pone la bandera 0x90B del juego). El texto: después de cada cuadro de MsgCalc (0x80027DE4), el texto rápido del juego (0x803A753C) sigue a − (0x1000 en los botones de 0x80281578), salvo donde el juego no lo permite (bit 0 de 0x803A7538). En el disco europeo: 0x800DD514, 0x800D1930, 0x8046093C, 0x80460938 y 0x8038B368. / New `trauma_center_story.cpp`. The episode screen is a list of steps (table at 0x80249F98): step 0xA reads the answer to whether to start the episode and on yes goes to step 0x11, which starts it; with the mod it goes to step 0xF, the one that asks about the story for an episode played before (and sets the game's flag 0x90B). The text: after each frame of MsgCalc (0x80027DE4), the game's fast text (0x803A753C) follows − (0x1000 in the buttons at 0x80281578), except where the game does not allow it (bit 0 of 0x803A7538). On the European disc: 0x800DD514, 0x800D1930, 0x8046093C, 0x80460938 and 0x8038B368. |
+| `trauma-center-click-through-text.patch` | Mientras se mantiene − sobre el texto (hay mensajes en 0x802983A8), el Wii Remote emulado aprieta y suelta A cada 45 ms, como al hacer clic en cada cuadro; al empezar a mantener − escribe en el registro qué hace el texto. / While − is held over the text (there are messages at 0x802983A8), the emulated Wii Remote presses and lets go of A every 45 ms, like clicking each box; when − starts being held it writes to the log what the text is doing. |
 
 ```toml
 [mods]
