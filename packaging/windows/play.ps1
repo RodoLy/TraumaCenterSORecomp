@@ -59,6 +59,14 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
+# Where the script stops, it says why on one line, "error: <message>", which the launcher shows (and
+# RecompLauncher, through it), instead of PowerShell's longer error record.
+# Donde el script se detiene, dice por qué en una línea "error: <mensaje>", que el launcher muestra.
+trap {
+    Write-Output "error: $($_.Exception.Message)"
+    exit 1
+}
+
 $root = $PSScriptRoot
 $toolkit = Join-Path $root 'Toolkit'
 $workspace = Join-Path $root 'BuildWorkspace'
@@ -221,14 +229,24 @@ if ($knownDiscs.Count -eq 0 -and (Test-Path -LiteralPath $oldDiscFile -PathType 
 if ($Game -and -not $supportedDiscs.ContainsKey($Game)) {
     throw "-Game is RKDEEB or RKDP01. / -Game es RKDEEB o RKDP01."
 }
+$rememberedId = ''
 if (-not $Disc -and $Game) {
     if (-not $knownDiscs.ContainsKey($Game)) {
         throw "No $Game disc was chosen yet. / Todavía no se eligió un disco $Game."
     }
     $Disc = $knownDiscs[$Game]
+    $rememberedId = $Game
 }
 if (-not $Disc -and $knownDiscs.ContainsKey('current') -and $knownDiscs.ContainsKey($knownDiscs['current'])) {
-    $Disc = $knownDiscs[$knownDiscs['current']]
+    $rememberedId = $knownDiscs['current']
+    $Disc = $knownDiscs[$rememberedId]
+}
+# A remembered disc image that was deleted or moved after it was extracted: its extraction in
+# Disc\<ID> is all the build needs, so that is used. RecompLauncher counts on it to build again after
+# an update without asking for the disc. / Si la imagen ya no está, sirve lo que se extrajo de ella.
+if ($Disc -and $rememberedId -and -not (Test-Path -LiteralPath $Disc)) {
+    $kept = Find-DiscRoot (Join-Path $extracted "$rememberedId\DATA")
+    if ($kept) { $Disc = $kept }
 }
 if (-not $Disc) { $Disc = Select-DiscImage }
 if (-not (Test-Path -LiteralPath $Disc)) {
