@@ -227,6 +227,34 @@ jobs:
           # Like play.ps1: the flags the package was built with depend on the processor of the toolkit.
           $env:MKW_TARGET_PROCESSOR = Get-MkwToolchainProcessor (Join-Path $toolkit 'llvm-mingw\bin')
 
+          # The trimmed compiler (tools/trim_llvm_mingw.py) still builds, links and runs a program for
+          # this processor, with the threads, files and resources the game's build uses.
+          $bin = Join-Path $toolkit 'llvm-mingw\bin'
+          $triple = "$($env:MKW_TARGET_PROCESSOR)-w64-mingw32"
+          $probe = 'C:\compiler-check'
+          New-Item -ItemType Directory -Force -Path $probe | Out-Null
+          Set-Content -LiteralPath "$probe\check.cpp" -Encoding ASCII -Value @'
+          #include <filesystem>
+          #include <iostream>
+          #include <thread>
+          int main() {
+              std::thread worker([] {});
+              worker.join();
+              std::cout << "compiler check: " << std::filesystem::exists(".") << std::endl;
+              return 0;
+          }
+          '@
+          Set-Content -LiteralPath "$probe\check.rc" -Encoding ASCII -Value "#include <windows.h>`r`n1 RCDATA { ""check"" }"
+          & (Join-Path $bin "$triple-windres.exe") "$probe\check.rc" -O coff -o "$probe\check-resources.o"
+          if ($LASTEXITCODE -ne 0) { throw 'The trimmed windres failed.' }
+          & (Join-Path $bin "$triple-clang++.exe") -std=c++20 -O2 "$probe\check.cpp" "$probe\check-resources.o" -o "$probe\check.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The trimmed clang++ failed.' }
+          # The C++ runtime the program loads (libc++.dll) is the one that ships beside the game.
+          $env:PATH = "$(Join-Path $toolkit "llvm-mingw\$triple\bin");$env:PATH"
+          $answer = & "$probe\check.exe"
+          if ($LASTEXITCODE -ne 0 -or "$answer" -ne 'compiler check: 1') { throw "The program built by the trimmed compiler did not run ($answer)." }
+          Write-Host $answer
+
           # A rejected precompiled package would make every player compile aurora from source.
           $prebuilt = Resolve-MkwNativePrebuiltDirectory (Join-Path $workspace 'Dependencies') `
             (Join-Path $toolkit 'llvm-mingw\bin') (Join-Path $workspace 'aurora-main') (Join-Path $workspace 'runtime\third_party')
