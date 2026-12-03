@@ -10,14 +10,20 @@ WiiCompiled does for Mario Kart Wii:
   1. The translator turns your main.dol into C++ (BuildWorkspace\generated, under a minute).
   2. The compiler that comes with the package (llvm-mingw) compiles that C++ together with
      WiiCompiled's runtime (BuildWorkspace\native-build; the first time takes a while).
-  3. The game goes to Game\, its settings to UserData\Config.toml, and it starts.
+  3. The game goes to Game\USA or Game\Europe, its settings to UserData\Config.toml, and it starts.
 
-The next time only what changed is compiled again, so it starts much sooner.
+The next time only what changed is compiled again, so it starts much sooner. Both discs can be
+kept: each is extracted to its own folder (Disc\RKDEEB, Disc\RKDP01) and built into its own game
+folder, and UserData\discs.txt remembers them and which one plays. Changing to a disc that is
+already built only starts it.
 
 El paquete no trae código del juego. Este script hace el juego en tu computadora, como hace
 WiiCompiled con Mario Kart Wii: el traductor convierte tu main.dol en C++, el compilador que viene en
-el paquete lo compila junto con el runtime de WiiCompiled, y el juego queda en Game\, con su
-configuración en UserData\Config.toml. La siguiente vez solo se compila lo que cambió.
+el paquete lo compila junto con el runtime de WiiCompiled, y el juego queda en Game\USA o
+Game\Europe, con su configuración en UserData\Config.toml. La siguiente vez solo se compila lo que
+cambió. Se pueden tener los dos discos: cada uno se extrae a su carpeta y se compila en la suya, y
+UserData\discs.txt los recuerda junto con el que se juega. Cambiar a un disco ya compilado solo lo
+abre.
 
 .PARAMETER Disc
 Your disc image (.rvz, .iso, .wbfs, .wia or .ciso), as Dolphin plays it: the USA disc (RKDEEB) or the
@@ -30,6 +36,10 @@ EE. UU. (RKDEEB) o la europea (RKDP01), que también trae el juego en español, 
 script la extrae una vez a Disc\ con nodtool, la herramienta que usa WiiCompiled. También sirve una
 carpeta ya extraída con Dolphin (la que tiene sys\main.dol, sys\fst.bin y files\).
 
+.PARAMETER Game
+Play the disc of this game ID that was chosen before (RKDEEB or RKDP01), and keep it as the one that
+plays. Juega el disco de ese código que ya se eligió antes, y lo deja como el que se juega.
+
 .PARAMETER Rebuild
 Translate and compile again even if nothing changed.
 Traducir y compilar otra vez aunque nada haya cambiado.
@@ -41,6 +51,7 @@ Compilar el juego pero no iniciarlo.
 [CmdletBinding()]
 param(
     [string]$Disc,
+    [string]$Game,
     [switch]$Rebuild,
     [switch]$NoStart
 )
@@ -51,17 +62,20 @@ Set-StrictMode -Version 3.0
 $root = $PSScriptRoot
 $toolkit = Join-Path $root 'Toolkit'
 $workspace = Join-Path $root 'BuildWorkspace'
-$game = Join-Path $root 'Game'
+$games = Join-Path $root 'Game'
 $userData = Join-Path $root 'UserData'
-$rememberedDisc = Join-Path $userData 'disc.txt'
+$discList = Join-Path $userData 'discs.txt'
+$oldDiscFile = Join-Path $userData 'disc.txt'   # before both discs could be kept
 $extracted = Join-Path $root 'Disc'
 # The discs the package builds. Each one has its own translation project, and the translator builds
 # it for its own column of the runtime's address table (patches/wiicompiled/second-foreign-game.patch).
+# Name is also its folder in Game\. The launcher (launcher/host/launcher.cpp) knows the same list.
 # Los discos que el paquete compila: cada uno con su proyecto y su columna en la tabla del runtime.
 $supportedDiscs = @{
     'RKDEEB' = @{ Name = 'USA'; Folder = 'projects\trauma-center-so'; GuestRegion = 3 }
     'RKDP01' = @{ Name = 'Europe'; Folder = 'projects\trauma-center-so-europe'; GuestRegion = 4 }
 }
+$gameFolderNames = @($supportedDiscs.Values | ForEach-Object { $_['Name'] })
 
 # WiiCompiled's own helpers: Invoke-Checked, the configure flags, the precompiled package check.
 . (Join-Path $workspace 'NativeBuildFlags.ps1')
@@ -102,30 +116,87 @@ function Select-DiscImage {
     return $dialog.FileName
 }
 
+function Read-DiscList {
+    <# UserData\discs.txt: "current = <game ID>" and "<game ID> = <disc>" lines, one per disc. #>
+    $list = @{}
+    if (Test-Path -LiteralPath $discList -PathType Leaf) {
+        foreach ($line in Get-Content -LiteralPath $discList -Encoding UTF8) {
+            if ($line -match '^\s*([A-Za-z0-9]+)\s*=\s*(.*?)\s*$') { $list[$Matches[1]] = $Matches[2] }
+        }
+    }
+    return $list
+}
+
+function Write-DiscList([hashtable]$List) {
+    $lines = @('# The discs this package knows and the one that plays (play.ps1 and the launcher write it).',
+               '# Los discos que conoce el paquete y el que se juega (los escriben play.ps1 y el launcher).')
+    if ($List.ContainsKey('current')) { $lines += "current = $($List['current'])" }
+    foreach ($id in @($supportedDiscs.Keys | Sort-Object)) {
+        if ($List.ContainsKey($id)) { $lines += "$id = $($List[$id])" }
+    }
+    # UTF-8 without a byte order mark, so the launcher reads it the same way.
+    [IO.File]::WriteAllLines($discList, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
+}
+
+function Move-OldExtraction {
+    <#
+    Before both discs could be kept, the one disc was extracted to Disc\DATA. It moves to the folder
+    of its game ID, Disc\<ID>, so it is not extracted again.
+    Antes, el único disco se extraía a Disc\DATA; pasa a la carpeta de su código, Disc\<ID>.
+    #>
+    $oldData = Join-Path $extracted 'DATA'
+    $oldRecord = Join-Path $extracted 'extracted-from.txt'
+    $oldRoot = Find-DiscRoot $oldData
+    if (-not $oldRoot -or -not (Test-Path -LiteralPath $oldRecord -PathType Leaf)) { return }
+    $id = Read-DiscId $oldRoot
+    if (-not $supportedDiscs.ContainsKey($id)) { return }
+    $target = Join-Path $extracted $id
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+    [IO.Directory]::CreateDirectory($target) | Out-Null
+    Move-Item -LiteralPath $oldData -Destination (Join-Path $target 'DATA')
+    Move-Item -LiteralPath $oldRecord -Destination (Join-Path $target 'extracted-from.txt')
+}
+
 function Expand-DiscImage([string]$Image) {
     <#
-    Extracts the image's data partition to Disc\DATA once. Disc\extracted-from.txt records which
-    image (path, size, date) it came from, so the same image is not extracted again; a half-finished
-    extraction has no record and is redone.
+    Extracts the image's data partition once, to Disc\<game ID>\DATA. extracted-from.txt next to it
+    records which image (path, size, date) it came from, so the same image is not extracted again; a
+    half-finished extraction has no record and is redone. Each disc has its own folder, so the USA
+    and the European disc can both be kept.
     #>
     # Not $image: PowerShell names are not case sensitive, so that would be the [string] parameter
     # $Image, and the file would turn back into a string.
     $imageFile = Get-Item -LiteralPath $Image
     $source = "$($imageFile.FullName)|$($imageFile.Length)|$($imageFile.LastWriteTimeUtc.ToString('o'))"
-    $record = Join-Path $extracted 'extracted-from.txt'
-    $dataRoot = Join-Path $extracted 'DATA'
-    if ((Test-Path -LiteralPath $record -PathType Leaf) -and ((Get-Content -LiteralPath $record -Raw).Trim() -eq $source) -and
-        (Find-DiscRoot $dataRoot)) {
-        return $dataRoot
+    Move-OldExtraction
+    foreach ($id in $supportedDiscs.Keys) {
+        $record = Join-Path $extracted "$id\extracted-from.txt"
+        $dataRoot = Join-Path $extracted "$id\DATA"
+        if ((Test-Path -LiteralPath $record -PathType Leaf) -and ((Get-Content -LiteralPath $record -Raw).Trim() -eq $source) -and
+            (Find-DiscRoot $dataRoot)) {
+            return $dataRoot
+        }
     }
     Write-Step 'Extracting the disc image (once; a few minutes)' 'Extrayendo la imagen del disco (una sola vez; unos minutos)'
-    if (Test-Path -LiteralPath $extracted) { Remove-Item -LiteralPath $extracted -Recurse -Force }
-    [IO.Directory]::CreateDirectory($extracted) | Out-Null
+    # Into Disc\new first: the game ID is only known once the disc is out.
+    $incoming = Join-Path $extracted 'new'
+    if (Test-Path -LiteralPath $incoming) { Remove-Item -LiteralPath $incoming -Recurse -Force }
+    [IO.Directory]::CreateDirectory($incoming) | Out-Null
     $nodTool = Join-Path $toolkit 'nodtool.exe'
     Assert-File $nodTool 'Disc tool'
-    Invoke-Checked $nodTool @('extract', $imageFile.FullName, $dataRoot, '-q') 'Extracting the disc image'
-    Set-Content -LiteralPath $record -Value $source -Encoding UTF8
-    return $dataRoot
+    Invoke-Checked $nodTool @('extract', $imageFile.FullName, (Join-Path $incoming 'DATA'), '-q') 'Extracting the disc image'
+    $newRoot = Find-DiscRoot (Join-Path $incoming 'DATA')
+    $id = if ($newRoot) { Read-DiscId $newRoot } else { '' }
+    if (-not $supportedDiscs.ContainsKey($id)) {
+        Remove-Item -LiteralPath $incoming -Recurse -Force
+        throw "This disc is $id; the package is for Trauma Center: Second Opinion, USA (RKDEEB) or Europe (RKDP01). " +
+            "/ Este disco es $id; el paquete es para RKDEEB (EE. UU.) o RKDP01 (Europa)."
+    }
+    Set-Content -LiteralPath (Join-Path $incoming 'extracted-from.txt') -Value $source -Encoding UTF8
+    $target = Join-Path $extracted $id
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+    Move-Item -LiteralPath $incoming -Destination $target
+    return (Join-Path $target 'DATA')
 }
 
 # ---------------------------------------------------------------- the package's programs
@@ -141,8 +212,23 @@ Get-ChildItem -LiteralPath $toolkit, (Join-Path $workspace 'Dependencies') -Recu
 # ---------------------------------------------------------------- the disc
 
 [IO.Directory]::CreateDirectory($userData) | Out-Null
-if (-not $Disc -and (Test-Path -LiteralPath $rememberedDisc -PathType Leaf)) {
-    $Disc = (Get-Content -LiteralPath $rememberedDisc -Raw).Trim()
+$knownDiscs = Read-DiscList
+# The one disc remembered before both could be kept is the one that plays.
+if ($knownDiscs.Count -eq 0 -and (Test-Path -LiteralPath $oldDiscFile -PathType Leaf)) {
+    $knownDiscs['old'] = (Get-Content -LiteralPath $oldDiscFile -Raw).Trim()
+    $knownDiscs['current'] = 'old'
+}
+if ($Game -and -not $supportedDiscs.ContainsKey($Game)) {
+    throw "-Game is RKDEEB or RKDP01. / -Game es RKDEEB o RKDP01."
+}
+if (-not $Disc -and $Game) {
+    if (-not $knownDiscs.ContainsKey($Game)) {
+        throw "No $Game disc was chosen yet. / Todavía no se eligió un disco $Game."
+    }
+    $Disc = $knownDiscs[$Game]
+}
+if (-not $Disc -and $knownDiscs.ContainsKey('current') -and $knownDiscs.ContainsKey($knownDiscs['current'])) {
+    $Disc = $knownDiscs[$knownDiscs['current']]
 }
 if (-not $Disc) { $Disc = Select-DiscImage }
 if (-not (Test-Path -LiteralPath $Disc)) {
@@ -168,11 +254,33 @@ if (-not $supportedDiscs.ContainsKey($gameId)) {
 $discInfo = $supportedDiscs[$gameId]
 $projectFolder = $discInfo.Folder
 $project = Join-Path $projectFolder 'recomp.yml'
-Set-Content -LiteralPath $rememberedDisc -Value $Disc -Encoding UTF8
+$knownDiscs.Remove('old')
+$knownDiscs[$gameId] = $Disc
+$knownDiscs['current'] = $gameId
+Write-DiscList $knownDiscs
+if (Test-Path -LiteralPath $oldDiscFile -PathType Leaf) { Remove-Item -LiteralPath $oldDiscFile -Force }
 $mainDol = Join-Path $discRoot 'sys\main.dol'
+# Each disc's game has its own folder, so changing disc does not undo the other one's build.
+# Not $game: PowerShell names ignore case, and $Game is the parameter.
+$gameFolder = Join-Path $games $discInfo.Name
+$gameExe = Join-Path $gameFolder 'TraumaCenterSO.exe'
 Write-Host "Disc / Disco: $discRoot ($gameId, $($discInfo.Name))"
 
+# The game in Game\<disc> is current when it was built from this main.dol by this package
+# (build.txt, the commit the package was made from). Then there is nothing to do but start it.
+$dolSha = Get-MkwFileSha256 $mainDol
+$packageBuild = Join-Path $root 'build.txt'
+$packageId = if (Test-Path -LiteralPath $packageBuild -PathType Leaf) { (Get-Content -LiteralPath $packageBuild -Raw).Trim() } else { 'dev' }
+$builtFrom = Join-Path $gameFolder 'built-from.txt'
+$gameIsCurrent = (-not $Rebuild) -and (Test-Path -LiteralPath $gameExe -PathType Leaf) -and
+    (Test-Path -LiteralPath $builtFrom -PathType Leaf) -and
+    ((Get-Content -LiteralPath $builtFrom -Raw).Trim() -eq "$dolSha $packageId")
+
 # ---------------------------------------------------------------- the build
+
+if ($gameIsCurrent) {
+    Write-Step "The game for this disc is current ($($discInfo.Name))" "El juego de este disco está al día ($($discInfo.Name))"
+} else {
 
 # CMake, Ninja and clang do not all quote paths the same way; WiiCompiled gives an unusual folder
 # name a plain alias. Long paths are the other risk, so the package is best unzipped near the drive.
@@ -204,7 +312,6 @@ $sources = Join-Path $generated 'base_translation_sources.bin'
 $shards = Join-Path $generated 'build_shards'
 $build = Join-Path $workspace 'native-build'
 $stamp = Join-Path $generated 'translated-from.txt'
-$dolSha = Get-MkwFileSha256 $mainDol
 
 # The same three knobs as WiiCompiled's LocalBuild.ps1: a translated file takes about half a GB in
 # clang, so the compile jobs are capped by memory as well as by processors.
@@ -303,25 +410,34 @@ try {
 
 # ---------------------------------------------------------------- the game folder
 
-Write-Step 'Copying the game to Game\' 'Copiando el juego a Game\'
-[IO.Directory]::CreateDirectory($game) | Out-Null
-Copy-Item -LiteralPath (Join-Path $build 'WiiCompiled.exe') -Destination (Join-Path $game 'TraumaCenterSO.exe') -Force
+Write-Step "Copying the game to Game\$($discInfo.Name)" "Copiando el juego a Game\$($discInfo.Name)"
+# Before both discs could be kept, the game was in Game\ itself; those files go.
+if (Test-Path -LiteralPath (Join-Path $games 'TraumaCenterSO.exe') -PathType Leaf) {
+    Get-ChildItem -LiteralPath $games -Force | Where-Object { $gameFolderNames -notcontains $_.Name } |
+        Remove-Item -Recurse -Force
+}
+[IO.Directory]::CreateDirectory($gameFolder) | Out-Null
+Copy-Item -LiteralPath (Join-Path $build 'WiiCompiled.exe') -Destination $gameExe -Force
 # The same files WiiCompiled's LocalBuild.ps1 puts next to the game.
 foreach ($name in @('dxcompiler.dll','dxil.dll','libc++.dll','libpng16.dll','libunwind.dll','libz.dll','libzlib1.dll',
                     'SDL3.dll','sqlite3.dll','webgpu_dawn.dll','z.dll','noshaders.zip','dsp_coef.bin','initial_pipeline_cache.db')) {
     $file = Join-Path $build $name
-    if (Test-Path -LiteralPath $file -PathType Leaf) { Copy-Item -LiteralPath $file -Destination $game -Force }
+    if (Test-Path -LiteralPath $file -PathType Leaf) { Copy-Item -LiteralPath $file -Destination $gameFolder -Force }
 }
 $redist = Join-Path $toolkit 'Redist'
 if (Test-Path -LiteralPath $redist -PathType Container) {
-    Get-ChildItem -LiteralPath $redist -Filter '*.dll' -File | Copy-Item -Destination $game -Force
+    Get-ChildItem -LiteralPath $redist -Filter '*.dll' -File | Copy-Item -Destination $gameFolder -Force
 }
 foreach ($name in @('config', 'wii_bootstrap')) {
     $directory = Join-Path $build $name
     if (Test-Path -LiteralPath $directory -PathType Container) {
-        Copy-Item -LiteralPath $directory -Destination $game -Recurse -Force
+        Copy-Item -LiteralPath $directory -Destination $gameFolder -Recurse -Force
     }
 }
+Set-Content -LiteralPath $builtFrom -Value "$dolSha $packageId" -Encoding ASCII
+}
+
+# ---------------------------------------------------------------- the settings
 
 # portable.txt next to this script makes the runtime keep its settings, saves and logs in UserData\
 # instead of %LOCALAPPDATA%\WiiCompiled, which Mario Kart Wii would share.
@@ -343,7 +459,7 @@ if (Test-Path -LiteralPath $config -PathType Leaf) {
 [IO.File]::WriteAllText($config, $text, (New-Object Text.UTF8Encoding $false))
 
 Write-Host ''
-Write-Host "Done / Listo: $(Join-Path $game 'TraumaCenterSO.exe')" -ForegroundColor Green
+Write-Host "Done / Listo: $gameExe" -ForegroundColor Green
 if (-not $NoStart) {
-    Start-Process -FilePath (Join-Path $game 'TraumaCenterSO.exe') -WorkingDirectory $game
+    Start-Process -FilePath $gameExe -WorkingDirectory $gameFolder
 }
