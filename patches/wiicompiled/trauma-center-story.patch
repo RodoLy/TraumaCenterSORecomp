@@ -1,0 +1,238 @@
+diff --git a/runtime/src/hle/game_mods/trauma_center_comfort.cpp b/runtime/src/hle/game_mods/trauma_center_comfort.cpp
+index ab3a479..354755e 100644
+--- a/runtime/src/hle/game_mods/trauma_center_comfort.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_comfort.cpp
+@@ -30,6 +30,7 @@
+ #include "memory.h"
+ #include "runtime_config.h"
+ #include "runtime_log.h"
++#include "trauma_center_disc.h"
+ 
+ #include <imgui.h>
+ 
+@@ -92,7 +93,9 @@ void Save(const char* key, std::atomic_bool& value, bool on) {
+ 
+ // The F10 menu's part: two checkboxes, both off at first, applied at once and saved for the next
+ // start.
+-void DrawSettings() {
++// The F10 menu's part for Trauma Center: the start-up (USA disc only, for now) and the story
++// (trauma_center_story.cpp, both discs).
++void DrawStartUpSettings() {
+     bool skipScreens = g_skipStartScreens.load(std::memory_order_relaxed);
+     if (ImGui::Checkbox("Skip the start-up screens", &skipScreens)) {
+         Save(kSkipStartScreensKey, g_skipStartScreens, skipScreens);
+@@ -111,7 +114,15 @@ void DrawSettings() {
+     ImGui::Unindent();
+ }
+ 
+-bool TraumaCenterRunning() { return ::GuestRegion::ForeignGameAddress("RKDEEB", 1u) != 0; }
++void DrawSettings() {
++    if (TraumaCenterDisc::Usa()) {
++        DrawStartUpSettings();
++        ImGui::Separator();
++    }
++    TraumaCenterStory::DrawSettings();
++}
++
++bool TraumaCenterRunning() { return TraumaCenterDisc::Running(); }
+ 
+ const bool kSettingsPanel =
+     (GameMods::RegisterSettingsPanel({"Trauma Center", TraumaCenterRunning, DrawSettings}), true);
+diff --git a/runtime/src/hle/game_mods/trauma_center_comfort.h b/runtime/src/hle/game_mods/trauma_center_comfort.h
+index e2b3660..14a0337 100644
+--- a/runtime/src/hle/game_mods/trauma_center_comfort.h
++++ b/runtime/src/hle/game_mods/trauma_center_comfort.h
+@@ -12,3 +12,10 @@ namespace TraumaCenterComfort {
+ void OnRetrace();
+ 
+ } // namespace TraumaCenterComfort
++
++namespace TraumaCenterStory {
++
++// Its part of the F10 menu: the story's two switches (trauma_center_story.cpp).
++void DrawSettings();
++
++} // namespace TraumaCenterStory
+diff --git a/runtime/src/hle/game_mods/trauma_center_story.cpp b/runtime/src/hle/game_mods/trauma_center_story.cpp
+new file mode 100644
+index 0000000..381a992
+--- /dev/null
++++ b/runtime/src/hle/game_mods/trauma_center_story.cpp
+@@ -0,0 +1,177 @@
++// Trauma Center: Second Opinion: two changes to how the story is told, on both discs. Both start off,
++// so the game starts like the original; each has a switch in F10 > Mods > Trauma Center and a line in
++// Config.toml [mods]:
++//   trauma_center_skip_story_first_time = true   the game's own question to skip the story and go
++//                                                straight to the briefing also comes the first time
++//                                                an episode is played
++//   trauma_center_hold_to_skip_text = true       the text goes by fast while − is held
++//
++// How the game does both (the USA disc's addresses; the European disc's are in kEurope below):
++//
++// The episode screen (itfStoryFlow.cpp) is a list of steps; each step is a function that answers the
++// next step, -1 to stay or -3 to go on to the step after it (the table is at 0x80249F98).
++//   - An episode played before: choosing it (step 0xD) goes to step 0xF, which opens the game's dialog
++//     (0x80082FD0). For most chapters it asks whether to skip the story and jump to the briefing; for
++//     the chapters marked 0x100 in 0x80249728 it only asks whether to start. Step 0x10 reads the
++//     answer: "yes, skip" sets the game's flag 0x90B, "no" clears it, and both go to step 0x11,
++//     which starts the episode (0x80119C80). While 0x90B is set, each part of the story ends as soon
++//     as it begins, up to the briefing (0x8011792C); the flag is cleared when the episode is over
++//     (step 0x12).
++//   - The newest episode, not played yet: step 9 asks whether to start it and step 0xA reads the
++//     answer; "yes" goes straight to step 0x11, so there is no question about the story.
++// With the mod on, that "yes" goes to step 0xF instead (for the chapters where the game asks there),
++// and the game asks the same question as for an episode played before.
++//
++// The text (MsgCalc, 0x80027DE4, once a frame for all the messages on screen): while a message shows,
++// − turns on the game's own fast text (0x803A753C): each line appears at once and the next one follows
++// without A, and the stage's short waits are skipped too. Another −, A or B turns it off, and some
++// parts of the story do not allow it (bit 0 of 0x803A7538). With the mod on, the fast text follows −:
++// on while it is held, off as soon as it is let go.
++//
++// Dos cambios a cómo se cuenta la historia, en los dos discos, apagados al principio:
++//   - la pregunta del propio juego para saltar la historia e ir directo a la explicación de la
++//     operación sale también la primera vez que se juega un episodio (el juego solo la hace al elegir
++//     un episodio ya jugado; para el más nuevo solo pregunta si empezar);
++//   - el texto pasa rápido mientras se mantiene − (el juego ya tiene ese texto rápido, pero se prende
++//     y se apaga con cada toque de −).
++
++#include "game_mods.h"
++#include "guest_abi/cpu_context.h"
++#include "guest_function_imports.h"
++#include "hle_stubs.h"
++#include "memory.h"
++#include "runtime_config.h"
++#include "runtime_log.h"
++#include "trauma_center_comfort.h"
++#include "trauma_center_disc.h"
++
++#include <imgui.h>
++
++#include <atomic>
++#include <cstdint>
++
++namespace TraumaCenterStory {
++namespace {
++
++constexpr const char* kSkipStoryFirstTimeKey = "trauma_center_skip_story_first_time";
++constexpr const char* kHoldToSkipTextKey = "trauma_center_hold_to_skip_text";
++
++std::atomic_bool g_skipStoryFirstTime{RuntimeConfigFile::ModSetting(kSkipStoryFirstTimeKey, false)};
++std::atomic_bool g_holdToSkipText{RuntimeConfigFile::ModSetting(kHoldToSkipTextKey, false)};
++
++// Where each disc keeps what the mods read and write.
++struct Addresses {
++    uint32_t episodes;      // every episode, 0x18 bytes each, its chapter in the first word
++    uint32_t chapterKinds;  // a word for each chapter; 0x100: no story to skip
++    uint32_t fastText;      // the game's fast text is on
++    uint32_t noFastText;    // bit 0: this part of the story does not allow it
++    uint32_t messages;      // how many messages are on screen
++    uint32_t buttons;       // the Wii Remote's buttons, as held this frame
++};
++constexpr Addresses kUsa{0x80249778u, 0x80249728u, 0x803A753Cu, 0x803A7538u, 0x802983A8u, 0x80281578u};
++constexpr Addresses kEurope{0x802A8DB0u, 0x802A8D60u, 0x8046093Cu, 0x80460938u, 0x80382F30u, 0x8038B368u};
++
++const Addresses& Here() {
++    return TraumaCenterDisc::Europe() ? kEurope : kUsa;
++}
++
++// In the episode screen's work area: the episode chosen, as an index into the episodes.
++constexpr uint32_t kChosenEpisode = 0x2E70u;
++constexpr uint32_t kEpisodeCount = 0x4Eu;
++constexpr uint32_t kEpisodeSize = 0x18u;
++constexpr uint32_t kChapterCount = 10;
++constexpr uint32_t kNoStoryToSkip = 0x100u;
++
++// The episode screen's steps (see above).
++constexpr uint32_t kStepAskAboutStory = 0x0Fu;
++constexpr uint32_t kStepStartEpisode = 0x11u;
++
++// The game's own button for its fast text (entry 8 of its button table, the same on both discs).
++constexpr uint32_t kMinusButton = 0x1000u;
++
++// Whether the game asks about skipping the story for the episode chosen on the episode screen: the
++// same test step 0xF makes.
++bool AsksAboutStory(uint32_t screen) {
++    const uint32_t episode = Memory::Read32(screen + kChosenEpisode);
++    if (episode >= kEpisodeCount) {
++        return false;
++    }
++    const uint32_t chapter = Memory::Read32(Here().episodes + episode * kEpisodeSize);
++    return chapter < kChapterCount && (Memory::Read32(Here().chapterKinds + chapter * 4) & kNoStoryToSkip) == 0;
++}
++
++void Save(const char* key, std::atomic_bool& value, bool on) {
++    value.store(on, std::memory_order_relaxed);
++    RuntimeConfigFile::WriteSetting("mods", key, on ? "true" : "false");
++}
++
++} // namespace
++
++void DrawSettings() {
++    bool skipStory = g_skipStoryFirstTime.load(std::memory_order_relaxed);
++    if (ImGui::Checkbox("Ask to skip the story the first time too", &skipStory)) {
++        Save(kSkipStoryFirstTimeKey, g_skipStoryFirstTime, skipStory);
++    }
++    ImGui::Indent();
++    ImGui::TextDisabled("After starting a new episode, the game asks whether to jump to the briefing,");
++    ImGui::TextDisabled("as it does for an episode played before.");
++    ImGui::Unindent();
++    bool holdText = g_holdToSkipText.load(std::memory_order_relaxed);
++    if (ImGui::Checkbox("Hold - to skip the text", &holdText)) {
++        Save(kHoldToSkipTextKey, g_holdToSkipText, holdText);
++    }
++    ImGui::Indent();
++    ImGui::TextDisabled("The text goes by fast while - is held (keyboard: the - key you set, mouse: middle");
++    ImGui::TextDisabled("button). Without this, each press of - turns the fast text on or off.");
++    ImGui::Unindent();
++}
++
++// Step 0xA of the episode screen (r3: its work area): the answer to whether to start the newest
++// episode. "Yes" leads to step 0x11; with the mod, to the question about the story first.
++void RunStartAnswer(uint32_t function, CpuContext* ctx) {
++    const uint32_t screen = ctx->gpr[3];
++    GuestFunctions::BaseTranslation(function)(ctx);
++    if (ctx->gpr[3] == kStepStartEpisode && g_skipStoryFirstTime.load(std::memory_order_relaxed) &&
++        AsksAboutStory(screen)) {
++        RT_LOG(RT_TAG_MOD) << "New episode: asking whether to skip its story" << std::endl;
++        ctx->gpr[3] = kStepAskAboutStory;
++    }
++}
++
++// MsgCalc: after the game's own frame, the fast text follows − while the mod is on.
++void RunMessages(uint32_t function, CpuContext* ctx) {
++    GuestFunctions::BaseTranslation(function)(ctx);
++    if (!g_holdToSkipText.load(std::memory_order_relaxed)) {
++        return;
++    }
++    const Addresses& at = Here();
++    const bool held = (Memory::Read32(at.buttons) & kMinusButton) != 0;
++    const bool allowed = (Memory::Read32(at.noFastText) & 1u) == 0 && static_cast<int32_t>(Memory::Read32(at.messages)) > 0;
++    if (held && allowed) {
++        Memory::Write32(at.fastText, 1);
++    } else if (!held && Memory::Read32(at.fastText) != 0) {
++        Memory::Write32(at.fastText, 0);
++    }
++}
++
++} // namespace TraumaCenterStory
++
++extern "C" void TraumaCenterStartEpisodeAnswer(CpuContext* ctx) {
++    TraumaCenterStory::RunStartAnswer(0x80058740u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80058740, TraumaCenterStartEpisodeAnswer);
++
++extern "C" void TraumaCenterEuropeStartEpisodeAnswer(CpuContext* ctx) {
++    TraumaCenterStory::RunStartAnswer(0x800DD514u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800DD514, TraumaCenterEuropeStartEpisodeAnswer);
++
++extern "C" void TraumaCenterMessages(CpuContext* ctx) {
++    TraumaCenterStory::RunMessages(0x80027DE4u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80027DE4, TraumaCenterMessages);
++
++extern "C" void TraumaCenterEuropeMessages(CpuContext* ctx) {
++    TraumaCenterStory::RunMessages(0x800D1930u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800D1930, TraumaCenterEuropeMessages);

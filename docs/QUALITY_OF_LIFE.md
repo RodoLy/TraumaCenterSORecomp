@@ -61,6 +61,41 @@ trauma_center_skip_seen_opening = true    # para encenderlo / to turn it on
 trauma_center_opening_seen = true         # lo escribe el juego / written by the game
 ```
 
+## La historia / The story
+
+**Español.** Dos casillas más en F10 > Mods > Trauma Center (y en la pantalla Mods del launcher),
+apagadas al principio, para los dos discos:
+
+- "Ask to skip the story the first time too": el juego ya pregunta si saltar la historia e ir directo
+  a la explicación de la operación, pero solo al elegir un episodio ya jugado. Con esto, la misma
+  pregunta sale también después de confirmar que empiezas un episodio nuevo. Es la función del
+  propio juego, no una copia: si dices que sí, la historia de ese episodio se salta igual que al
+  repetirlo.
+- "Hold − to skip the text": el juego ya tiene un texto rápido (cada línea sale completa y la siguiente
+  pasa sola), que se prende y se apaga con cada toque de −. Con esto funciona mientras se mantiene −,
+  como en las entregas posteriores. La tecla del teclado es la que tenga − en Controles.
+
+**English.** Two more checkboxes in F10 > Mods > Trauma Center (and on the launcher's Mods screen),
+off at first, for both discs:
+
+- "Ask to skip the story the first time too": the game already asks whether to skip the story and go
+  straight to the operation briefing, but only when you pick an episode you have played before. With
+  this, the same question also comes after you confirm starting a new episode. It is the game's own
+  feature, not a copy of it: answering yes skips that episode's story the same way a replay does.
+- "Hold − to skip the text": the game already has fast text (each line shows at once and the next one
+  follows by itself), turned on and off by each press of −. With this it works while − is held, as in
+  the later games. On the keyboard it is whichever key − has in Controls.
+
+| Parche / Patch | Qué cambia / What it changes |
+|---|---|
+| `trauma-center-story.patch` | Nuevo `trauma_center_story.cpp`. La pantalla de episodios es una lista de pasos (tabla en 0x80249F98): el paso 0xA lee la respuesta a "¿empezar este episodio?" y con "sí" va al paso 0x11, que lo empieza; con el mod va al paso 0xF, el mismo que pregunta por la historia al elegir un episodio ya jugado (y que pone la bandera 0x90B del juego). El texto: después de cada cuadro de MsgCalc (0x80027DE4), el texto rápido del juego (0x803A753C) sigue a − (0x1000 en los botones de 0x80281578), salvo donde el juego no lo permite (bit 0 de 0x803A7538). En el disco europeo: 0x800DD514, 0x800D1930, 0x8046093C, 0x80460938 y 0x8038B368. / New `trauma_center_story.cpp`. The episode screen is a list of steps (table at 0x80249F98): step 0xA reads the answer to whether to start the episode and on yes goes to step 0x11, which starts it; with the mod it goes to step 0xF, the one that asks about the story for an episode played before (and sets the game's flag 0x90B). The text: after each frame of MsgCalc (0x80027DE4), the game's fast text (0x803A753C) follows − (0x1000 in the buttons at 0x80281578), except where the game does not allow it (bit 0 of 0x803A7538). On the European disc: 0x800DD514, 0x800D1930, 0x8046093C, 0x80460938 and 0x8038B368. |
+
+```toml
+[mods]
+trauma_center_skip_story_first_time = true   # para encenderlo / to turn it on
+trauma_center_hold_to_skip_text = true       # para encenderlo / to turn it on
+```
+
 ## Reintentar / Retrying
 
 **Español.** El juego ya tiene "RETRY" en su menú de pausa (botón + o Enter), junto con "Episode
