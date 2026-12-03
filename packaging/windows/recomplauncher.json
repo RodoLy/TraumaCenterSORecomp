@@ -3,10 +3,54 @@
   "format": 1,
   "repo": "RodoLy/TraumaCenterSORecomp",
   "name": "Trauma Center: Second Recompinion",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Trauma Center: Second Opinion disc image: the USA release (RKDEEB) or the European one (RKDP01).",
+      "help": "The same .rvz, .iso, .wbfs, .wia or .ciso file Dolphin plays. Only the European disc has other languages (Spanish, French, German, Italian).",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "rvz",
+            "iso",
+            "wbfs",
+            "wia",
+            "ciso"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "RKDEEB",
+          "RKDP01"
+        ]
+      }
+    }
+  ],
   "start": {
     "program": [
-      "Launcher.exe"
+      "Launcher.exe",
+      "play.sh"
+    ],
+    "args": [
+      "--play"
     ]
+  },
+  "prepare": {
+    "program": [
+      "Launcher.exe",
+      "play.sh"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:game}"
+    ],
+    "label": "Building the game from your disc",
+    "done": [
+      "{install}/Game/prepared.txt"
+    ],
+    "keeps_copy": true
   },
   "config": [
     {
@@ -23,30 +67,136 @@
     {
       "id": "control_mode",
       "label": "How you play",
-      "help": "The mouse is the pointer in all three. Mouse only plays like the DS stylus.",
+      "help": "The mouse is the Wii Remote's pointer. Mouse only plays like the DS stylus; a real Wii Remote plays alone, without the mouse or keys.",
       "group": "Controls",
       "choices": [
         {
           "label": "Mouse only",
           "set": {
-            "controls/mode": "\"mouse\""
+            "controls/mode": "\"mouse\"",
+            "controller/wii_remotes": "false"
           }
         },
         {
           "label": "Mouse and keys",
           "set": {
-            "controls/mode": "\"mouse_keys\""
+            "controls/mode": "\"mouse_keys\"",
+            "controller/wii_remotes": "false"
           }
         },
         {
           "label": "Mouse and controller",
           "set": {
-            "controls/mode": "\"mouse_controller\""
+            "controls/mode": "\"mouse_controller\"",
+            "controller/wii_remotes": "false"
+          }
+        },
+        {
+          "label": "Real Wii Remote",
+          "set": {
+            "controller/wii_remotes": "true"
           }
         }
       ],
       "defaults": {
-        "controls/mode": "\"mouse\""
+        "controls/mode": "\"mouse\"",
+        "controller/wii_remotes": "false"
+      }
+    },
+    {
+      "id": "wii_auto_pair",
+      "label": "Pair the Wii Remote by itself",
+      "help": "With no Wii Remote connected, the game looks for one: press 1 and 2 on it, or its red SYNC button. On a Mac, pair it in the system's Bluetooth settings instead.",
+      "group": "Wii Remote",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "controller/wii_auto_pair": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "controller/wii_auto_pair": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "controller/wii_auto_pair": "true"
+      },
+      "when": {
+        "controller/wii_remotes": "true"
+      }
+    },
+    {
+      "id": "wii_sensor_bar",
+      "label": "Sensor bar",
+      "help": "Where the sensor bar is: below or above the screen.",
+      "group": "Wii Remote",
+      "choices": [
+        {
+          "label": "Below",
+          "set": {
+            "controller/wii_sensor_bar": "\"below\""
+          }
+        },
+        {
+          "label": "Above",
+          "set": {
+            "controller/wii_sensor_bar": "\"above\""
+          }
+        }
+      ],
+      "defaults": {
+        "controller/wii_sensor_bar": "\"below\""
+      },
+      "when": {
+        "controller/wii_remotes": "true"
+      }
+    },
+    {
+      "id": "wii_ir_sensitivity",
+      "label": "Pointer sensitivity",
+      "help": "The Wii's own sensitivity setting, 1 to 5. 3 is the console's default.",
+      "group": "Wii Remote",
+      "choices": [
+        {
+          "label": "1",
+          "set": {
+            "controller/wii_ir_sensitivity": "1"
+          }
+        },
+        {
+          "label": "2",
+          "set": {
+            "controller/wii_ir_sensitivity": "2"
+          }
+        },
+        {
+          "label": "3",
+          "set": {
+            "controller/wii_ir_sensitivity": "3"
+          }
+        },
+        {
+          "label": "4",
+          "set": {
+            "controller/wii_ir_sensitivity": "4"
+          }
+        },
+        {
+          "label": "5",
+          "set": {
+            "controller/wii_ir_sensitivity": "5"
+          }
+        }
+      ],
+      "defaults": {
+        "controller/wii_ir_sensitivity": "3"
+      },
+      "when": {
+        "controller/wii_remotes": "true"
       }
     },
     {
@@ -70,6 +220,29 @@
       ],
       "defaults": {
         "controls/pause_when_unfocused": "false"
+      }
+    },
+    {
+      "id": "hold_to_fast_forward",
+      "label": "Fast-forward with Tab",
+      "help": "Hold Tab to run the game faster, in the story and the menus.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "speed/hold_to_fast_forward": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "speed/hold_to_fast_forward": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/hold_to_fast_forward": "false"
       }
     },
     {
@@ -121,7 +294,7 @@
     {
       "id": "widescreen",
       "label": "Wide operations",
-      "help": "The operations fill a wide screen, ultrawide ones too, showing more at the sides.",
+      "help": "The operations fill a wide screen, ultrawide ones too, showing more at the sides. Off is the console's 4:3.",
       "group": "Picture",
       "choices": [
         {
@@ -144,7 +317,7 @@
     {
       "id": "drawn_scenes",
       "label": "Drawn scenes",
-      "help": "The story and the menus: 4:3 with bars like the game, or zoomed or stretched (not recommended).",
+      "help": "The story and the menus: 4:3 with bars like the game, or zoomed or stretched to the screen, which cuts or bends the drawings.",
       "group": "Picture",
       "choices": [
         {
@@ -168,6 +341,93 @@
       ],
       "defaults": {
         "video/drawn_scenes": "\"bars\""
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Internal resolution",
+      "help": "What the game draws at. ×1 is the console's own; Window follows the window's size.",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "×1",
+          "set": {
+            "video/resolution_multiplier": "1.0"
+          }
+        },
+        {
+          "label": "×2",
+          "set": {
+            "video/resolution_multiplier": "2.0"
+          }
+        },
+        {
+          "label": "×3",
+          "set": {
+            "video/resolution_multiplier": "3.0"
+          }
+        },
+        {
+          "label": "×4",
+          "set": {
+            "video/resolution_multiplier": "4.0"
+          }
+        },
+        {
+          "label": "Window",
+          "set": {
+            "video/resolution_multiplier": "0.0"
+          }
+        }
+      ],
+      "defaults": {
+        "video/resolution_multiplier": "1.0"
+      }
+    },
+    {
+      "id": "display_mode",
+      "label": "Display",
+      "help": "In a window, or full screen.",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Window",
+          "set": {
+            "video/display_mode": "\"windowed\""
+          }
+        },
+        {
+          "label": "Full screen",
+          "set": {
+            "video/display_mode": "\"borderless\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/display_mode": "\"windowed\""
+      }
+    },
+    {
+      "id": "show_fps",
+      "label": "Frames per second",
+      "help": "Shows how many frames per second the game draws.",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/show_fps": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/show_fps": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/show_fps": "false"
       }
     },
     {
@@ -217,6 +477,11 @@
     "{install}/UserData/NAND/title/00010000/524b4450/data"
   ],
   "folders": {
+    "game": [
+      {
+        "path": "{install}/Game"
+      }
+    ],
     "logs": [
       {
         "path": "{install}/UserData/Logs"
@@ -238,5 +503,16 @@
       "help": "The game's logs, to send with a report.",
       "open": "logs"
     }
-  ]
+  ],
+  "system": {
+    "windows": {
+      "version": "10"
+    },
+    "linux": {
+      "glibc": "2.35"
+    },
+    "macos": {
+      "version": "12"
+    }
+  }
 }
