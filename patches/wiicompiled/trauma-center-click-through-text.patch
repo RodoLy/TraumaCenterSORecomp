@@ -1,9 +1,9 @@
 diff --git a/runtime/include/trauma_center_story.h b/runtime/include/trauma_center_story.h
 new file mode 100644
-index 0000000..00964c0
+index 0000000..2ad037e
 --- /dev/null
 +++ b/runtime/include/trauma_center_story.h
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,17 @@
 +#pragma once
 +
 +// Trauma Center: Second Opinion's story mods (src/hle/game_mods/trauma_center_story.cpp), as far as
@@ -16,9 +16,13 @@ index 0000000..00964c0
 +// itself (bluetooth/emulated_remote_host.cpp ClickThroughText), so each text box goes on to the next.
 +bool ClickingThroughText();
 +
++// The emulated Wii Remote says whether its − is held (every time it reads the controls), so the fast
++// text follows it even before the game's own buttons do.
++void NoteRemoteMinus(bool held);
++
 +} // namespace TraumaCenterStory
 diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
-index 59055e6..aa22ddd 100644
+index 59055e6..e17fefb 100644
 --- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 +++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 @@ -12,6 +12,7 @@
@@ -29,7 +33,7 @@ index 59055e6..aa22ddd 100644
  #include "wiimote_host.h"
  
  #include <SDL3/SDL_keyboard.h>
-@@ -315,6 +316,27 @@ void KeepDiagonalOnRelease(EmulatedInput& input) {
+@@ -315,6 +316,28 @@ void KeepDiagonalOnRelease(EmulatedInput& input) {
      }
  }
  
@@ -41,6 +45,7 @@ index 59055e6..aa22ddd 100644
 +void ClickThroughText(EmulatedInput& input) {
 +    constexpr uint64_t kHalfClickUs = 45000;
 +    static uint64_t s_heldSinceUs = 0;
++    TraumaCenterStory::NoteRemoteMinus((input.buttons & RemoteButton::kMinus) != 0);
 +    if ((input.buttons & RemoteButton::kMinus) == 0 || !TraumaCenterStory::ClickingThroughText()) {
 +        s_heldSinceUs = 0;
 +        return;
@@ -57,7 +62,7 @@ index 59055e6..aa22ddd 100644
  } // namespace TraumaCenterMouse
  
  EmulatedInput ReadControls() {
-@@ -379,6 +401,9 @@ EmulatedInput ReadControls() {
+@@ -379,6 +402,9 @@ EmulatedInput ReadControls() {
          TraumaCenterMouse::PushToolStickFromKeys(keys, input);
          if (keys[SDL_SCANCODE_SPACE]) input.buttons |= RemoteButton::kA | RemoteButton::kB;
      }
@@ -68,7 +73,7 @@ index 59055e6..aa22ddd 100644
  }
  
 diff --git a/runtime/src/hle/game_mods/trauma_center_story.cpp b/runtime/src/hle/game_mods/trauma_center_story.cpp
-index f91737c..a0640cd 100644
+index f91737c..9781a4f 100644
 --- a/runtime/src/hle/game_mods/trauma_center_story.cpp
 +++ b/runtime/src/hle/game_mods/trauma_center_story.cpp
 @@ -26,7 +26,10 @@
@@ -91,10 +96,20 @@ index f91737c..a0640cd 100644
  
  #include <imgui.h>
  
-@@ -136,15 +140,42 @@ void RunStartAnswer(uint32_t function, CpuContext* ctx) {
+@@ -58,6 +62,8 @@ constexpr const char* kHoldToSkipTextKey = "trauma_center_hold_to_skip_text";
+ 
+ std::atomic_bool g_skipStoryFirstTime{RuntimeConfigFile::ModSetting(kSkipStoryFirstTimeKey, false)};
+ std::atomic_bool g_holdToSkipText{RuntimeConfigFile::ModSetting(kHoldToSkipTextKey, false)};
++// − on the emulated Wii Remote (NoteRemoteMinus), from the input thread.
++std::atomic_bool g_remoteMinus{false};
+ 
+ // Where each disc keeps what the mods read and write.
+ struct Addresses {
+@@ -136,15 +142,60 @@ void RunStartAnswer(uint32_t function, CpuContext* ctx) {
      }
  }
  
+-// MsgCalc: after the game's own frame, the fast text follows − while the mod is on.
 +// How many messages are on screen.
 +int32_t MessagesOnScreen() {
 +    return static_cast<int32_t>(Memory::Read32(Here().messages));
@@ -116,7 +131,24 @@ index f91737c..a0640cd 100644
 +    }
 +}
 +
- // MsgCalc: after the game's own frame, the fast text follows − while the mod is on.
++// While the mod is on, the first changes of the game's own buttons go to the log, with what the text
++// is doing, so a test shows whether − reached the game. Only the first ones: the log stays short.
++void LogGameButtons(const Addresses& at, bool allowed) {
++    static uint32_t s_last = 0;
++    static int s_logged = 0;
++    const uint32_t buttons = Memory::Read32(at.buttons) & 0xFFFFu;
++    if (buttons == s_last || s_logged >= 40) {
++        return;
++    }
++    s_last = buttons;
++    ++s_logged;
++    RT_LOG(RT_TAG_MOD) << "Fast text: the game's buttons are now 0x" << std::hex << buttons << std::dec << " ("
++                       << MessagesOnScreen() << " message(s), fast text " << (allowed ? "allowed" : "not allowed")
++                       << ", fast text flag " << Memory::Read32(at.fastText) << ")" << std::endl;
++}
++
++// MsgCalc: after the game's own frame, the fast text follows − while the mod is on: the game's −, or
++// the emulated Wii Remote's.
  void RunMessages(uint32_t function, CpuContext* ctx) {
 +    static bool s_wasHeld = false;
      GuestFunctions::BaseTranslation(function)(ctx);
@@ -125,9 +157,11 @@ index f91737c..a0640cd 100644
          return;
      }
      const Addresses& at = Here();
-     const bool held = (Memory::Read32(at.buttons) & kMinusButton) != 0;
+-    const bool held = (Memory::Read32(at.buttons) & kMinusButton) != 0;
 -    const bool allowed = (Memory::Read32(at.noFastText) & 1u) == 0 && static_cast<int32_t>(Memory::Read32(at.messages)) > 0;
 +    const bool allowed = (Memory::Read32(at.noFastText) & 1u) == 0 && MessagesOnScreen() > 0;
++    LogGameButtons(at, allowed);
++    const bool held = (Memory::Read32(at.buttons) & kMinusButton) != 0 || g_remoteMinus.load(std::memory_order_relaxed);
 +    if (held && !s_wasHeld) {
 +        LogHeld(at, allowed);
 +    }
@@ -135,12 +169,21 @@ index f91737c..a0640cd 100644
      if (held && allowed) {
          Memory::Write32(at.fastText, 1);
      } else if (!held && Memory::Read32(at.fastText) != 0) {
-@@ -152,6 +183,10 @@ void RunMessages(uint32_t function, CpuContext* ctx) {
+@@ -152,6 +203,19 @@ void RunMessages(uint32_t function, CpuContext* ctx) {
      }
  }
  
 +bool ClickingThroughText() {
 +    return g_holdToSkipText.load(std::memory_order_relaxed) && TraumaCenterDisc::Running() && MessagesOnScreen() > 0;
++}
++
++void NoteRemoteMinus(bool held) {
++    if (g_remoteMinus.exchange(held, std::memory_order_relaxed) == held || !g_holdToSkipText.load(std::memory_order_relaxed)) {
++        return;
++    }
++    RT_LOG(RT_TAG_MOD) << "Fast text: - " << (held ? "pressed" : "let go") << " on the emulated Wii Remote ("
++                       << MessagesOnScreen() << " message(s) on screen" << (held && ClickingThroughText() ? ", clicking A" : "")
++                       << ")" << std::endl;
 +}
 +
  } // namespace TraumaCenterStory
