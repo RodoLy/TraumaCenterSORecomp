@@ -166,8 +166,9 @@ jobs:
           python tools/trim_llvm_mingw.py (Join-Path $toolkit 'llvm-mingw') --processor x86_64
           if ($LASTEXITCODE -ne 0) { throw 'llvm-mingw could not be trimmed.' }
           Remove-Item (Join-Path $toolkit 'CMake\bin\cmake-gui.exe') -Force -ErrorAction SilentlyContinue
-          foreach ($manual in 'doc\cmake\html', 'doc\cmake\CMake.qch', 'man') {
-            Remove-Item (Join-Path $toolkit "CMake\$manual") -Recurse -Force -ErrorAction SilentlyContinue
+          # ctest and cpack run tests and make installers; preparing the game only configures and builds.
+          foreach ($unused in 'doc\cmake\html', 'doc\cmake\CMake.qch', 'man', 'bin\ctest.exe', 'bin\cpack.exe') {
+            Remove-Item (Join-Path $toolkit "CMake\$unused") -Recurse -Force -ErrorAction SilentlyContinue
           }
           Get-ChildItem (Join-Path $toolkit 'CMake\share') -Directory -Filter 'cmake-*' |
             ForEach-Object { Remove-Item (Join-Path $_.FullName 'Help') -Recurse -Force -ErrorAction SilentlyContinue }
