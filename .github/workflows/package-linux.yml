@@ -1,0 +1,225 @@
+name: Linux package
+
+# The package for Linux PCs, x64 and ARM64, the same as the Windows ones with packaging/unix/play.sh
+# in place of play.ps1 (there is no launcher window on Linux yet). Built on Ubuntu 22.04, so the
+# precompiled archives ask for glibc 2.35 or newer; the player's computer translates their disc and
+# compiles the game with the package's own clang (WiiCompiled's Launcher/prepare-portable-tools.sh)
+# and the precompiled aurora (Launcher/Prepare-NativePrebuilt.sh). No game data is involved here.
+#
+# El paquete para PCs con Linux, x64 y ARM64: lo mismo que los de Windows, con play.sh en lugar de
+# play.ps1. Se arma en Ubuntu 22.04 (glibc 2.35 o más nueva). La computadora del jugador traduce su
+# disco y compila el juego con el clang del paquete y aurora precompilado; aquí no hay datos del juego.
+#
+# It only runs when asked for: Actions tab > Linux package > Run workflow. The first run builds the
+# compiler and the precompiled archives (most of an hour); they are cached, keyed by everything they
+# are built from, so a later run that only changes play.sh or the docs takes minutes.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build, assemble and check the package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+            dotnet_rid: linux-x64
+            label: x64
+          - runner: ubuntu-22.04-arm
+            arch: aarch64
+            dotnet_rid: linux-arm64
+            label: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      WIICOMPILED_URL: https://github.com/patchzyy/wiicompiled.git
+      WIICOMPILED_COMMIT: 27ff3b03fd5c88e783a8b6f4d821b38e3b091297
+      WIICOMPILED: /tmp/wc
+      LAYER: /tmp/layer
+      PUBLISH: /tmp/publish
+      PACKAGE: /tmp/package/TCSO
+      # Part of the cache key. Change it when the preparation steps in this file change.
+      PREPARATION_VERSION: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Download WiiCompiled at the commit the project is pinned to
+        run: |
+          git init -q "$WIICOMPILED"
+          git -C "$WIICOMPILED" remote add origin "$WIICOMPILED_URL"
+          git -C "$WIICOMPILED" fetch --depth 1 origin "$WIICOMPILED_COMMIT"
+          git -C "$WIICOMPILED" checkout --detach FETCH_HEAD
+          git -C "$WIICOMPILED" submodule update --init --recursive
+
+      - name: Apply this project's patches to WiiCompiled
+        # In the order of patches/wiicompiled/series.txt, the same for every system.
+        run: python tools/apply_wiicompiled_patches.py --wiicompiled "$WIICOMPILED"
+
+      # The layer is written from symbols.txt and WiiCompiled's sources, so it is made here, and it
+      # has to be in runtime/include before the precompiled runtime archive is built.
+      - name: Place WiiCompiled's natives at this game's addresses
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          python tools/export_wiicompiled_layer.py --wiicompiled "$WIICOMPILED" --out "$LAYER"
+          for game in trauma-center-so:RKDEEB:native trauma-center-so-europe:RKDP01:native-europe; do
+            IFS=: read -r folder id natives <<< "$game"
+            project="$WIICOMPILED/projects/$folder"
+            mkdir -p "$project/native"
+            cp "wiicompiled/$id.yml" "$project/recomp.yml"
+            cp "wiicompiled/$id-MAP.txt" "$project/MAP.txt"
+            cp "$LAYER/$natives/natives.cpp" "$project/native/"
+          done
+          cp "$LAYER"/guest_abi/*.inc "$WIICOMPILED/runtime/include/guest_abi/"
+
+      # Keyed by every input of the compiler and the precompiled archives: the pinned WiiCompiled, this
+      # project's patches and the layer that goes into the runtime. Only the finished toolchain and
+      # archives are kept, not the downloads they came from.
+      - name: Look for the toolchain and archives prepared earlier from the same sources
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/wc/Launcher/artifacts/portable-tools/toolchain-${{ matrix.arch }}
+            /tmp/wc/Launcher/artifacts/native-prebuilt-${{ matrix.arch }}
+          key: wiicompiled-linux-${{ matrix.arch }}-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'config/RKDEEB/symbols.txt', 'config/RKDP01/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt', 'wiicompiled/RKDP01-*-addresses.txt') }}
+
+      # What aurora's SDL3 needs to be built with X11, Wayland, audio and controller support (the same
+      # list as WiiCompiled's own package.yml). Players only need the libraries, which SDL loads when
+      # the game starts.
+      - name: Install the build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git make pkg-config cmake ninja-build \
+            libasound2-dev libpulse-dev libaudio-dev libfribidi-dev libjack-dev libsndio-dev libx11-dev \
+            libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev \
+            libdbus-1-dev libibus-1.0-dev libudev-dev libthai-dev libusb-1.0-0-dev libpipewire-0.3-dev \
+            libwayland-dev libdecor-0-dev liburing-dev
+
+      - name: Prepare the portable compiler, CMake and Ninja
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash "$WIICOMPILED/Launcher/prepare-portable-tools.sh" --arch ${{ matrix.arch }}
+
+      - name: Build the precompiled aurora, third-party and runtime archives
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash "$WIICOMPILED/Launcher/Prepare-NativePrebuilt.sh" --arch ${{ matrix.arch }} --parallel "$(nproc)"
+
+      - name: Publish the translator as one program
+        run: |
+          dotnet publish "$WIICOMPILED/translator/src/Translator.Cli/Translator.Cli.csproj" \
+            -c Release -r ${{ matrix.dotnet_rid }} --self-contained true -p:PublishSingleFile=true \
+            -p:DebugType=None -o "$PUBLISH/translator"
+
+      # nodtool, at the version WiiCompiled pins, so players can give the disc image as it is.
+      - name: Download the disc tool (nodtool)
+        run: |
+          nodtool=$(dotnet run --project "$WIICOMPILED/Launcher/WiiCompiled.Setup.Common.Cli" -c Release -- --workspace "$WIICOMPILED" | tail -n 1)
+          test -f "$nodtool"
+          cp "$nodtool" "$PUBLISH/nodtool"
+          chmod +x "$PUBLISH/nodtool"
+
+      # The same layout as the Windows package, and the same trimming as WiiCompiled's
+      # build-appimage.sh (no .git, no fetched dependencies, no developer build folder).
+      - name: Assemble the package
+        run: |
+          wc=$WIICOMPILED
+          artifacts=$wc/Launcher/artifacts
+          toolkit=$PACKAGE/Toolkit
+          workspace=$PACKAGE/BuildWorkspace
+          rm -rf "$PACKAGE"
+          mkdir -p "$toolkit/Translator" "$workspace/projects" "$PACKAGE/licenses"
+
+          cp -a "$artifacts/portable-tools/toolchain-${{ matrix.arch }}" "$toolkit/toolchain"
+          cp -a "$PUBLISH/translator/." "$toolkit/Translator/"
+          cp -a "$PUBLISH/nodtool" "$toolkit/nodtool"
+
+          cp -a "$wc/runtime" "$workspace/runtime"
+          rm -rf "$workspace/runtime/build"
+          cp -a "$wc/aurora-main" "$workspace/aurora-main"
+          find "$workspace" -name .git -prune -exec rm -rf {} +
+          find "$workspace/aurora-main/extern" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+          cp -a "$wc/projects/trauma-center-so" "$wc/projects/trauma-center-so-europe" "$workspace/projects/"
+          cp -a "$artifacts/native-prebuilt-${{ matrix.arch }}" "$workspace/native-prebuilt"
+
+          cp packaging/unix/play.sh packaging/unix/README.txt packaging/windows/recomplauncher.json "$PACKAGE/"
+          chmod +x "$PACKAGE/play.sh"
+          # version.txt is the version; build.txt, the commit, tells play.sh that a game built by an
+          # older package must be built again.
+          echo "v$(tr -d '[:space:]' < VERSION)" > "$PACKAGE/version.txt"
+          echo "$GITHUB_SHA" > "$PACKAGE/build.txt"
+          # Makes the runtime keep its settings, saves and logs in UserData next to play.sh.
+          echo 'Trauma Center: Second Opinion keeps its user data in UserData.' > "$PACKAGE/portable.txt"
+          cp LICENSE "$PACKAGE/licenses/trauma-center-so-recomp.txt"
+          cp "$wc/LICENSE" "$PACKAGE/licenses/wiicompiled.txt"
+          cp "$wc/THIRD-PARTY-NOTICES.md" "$PACKAGE/licenses/wiicompiled-third-party.md"
+          cp "$toolkit/toolchain/LICENSE.txt" "$PACKAGE/licenses/toolchain.txt"
+          du -sh "$PACKAGE"
+
+      - name: Check recomplauncher.json against RecompLauncher's schema
+        run: |
+          python -m pip install --disable-pip-version-check jsonschema
+          curl -fsSL --retry 3 https://recomplauncher.com/schema/recomplauncher.json -o /tmp/recomplauncher.schema.json
+          python - <<'EOF'
+          import json, jsonschema
+          schema = json.load(open('/tmp/recomplauncher.schema.json'))
+          jsonschema.validate(json.load(open('packaging/windows/recomplauncher.json')), schema)
+          print('recomplauncher.json passes the schema')
+          EOF
+
+      # As a player's computer runs it: the package's clang, CMake and the precompiled archives
+      # configure the runtime without the network, and play.sh stops a disc of another game.
+      - name: Check the package
+        run: |
+          "$PACKAGE/play.sh" --check-package
+          "$PACKAGE/Toolkit/nodtool" --help > /dev/null
+          fake=/tmp/fake-disc
+          mkdir -p "$fake/sys" "$fake/files"
+          printf 'RMCP01' > "$fake/sys/boot.bin"
+          echo 'not a game' > "$fake/sys/main.dol"
+          echo 'not a game' > "$fake/sys/fst.bin"
+          output=$("$PACKAGE/play.sh" --prepare --game="$fake" 2>&1 || true)
+          echo "$output"
+          grep -q '^progress 0 ' <<< "$output"
+          grep -q '^wrong-input game This disc is RMCP01' <<< "$output"
+          rm -rf "$PACKAGE/UserData" "$PACKAGE/Disc"
+
+      # Named as RecompLauncher looks for it: the version, the system and the processor. tar keeps
+      # the programs runnable and the compiler's links.
+      - name: Pack the package
+        run: |
+          archive=/tmp/TraumaCenterSO-v$(tr -d '[:space:]' < VERSION)-Linux-${{ matrix.label }}.tar.xz
+          XZ_OPT='-T0 -6' tar -C "$(dirname "$PACKAGE")" -cJf "$archive" "$(basename "$PACKAGE")"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          du -h "$archive"
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.ARCHIVE }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
