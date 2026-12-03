@@ -834,6 +834,14 @@ std::wstring CurrentDiscArgument() {
     return current ? std::wstring(L"-Game ") + current->id : std::wstring();
 }
 
+// Started by RecompLauncher (it sets RECOMPLAUNCHER=1 for what it starts; see docs/RECOMPLAUNCHER.md):
+// RecompLauncher takes the end of this program for the end of the game, and backs up the saves then.
+// So the launcher hides and stays until the game closes, instead of closing as soon as it starts.
+bool StartedByRecompLauncher() {
+    wchar_t value[8] = {};
+    return GetEnvironmentVariableW(L"RECOMPLAUNCHER", value, 8) > 0 && std::wstring(value) == L"1";
+}
+
 void StartGame() {
     const DiscKind* current = DiscList::Load().Current();
     if (!current) return;
@@ -844,6 +852,16 @@ void StartGame() {
     if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, exe.parent_path().c_str(), &startup,
                        &process)) {
         CloseHandle(process.hThread);
+        if (StartedByRecompLauncher()) {
+            ShowWindow(g_window, SW_HIDE);
+            g_hidden = true;
+            std::thread([game = process.hProcess, window = g_window] {
+                WaitForSingleObject(game, INFINITE);
+                CloseHandle(game);
+                PostMessageW(window, WM_CLOSE, 0, 0);
+            }).detach();
+            return;
+        }
         CloseHandle(process.hProcess);
         DestroyWindow(g_window);
     }
@@ -1284,6 +1302,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     WriteFirstConfig();
     WriteFirstKeyboard();
     ReadOldDisc();
+
+    // A package unzipped only in part (an unzip stopped halfway) has this program but not its page.
+    if (!fs::exists(Root() / L"Launcher" / L"index.html")) {
+        MessageBoxW(nullptr,
+                    L"The package is not fully unzipped: the Launcher folder is missing. Unzip it again.\n"
+                    L"El paquete no está descomprimido del todo: falta la carpeta Launcher. Descomprímelo otra vez.",
+                    L"Trauma Center: Second Opinion", MB_OK | MB_ICONWARNING);
+        return 1;
+    }
 
     WNDCLASSW windowClass{};
     windowClass.lpfnWndProc = WindowProc;
