@@ -248,6 +248,31 @@ h1.caps { font: 900 30px/1 var(--serif); letter-spacing: 0.06em; text-shadow: 0 
 .wii-status .detail { font: 500 13px/1.25 var(--text); color: #3C3C46; }
 .small-note { font: 500 12px/1.25 var(--text); color: #4A4A55; }
 
+/* The Mods screen, as in the other ports: the cards on the left, the chosen one in full on the right. */
+.mods-count { font: 400 11px var(--tech); letter-spacing: 0.08em; color: var(--teal-dark); padding: 5px 12px; border: 1px solid var(--teal); background: rgba(255,255,255,0.7); }
+.plate.small > .inner.mods { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; padding: 12px 16px 14px; height: 318px; box-sizing: border-box; }
+.mod-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: auto; }
+.mod-card {
+  display: flex; align-items: center; gap: 12px; padding: 6px 12px; cursor: pointer; flex-shrink: 0;
+  background: linear-gradient(90deg, #FFFFFF, #ECEEF0); border-left: 4px solid #B9BDC2; box-shadow: 0 1px 0 rgba(20,20,24,0.18);
+}
+.mod-card:hover { background: linear-gradient(90deg, #FFFFFF, #E2F7F6); }
+.mod-card.on { border-left-color: var(--teal); }
+.mod-card.chosen { box-shadow: 0 0 0 2px var(--orange), 0 0 10px rgba(255,138,61,0.45); }
+.mod-text { display: flex; flex-direction: column; min-width: 0; }
+.mod-name { font: 800 15px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mod-card.chosen .mod-name { color: #B4501A; }
+.mod-summary { font: 500 13px/1.25 var(--text); color: var(--teal-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mod-switch { position: relative; flex-shrink: 0; width: 46px; height: 24px; padding: 0; border: 2px solid #8C8C96; border-radius: 12px; background: #D8DADE; transition: background .12s; }
+.mod-switch .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.35); transition: left .12s; }
+.mod-switch[aria-checked="true"] { background: var(--cyan-deep); border-color: var(--teal-dark); box-shadow: 0 0 8px rgba(60,207,203,0.8); }
+.mod-switch[aria-checked="true"] .knob { left: 24px; }
+.mod-details { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 14px; color: #FFFFFF; background: linear-gradient(160deg, rgba(22,22,30,0.94), rgba(30,40,46,0.9)); border-left: 4px solid var(--cyan-deep); overflow: hidden; }
+.mod-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font: 800 17px/1.2 var(--serif); }
+.mod-chip { flex-shrink: 0; font: 400 10px var(--tech); letter-spacing: 0.08em; padding: 4px 10px; margin-top: 2px; color: #C9CBD2; border: 1px solid #6B6E78; }
+.mod-chip.on { color: var(--ink); background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 8px rgba(95,226,223,0.7); }
+.mod-hint { margin: 0; font: 500 14px/1.38 var(--text); color: #E4E2F4; overflow: auto; }
+
 /* A newer version on the ready screen, and its download. */
 .update {
   max-width: 600px; box-sizing: border-box; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 6px; color: #FFFFFF;

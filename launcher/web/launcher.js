@@ -62,15 +62,12 @@ const STRINGS = {
     modeMouse: 'MOUSE', modeKeys: 'MOUSE + KEYS', modePad: 'MOUSE + PAD', modeWii: 'WII REMOTE',
     modeWiiHint: 'Only the Wii Remote plays; pair it in Controls. If none is on when the game opens, the mouse plays.',
     pause: 'Pause in the background', fastForward: 'Fast-forward with Tab',
-    groupStart: 'START-UP', skipScreens: 'Skip warning, strap and logo', skipOpening: 'Skip the opening once seen',
-    usaOnly: 'For now only with the USA disc.',
+    groupStart: 'START-UP',
     skipLauncher: 'Open the game directly', skipLauncherHint: 'Hold Shift while opening to show it. Turn it off in the game with F10.',
     checkUpdates: 'Look for new versions', checkUpdatesHint: 'Asks GitHub when the launcher opens.',
     groupLauncher: 'LAUNCHER',
-    modsFooter: 'Changes to the game. They all start off, so the game plays like the original. Also in the game: F10 > Mods.',
-    groupStory: 'STORY', skipStory: 'Ask to skip the story the first time too',
-    skipStoryHint: 'Starting a new episode, the game asks whether to jump to the briefing.',
-    holdText: 'Hold \u2212 to skip the text', holdTextHint: 'The text goes by fast while the \u2212 button is held.',
+    modsFooter: 'They all start off, so the game plays like the original, and apply at once. Also in the game: F10 > Mods.',
+    modsOn: (on, all) => on + ' OF ' + all + ' ON', modOn: 'ON', modOff: 'OFF', groupStory: 'STORY',
     groupPicture: 'PICTURE', operations: 'Operations (3D)', scenes: 'Drawn scenes (story, menus)',
     resolution: 'Internal resolution', display: 'Display', showFps: 'Frames per second',
     off: 'OFF', on: 'ON', original: 'ORIGINAL', wide: 'WIDE', zoom: 'ZOOM', stretch: 'STRETCH', windowRes: 'WINDOW',
@@ -83,6 +80,7 @@ const STRINGS = {
     device: 'Device', keyboard: 'KEYBOARD', controller: 'CONTROLLER',
     wiiRemoteCaps: 'WII REMOTE', nunchukCaps: 'NUNCHUK', mouseCaps: 'MOUSE', dpad: 'D-pad', stick: 'Stick', pointer: 'Pointer',
     roleA: 'Use the tool', roleB: 'Healing Touch (+ Z)', roleZ: 'Healing Touch (+ B)', roleStick: 'Pick a tool', rolePlus: 'Pause',
+    roleMinus: 'Fast text',
     rolePointer: 'Aim', roleClickA: 'Hold to grab', roleClickB: 'Hold: Healing Touch',
     capMouse: 'MOUSE', capLeftClick: 'L CLICK', capRightClick: 'R CLICK', capLeftStick: 'LEFT STICK',
     press: 'PRESS…', none: '—',
@@ -135,15 +133,12 @@ const STRINGS = {
     modeMouse: 'MOUSE', modeKeys: 'MOUSE + TECLAS', modePad: 'MOUSE + CONTROL', modeWii: 'WII REMOTE',
     modeWiiHint: 'Solo juega el Wii Remote; se empareja en Controles. Si no hay uno al abrir el juego, juega el mouse.',
     pause: 'Pausar en segundo plano', fastForward: 'Adelantar con Tab',
-    groupStart: 'ARRANQUE', skipScreens: 'Saltar advertencia, correa y logo', skipOpening: 'Saltar la apertura ya vista',
-    usaOnly: 'Por ahora solo con el disco de EE. UU.',
+    groupStart: 'ARRANQUE',
     skipLauncher: 'Abrir el juego directo', skipLauncherHint: 'Mantén Shift al abrir para verlo. Se quita dentro del juego con F10.',
     checkUpdates: 'Buscar versiones nuevas', checkUpdatesHint: 'Pregunta a GitHub al abrir el launcher.',
     groupLauncher: 'LAUNCHER',
-    modsFooter: 'Cambios al juego. Todos empiezan apagados, así que se juega como el original. También en el juego: F10 > Mods.',
-    groupStory: 'HISTORIA', skipStory: 'Preguntar si saltar la historia también la primera vez',
-    skipStoryHint: 'Al empezar un episodio nuevo, el juego pregunta si ir directo a la explicación.',
-    holdText: 'Mantener \u2212 para pasar el texto', holdTextHint: 'El texto pasa rápido mientras se mantiene el botón \u2212.',
+    modsFooter: 'Todos empiezan apagados, así que se juega como el original, y se aplican al momento. También en el juego: F10 > Mods.',
+    modsOn: (on, all) => on + ' DE ' + all + ' ACTIVADOS', modOn: 'SÍ', modOff: 'NO', groupStory: 'HISTORIA',
     groupPicture: 'IMAGEN', operations: 'Operaciones (3D)', scenes: 'Escenas dibujadas (historia, menús)',
     resolution: 'Resolución interna', display: 'Pantalla', showFps: 'Cuadros por segundo',
     off: 'NO', on: 'SÍ', original: 'ORIGINAL', wide: 'ANCHA', zoom: 'ZOOM', stretch: 'ESTIRAR', windowRes: 'VENTANA',
@@ -156,6 +151,7 @@ const STRINGS = {
     device: 'Dispositivo', keyboard: 'TECLADO', controller: 'CONTROL',
     wiiRemoteCaps: 'WII REMOTE', nunchukCaps: 'NUNCHUK', mouseCaps: 'MOUSE', dpad: 'Cruz', stick: 'Palanca', pointer: 'Puntero',
     roleA: 'Usar la herramienta', roleB: 'Healing Touch (+ Z)', roleZ: 'Healing Touch (+ B)', roleStick: 'Elegir herramienta', rolePlus: 'Pausa',
+    roleMinus: 'Texto rápido',
     rolePointer: 'Apuntar', roleClickA: 'Mantén para agarrar', roleClickB: 'Mantén: Healing Touch',
     capMouse: 'MOUSE', capLeftClick: 'CLIC IZQ', capRightClick: 'CLIC DER', capLeftStick: 'PALANCA IZQ',
     press: 'PRESIONA…', none: '—',
@@ -240,7 +236,7 @@ const PAD_LABEL = { south: 'A', east: 'B', west: 'X', north: 'Y', left_shoulder:
 // (host/launcher.cpp kButtonNames: the GameCube buttons the emulated Wii Remote is made from).
 const REMOTE_BINDS = [
   { id: 'a', wii: 'A', role: 'roleA' }, { id: 'b', wii: 'B', role: 'roleB' },
-  { id: 'x', wii: '1' }, { id: 'y', wii: '2' }, { id: 'start', wii: '+', role: 'rolePlus' }, { id: 'z', wii: '−' },
+  { id: 'x', wii: '1' }, { id: 'y', wii: '2' }, { id: 'start', wii: '+', role: 'rolePlus' }, { id: 'z', wii: '−', role: 'roleMinus' },
   { id: 'up', wii: 'dpad ↑' }, { id: 'down', wii: 'dpad ↓' }, { id: 'left', wii: 'dpad ←' }, { id: 'right', wii: 'dpad →' }
 ];
 const STICK_BINDS = [
@@ -248,6 +244,34 @@ const STICK_BINDS = [
   { id: 'stickLeft', wii: 'stick ←' }, { id: 'stickRight', wii: 'stick →' }
 ];
 const NUNCHUK_BINDS = [{ id: 'l', wii: 'Z', role: 'roleZ' }, { id: 'r', wii: 'C' }];
+
+// The game's mods, as in the other ports' launchers: a list of cards (a switch, the name and one line),
+// and the chosen one told in full beside it. Each is an option of Config.toml [mods] (host/launcher.cpp
+// Options) made inside the game (WiiCompiled's runtime/src/hle/game_mods), off until turned on, and the
+// same as F10 > Mods > Trauma Center. "group" is the title it is listed under.
+const MOD_GROUPS = { startUp: 'groupStart', story: 'groupStory' };
+const MODS = [
+  { key: 'skipScreens', group: 'startUp',
+    en: 'Skip warning, strap and logos', es: 'Saltar advertencia y logos',
+    summary: { en: 'The start-up screens go by at once.', es: 'El inicio pasa de inmediato.' },
+    hint: { en: 'The health and safety warning, the Wii Remote strap reminder and the logos go by at once, so the title comes up sooner. Nothing else changes.',
+      es: 'La advertencia de salud, el recordatorio de la correa del Wii Remote y los logos pasan de inmediato, así que el título sale antes. Nada más cambia.' } },
+  { key: 'skipOpening', group: 'startUp',
+    en: 'Skip the opening once seen', es: 'Saltar la apertura ya vista',
+    summary: { en: 'Seen once, the title comes right away.', es: 'Ya vista, el título sale enseguida.' },
+    hint: { en: 'The opening movie plays the first time, as in the original. From then on it is skipped and the title comes up right after the logos. A still stops it any time, as always.',
+      es: 'El video de apertura sale la primera vez, como en el original. Desde entonces se salta y el título sale justo después de los logos. A lo sigue parando cuando quieras, como siempre.' } },
+  { key: 'skipStory', group: 'story',
+    en: 'Ask to skip the story always', es: 'Pregunta de saltar historia',
+    summary: { en: 'The game\u2019s question, new episodes too.', es: 'La del juego, también en los nuevos.' },
+    hint: { en: 'For an episode played before, the game asks whether to skip its story and go straight to the operation briefing; for a new one it only asks whether to start. With this mod that question also follows the start of a new episode, and yes skips its story as in a replay. Where the original never asks, it still does not.',
+      es: 'Con un episodio ya jugado, el juego pregunta si saltar su historia e ir directo a la explicación de la operación; con uno nuevo solo pregunta si empezar. Con este mod esa pregunta también sigue al empezar un episodio nuevo, y con un sí su historia se salta como al repetirlo. Donde el original nunca pregunta, sigue sin preguntar.' } },
+  { key: 'holdText', group: 'story',
+    en: 'Hold \u2212 for fast text', es: 'Mantener \u2212 para texto rápido',
+    summary: { en: 'The text flies by while \u2212 is held.', es: 'El texto vuela mientras mantienes \u2212.' },
+    hint: { en: 'The game already has fast text: each line shows whole and the next one follows by itself, turned on or off by each press of \u2212. With this mod it works while \u2212 is held and stops when you let go, as in the later games. The key or button of \u2212 is changed in Controls.',
+      es: 'El juego ya tiene texto rápido: cada línea sale completa y la siguiente pasa sola, y cada toque de \u2212 lo prende o lo apaga. Con este mod funciona mientras mantienes \u2212 y se detiene al soltarlo, como en las entregas posteriores. La tecla o el botón de \u2212 se cambian en Controles.' } }
+];
 
 // ---------------------------------------------------------------------------------------------
 // What the page knows. The program sends the game's part in a 'state' message.
@@ -262,6 +286,7 @@ const state = {
   device: 'keys', listening: null,
   wii: { state: 'idle', bluetooth: true, paired: false },
   dropping: false,
+  modSel: 0,  // the mod told in full on the Mods screen
   // Started by RecompLauncher, which updates the game itself: then the page does not look for updates.
   recompLauncher: false,
   // A newer release: { version, status: 'available' | 'downloading' | 'failed', fraction, error }.
@@ -467,22 +492,42 @@ function renderOptions() {
     '<div class="footer"><span class="text">: ' + w.optionsFooter + '</span><button class="ring-button small" data-cmd="resetOptions">' + w.reset + '</button></div></div>';
 }
 
-// The mods: changes to the game, all off at first (F10 > Mods inside the game has the same).
+// The Mods screen: the cards on the left, grouped, and the chosen mod in full on the right.
+function modSwitch(on, i) {
+  return '<button class="mod-switch" role="switch" aria-checked="' + on + '" aria-label="' + esc(MODS[i][state.lang]) + '" data-mod-toggle="' + i + '">' +
+    '<span class="knob"></span></button>';
+}
+
+function modCard(m, i) {
+  const on = isOn(m.key), chosen = i === state.modSel;
+  return '<div class="mod-card' + (chosen ? ' chosen' : '') + (on ? ' on' : '') + '" data-mod-select="' + i + '">' + modSwitch(on, i) +
+    '<span class="mod-text"><span class="mod-name">' + esc(m[state.lang]) + '</span><span class="mod-summary">' + esc(m.summary[state.lang]) + '</span></span></div>';
+}
+
 function renderMods() {
   const w = t();
-  const europe = state.current === 'RKDP01';
-  const left =
-    '<div class="group">' + w.groupStart + '</div>' +
-    toggle('skipScreens', w.skipScreens, { disabled: europe, hint: europe ? w.usaOnly : '' }) +
-    toggle('skipOpening', w.skipOpening, { disabled: europe, hint: europe ? w.usaOnly : '' });
-  const right =
-    '<div class="group">' + w.groupStory + '</div>' +
-    toggle('skipStory', w.skipStory, { hint: w.skipStoryHint }) +
-    toggle('holdText', w.holdText, { hint: w.holdTextHint });
+  state.modSel = Math.max(0, Math.min(MODS.length - 1, state.modSel));
+  let cards = '';
+  MODS.forEach((m, i) => {
+    if (i === 0 || MODS[i - 1].group !== m.group) cards += '<div class="group' + (i ? ' spaced' : '') + '">' + w[MOD_GROUPS[m.group]] + '</div>';
+    cards += modCard(m, i);
+  });
+  const m = MODS[state.modSel], on = isOn(m.key);
+  const details = '<div class="mod-details"><div class="mod-title"><span>' + esc(m[state.lang]) + '</span>' +
+    '<span class="mod-chip' + (on ? ' on' : '') + '">' + (on ? w.modOn : w.modOff) + '</span></div>' +
+    '<svg aria-hidden="true" width="100%" height="16" viewBox="0 0 300 16" preserveAspectRatio="none"><polyline points="0,8 170,8 178,8 184,1 191,15 198,0 205,11 211,8 300,8" fill="none" stroke="#3CCFCB" stroke-width="1.6"/></svg>' +
+    '<p class="mod-hint">' + esc(m.hint[state.lang]) + '</p></div>';
+  const count = MODS.filter((x) => isOn(x.key)).length;
   return '<div class="stack tight">' +
-    '<div class="head-row"><h1 class="caps">' + w.modsCaps + '</h1><button class="ring-button" data-go="back">' + w.doneButton + '</button></div>' +
-    '<div class="plate small"><div class="inner columns"><div class="column">' + left + '</div><div class="column">' + right + '</div></div></div>' +
+    '<div class="head-row"><h1 class="caps">' + w.modsCaps + '</h1><span class="mods-count">' + w.modsOn(count, MODS.length) + '</span>' +
+    '<span style="flex:1"></span><button class="ring-button" data-go="back">' + w.doneButton + '</button></div>' +
+    '<div class="plate small"><div class="inner mods"><div class="mod-list">' + cards + '</div>' + details + '</div></div>' +
     '<div class="footer"><span class="text">: ' + w.modsFooter + '</span></div></div>';
+}
+
+function toggleMod(i) {
+  state.modSel = i;
+  setOption(MODS[i].key, !isOn(MODS[i].key));
 }
 
 function keyName(scancode) {
@@ -647,6 +692,13 @@ function listen(id) {
 
 document.addEventListener('click', (event) => {
   const target = event.target.closest('button');
+  // A mod's card (not its switch) only chooses it, to be told in full.
+  const card = event.target.closest('[data-mod-select]');
+  if (!target && card) {
+    state.modSel = Number(card.dataset.modSelect);
+    render();
+    return;
+  }
   if (!target || target.getAttribute('aria-disabled') === 'true') return;
   const d = target.dataset;
   if (d.uiLanguage) {
@@ -681,6 +733,8 @@ document.addEventListener('click', (event) => {
     render();
   } else if (d.bind) {
     listen(d.bind);
+  } else if (d.modToggle !== undefined) {
+    toggleMod(Number(d.modToggle));
   } else if (d.update) {
     startUpdate();
   } else if (d.closeNews) {
@@ -719,6 +773,19 @@ window.addEventListener('keyup', (event) => {
   event.stopPropagation();
   swallowKeyUp = false;
 }, true);
+
+// On the Mods screen, ↑ and ↓ choose a mod and Enter turns it on or off.
+window.addEventListener('keydown', (event) => {
+  if (screen() !== 'mods' || state.whatsNew) return;
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault();
+    state.modSel = Math.max(0, Math.min(MODS.length - 1, state.modSel + (event.key === 'ArrowUp' ? -1 : 1)));
+    render();
+  } else if (event.key === 'Enter' && !(document.activeElement && document.activeElement.closest('button'))) {
+    event.preventDefault();
+    toggleMod(state.modSel);
+  }
+});
 
 // The new version's notes close with Enter or Esc too.
 window.addEventListener('keydown', (event) => {
