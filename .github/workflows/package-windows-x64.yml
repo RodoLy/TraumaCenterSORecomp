@@ -193,7 +193,7 @@ jobs:
           Copy-Item (Join-Path $wc 'Launcher\NativeBuildFlags.ps1') $workspace
           Copy-Item (Join-Path $artifacts 'dependencies') (Join-Path $workspace 'Dependencies') -Recurse
 
-          foreach ($file in 'play.ps1', 'play.cmd', 'README.txt', 'recomplauncher.json') {
+          foreach ($file in 'play.ps1', 'play.cmd', 'update.ps1', 'README.txt', 'recomplauncher.json') {
             Copy-Item "packaging\windows\$file" $env:PACKAGE
           }
           # The launcher (launcher\README.md): Launcher.exe, built with the package's own compiler,
@@ -226,9 +226,11 @@ jobs:
             (Join-Path $toolkit 'llvm-mingw\bin') (Join-Path $workspace 'aurora-main') (Join-Path $workspace 'runtime\third_party')
           if (-not $prebuilt) { throw 'The precompiled archives are not accepted by this toolkit.' }
 
-          $errors = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $env:PACKAGE 'play.ps1'), [ref]$null, [ref]$errors)
-          if ($errors) { throw "play.ps1 does not parse: $($errors -join '; ')" }
+          foreach ($script in 'play.ps1', 'update.ps1') {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $env:PACKAGE $script), [ref]$null, [ref]$errors)
+            if ($errors) { throw "$script does not parse: $($errors -join '; ')" }
+          }
 
           # A made-up disc of another game: the script must load its helpers, find the disc and
           # stop at the disc check, before anything is translated.
