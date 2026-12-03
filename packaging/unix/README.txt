@@ -13,7 +13,7 @@ launcher window here yet: play.sh does the work, and the game's options are in i
 
 What you need
 -------------
-- Your disc image (.rvz, .iso, .wbfs, .wia or .ciso), the same one Dolphin plays, or a folder
+- Your disc image (.rvz, .iso, .wbfs, .wia, .ciso or .gcz), the same one Dolphin plays, or a folder
   you extracted with Dolphin (the one with sys/main.dol, sys/fst.bin and files/).
 - About 6 GB free for each disc: the extracted disc and the build.
 - Linux: your system's C and C++ development files (the package brings its own compiler,
@@ -73,7 +73,7 @@ launcher: play.sh hace el trabajo, y las opciones del juego están en su menú F
 
 Qué necesitas
 -------------
-- Tu imagen del disco (.rvz, .iso, .wbfs, .wia o .ciso), la misma con la que juegas en
+- Tu imagen del disco (.rvz, .iso, .wbfs, .wia, .ciso o .gcz), la misma con la que juegas en
   Dolphin, o una carpeta extraída con Dolphin (la que tiene sys/main.dol, sys/fst.bin y files/).
 - Unos 6 GB libres por disco: el disco extraído y la compilación.
 - Linux: los archivos de desarrollo de C y C++ de tu sistema (el paquete trae su compilador,

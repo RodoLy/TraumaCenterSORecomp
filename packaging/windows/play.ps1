@@ -26,12 +26,12 @@ UserData\discs.txt los recuerda junto con el que se juega. Cambiar a un disco ya
 abre.
 
 .PARAMETER Disc
-Your disc image (.rvz, .iso, .wbfs, .wia or .ciso), as Dolphin plays it: the USA disc (RKDEEB) or the
+Your disc image (.rvz, .iso, .wbfs, .wia, .ciso or .gcz), as Dolphin plays it: the USA disc (RKDEEB) or the
 European one (RKDP01), which also has the game in Spanish, French, German and Italian. The script extracts it
 once to Disc\ with nodtool, the same tool WiiCompiled uses. A folder already extracted by Dolphin
 (the one with sys\main.dol, sys\fst.bin and files\) works too. Asked for if left out, and
 remembered after that.
-Tu imagen del disco (.rvz, .iso, .wbfs, .wia o .ciso), la misma con la que juegas en Dolphin: la de
+Tu imagen del disco (.rvz, .iso, .wbfs, .wia, .ciso o .gcz), la misma con la que juegas en Dolphin: la de
 EE. UU. (RKDEEB) o la europea (RKDP01), que también trae el juego en español, francés, alemán e italiano. El
 script la extrae una vez a Disc\ con nodtool, la herramienta que usa WiiCompiled. También sirve una
 carpeta ya extraída con Dolphin (la que tiene sys\main.dol, sys\fst.bin y files\).
@@ -117,7 +117,7 @@ function Select-DiscImage {
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
     $dialog.Title = 'Trauma Center: Second Opinion (RKDEEB or RKDP01) - disc image / imagen del disco'
-    $dialog.Filter = 'Wii disc images (*.rvz;*.iso;*.wbfs;*.wia;*.ciso)|*.rvz;*.iso;*.wbfs;*.wia;*.ciso|All files (*.*)|*.*'
+    $dialog.Filter = 'Wii disc images (*.rvz;*.iso;*.wbfs;*.wia;*.ciso;*.gcz)|*.rvz;*.iso;*.wbfs;*.wia;*.ciso;*.gcz|All files (*.*)|*.*'
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
         throw 'No disc image was chosen. / No se eligió la imagen del disco.'
     }

@@ -14,7 +14,7 @@ THIS IS A TEST BUILD. Expect rough edges.
 
 What you need
 -------------
-- Your disc image (.rvz, .iso, .wbfs, .wia or .ciso), the same one Dolphin plays. A folder
+- Your disc image (.rvz, .iso, .wbfs, .wia, .ciso or .gcz), the same one Dolphin plays. A folder
   you already extracted with Dolphin (the one with sys\main.dol, sys\fst.bin and files\)
   works too.
 - About 6 GB free for each disc: the extracted disc and the build.
@@ -63,7 +63,7 @@ ESTA ES UNA VERSIÓN DE PRUEBA. Puede tener detalles.
 
 Qué necesitas
 -------------
-- Tu imagen del disco (.rvz, .iso, .wbfs, .wia o .ciso), la misma con la que juegas en
+- Tu imagen del disco (.rvz, .iso, .wbfs, .wia, .ciso o .gcz), la misma con la que juegas en
   Dolphin. También sirve una carpeta que ya hayas extraído con Dolphin (la que tiene
   sys\main.dol, sys\fst.bin y files\).
 - Unos 6 GB libres por disco: el disco extraído y la compilación.

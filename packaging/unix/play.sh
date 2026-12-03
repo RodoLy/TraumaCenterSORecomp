@@ -13,7 +13,7 @@
 # el juego en Game/USA o Game/Europe, con su configuración en UserData/Config.toml.
 #
 #   ./play.sh                      play the disc chosen before (asks for one the first time)
-#   ./play.sh <disc image>         play this disc (.rvz, .iso, .wbfs, .wia, .ciso) or extracted folder
+#   ./play.sh <disc image>         play this disc (.rvz, .iso, .wbfs, .wia, .ciso, .gcz) or extracted folder
 #   ./play.sh --id RKDP01          play the disc of this game ID that was chosen before
 #   ./play.sh --rebuild            translate and compile again even if nothing changed
 #   ./play.sh --no-start           build the game but do not start it
@@ -200,7 +200,7 @@ choose_disc_image() {
     elif command -v zenity > /dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         zenity --file-selection --title="$prompt" 2> /dev/null && return 0
     elif command -v kdialog > /dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-        kdialog --getopenfilename "$HOME" 'Wii disc images (*.rvz *.iso *.wbfs *.wia *.ciso)' --title "$prompt" 2> /dev/null && return 0
+        kdialog --getopenfilename "$HOME" 'Wii disc images (*.rvz *.iso *.wbfs *.wia *.ciso *.gcz)' --title "$prompt" 2> /dev/null && return 0
     fi
     if [ -t 0 ]; then
         printf '%s\nDrag the file here (or type its path) and press Enter / Arrastra el archivo aquí y presiona Enter:\n> ' "$prompt" >&2

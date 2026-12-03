@@ -102,7 +102,7 @@ the game's F10 menu ([launcher/README.md](launcher/README.md)).
 
 ### How to play
 
-What you need: your disc as an image (`.rvz`, `.iso`, `.wbfs`, `.wia` or `.ciso`) or as a folder
+What you need: your disc as an image (`.rvz`, `.iso`, `.wbfs`, `.wia`, `.ciso` or `.gcz`) or as a folder
 extracted by Dolphin, and about 6 GB free for each disc. Get the package for your computer from the
 [newest release](https://github.com/RodoLy/TraumaCenterSORecomp/releases):
 
@@ -279,7 +279,7 @@ también está en el menú F10 del juego ([launcher/README.md](launcher/README.m
 
 ### Cómo jugar
 
-Qué necesitas: tu disco como imagen (`.rvz`, `.iso`, `.wbfs`, `.wia` o `.ciso`) o como carpeta
+Qué necesitas: tu disco como imagen (`.rvz`, `.iso`, `.wbfs`, `.wia`, `.ciso` o `.gcz`) o como carpeta
 extraída con Dolphin, y unos 6 GB libres por disco. Descarga el paquete de tu computadora del
 [release más nuevo](https://github.com/RodoLy/TraumaCenterSORecomp/releases):
 

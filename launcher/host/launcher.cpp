@@ -1231,7 +1231,8 @@ std::wstring StateJson() {
 bool IsDiscImage(const fs::path& path) {
     std::wstring extension = path.extension().wstring();
     std::transform(extension.begin(), extension.end(), extension.begin(), ::towlower);
-    return extension == L".rvz" || extension == L".iso" || extension == L".wbfs" || extension == L".wia" || extension == L".ciso";
+    return extension == L".rvz" || extension == L".iso" || extension == L".wbfs" || extension == L".wia" || extension == L".ciso" ||
+           extension == L".gcz";
 }
 
 // A disc image chosen (in the dialog or dropped): play.ps1 extracts it, finds which disc it is and
@@ -1245,7 +1246,7 @@ void ChooseDisc() {
     wchar_t file[MAX_PATH * 4] = L"";
     OPENFILENAMEW dialog{sizeof(dialog)};
     dialog.hwndOwner = g_window;
-    dialog.lpstrFilter = L"Wii disc image (*.rvz;*.iso;*.wbfs;*.wia;*.ciso)\0*.rvz;*.iso;*.wbfs;*.wia;*.ciso\0All files\0*.*\0";
+    dialog.lpstrFilter = L"Wii disc image (*.rvz;*.iso;*.wbfs;*.wia;*.ciso;*.gcz)\0*.rvz;*.iso;*.wbfs;*.wia;*.ciso;*.gcz\0All files\0*.*\0";
     dialog.lpstrFile = file;
     dialog.nMaxFile = static_cast<DWORD>(std::size(file));
     dialog.lpstrTitle = L"Trauma Center: Second Opinion (RKDEEB, RKDP01)";
