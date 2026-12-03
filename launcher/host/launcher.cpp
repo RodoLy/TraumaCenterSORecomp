@@ -16,8 +16,9 @@
 //   openFolder, openLog, setUiLanguage, minimize, drag, exit
 //   update         download a newer version with update.ps1, then close so that it can be put in
 //                  place (StartUpdate); seenWhatsNew: the new version's notes were shown
-// A disc image dropped on the window makes WebView2 open the file; that is caught here and taken as
-// the disc chosen (OnNavigationStarting).
+// A disc image dropped on the window comes from the page with its message and is taken as the disc
+// chosen (DroppedFilePath); on an old WebView2, WebView2 opens it instead and that is caught
+// (OnNavigationStarting).
 //
 // For RecompLauncher it also runs without a window: --prepare --game=<disc image> prepares the game
 // and --play starts it (PrepareWithoutWindow).
@@ -1472,8 +1473,67 @@ void OnPageMessage(const std::wstring& json) {
     }
 }
 
-// A file dropped on the page makes WebView2 open it. The page itself is the only thing it may open:
-// a dropped disc image is taken as the disc chosen, anything else is ignored.
+// ---------------------------------------------------------------------------------------------
+// A file dropped on the window.
+//
+// The page takes the drop itself and sends the file along with a message (launcher.js,
+// postMessageWithAdditionalObjects); DroppedFilePath reads its path. Left to WebView2, a dropped
+// .rvz or .iso became a download, with Edge's download window instead of the disc being prepared.
+//
+// The bundled WebView2.h (OpenWebView2Loader, 2022) is older than the three interfaces this needs,
+// so they are declared here as in Microsoft's WebView2.h (SDK 1.0.1661 and later), with their IIDs.
+// A WebView2 too old to have them never gets the file from the page: there the page leaves the drop
+// to WebView2, which opens the file, and OnNavigationStarting catches that.
+
+struct ICoreWebView2File : public IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE get_Path(LPWSTR* path) = 0;
+};
+struct ICoreWebView2ObjectCollectionView : public IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE get_Count(UINT32* count) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetValueAtIndex(UINT32 index, IUnknown** value) = 0;
+};
+struct ICoreWebView2WebMessageReceivedEventArgs2 : public ICoreWebView2WebMessageReceivedEventArgs {
+    virtual HRESULT STDMETHODCALLTYPE get_AdditionalObjects(ICoreWebView2ObjectCollectionView** objects) = 0;
+};
+const IID kWebMessageArgs2Iid = {0x06fc7ab7, 0xc90c, 0x4297, {0x93, 0x89, 0x33, 0xca, 0x01, 0xcf, 0x6d, 0x5e}};
+const IID kFileIid = {0xf2c19559, 0x6bc1, 0x4583, {0xa7, 0x57, 0x90, 0x02, 0x1b, 0xe9, 0xaf, 0xec}};
+
+// The path of the first file sent with a page message; empty when the message brought none.
+std::wstring DroppedFilePath(ICoreWebView2WebMessageReceivedEventArgs* args) {
+    std::wstring path;
+    ICoreWebView2WebMessageReceivedEventArgs2* withObjects = nullptr;
+    if (FAILED(args->QueryInterface(kWebMessageArgs2Iid, reinterpret_cast<void**>(&withObjects))) || !withObjects) return path;
+    ICoreWebView2ObjectCollectionView* objects = nullptr;
+    UINT32 count = 0;
+    if (SUCCEEDED(withObjects->get_AdditionalObjects(&objects)) && objects && SUCCEEDED(objects->get_Count(&count))) {
+        for (UINT32 index = 0; index < count && path.empty(); ++index) {
+            IUnknown* object = nullptr;
+            if (FAILED(objects->GetValueAtIndex(index, &object)) || !object) continue;
+            ICoreWebView2File* file = nullptr;
+            if (SUCCEEDED(object->QueryInterface(kFileIid, reinterpret_cast<void**>(&file))) && file) {
+                LPWSTR value = nullptr;
+                if (SUCCEEDED(file->get_Path(&value)) && value) {
+                    path = value;
+                    CoTaskMemFree(value);
+                }
+                file->Release();
+            }
+            object->Release();
+        }
+    }
+    if (objects) objects->Release();
+    withObjects->Release();
+    return path;
+}
+
+// A disc image is taken as the disc chosen; anything else gets a word on the page.
+void TakeDroppedFile(const fs::path& path) {
+    if (IsDiscImage(path)) PrepareDisc(path);
+    else PostToPage(L"{\"type\":\"toast\",\"key\":\"wrongDisc\"}");
+}
+
+// The page itself is the only thing WebView2 may open. Anything else is cancelled; a file it was
+// about to open is a dropped one (on a WebView2 without the interfaces above).
 HRESULT OnNavigationStarting(ICoreWebView2NavigationStartingEventArgs* args) {
     LPWSTR uri = nullptr;
     if (FAILED(args->get_Uri(&uri)) || !uri) return S_OK;
@@ -1485,8 +1545,7 @@ HRESULT OnNavigationStarting(ICoreWebView2NavigationStartingEventArgs* args) {
     wchar_t path[MAX_PATH * 4];
     DWORD length = static_cast<DWORD>(std::size(path));
     if (target.rfind(L"file:", 0) == 0 && SUCCEEDED(PathCreateFromUrlW(target.c_str(), path, &length, 0))) {
-        if (IsDiscImage(path)) PrepareDisc(path);
-        else PostToPage(L"{\"type\":\"toast\",\"key\":\"wrongDisc\"}");
+        TakeDroppedFile(path);
     }
     return S_OK;
 }
@@ -1525,6 +1584,11 @@ void CreatePage() {
                             g_webview->add_WebMessageReceived(
                                 new Callback<ICoreWebView2WebMessageReceivedEventHandler, ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs*>(
                                     [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                                        const std::wstring dropped = DroppedFilePath(args);
+                                        if (!dropped.empty()) {
+                                            TakeDroppedFile(dropped);
+                                            return S_OK;
+                                        }
                                         LPWSTR json = nullptr;
                                         if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
                                             OnPageMessage(json);

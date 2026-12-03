@@ -22,6 +22,7 @@
 //   { cmd: 'setUiLanguage', value } | { cmd: 'minimize' } | { cmd: 'drag' } | { cmd: 'exit' }
 //   { cmd: 'update', version }               download that version and put it over this one (update.ps1)
 //   { cmd: 'seenWhatsNew', version }         that version's notes were shown: not again
+//   { cmd: 'droppedDisc' } + the dropped file  a file dropped on the window (its path goes with it)
 // Messages from the program:
 //   { type: 'state', ... }                   everything the page shows about the game (onState)
 //   { type: 'progress', stage, fraction }    the preparation: 0 extract, 1 translate, 2 compile
@@ -800,11 +801,25 @@ document.getElementById('titlebar').addEventListener('mousedown', (event) => {
   if (event.button === 0 && !event.target.closest('button')) send({ cmd: 'drag' });
 });
 
-// A disc image dropped on the page: the program takes it (WebView2 opens a dropped file, and the
-// program catches that). The plate only lights up meanwhile.
+// A disc image dropped on the page. The page takes the drop and sends the file to the program with
+// a message, and the program reads its path. Left to WebView2, a dropped .rvz or .iso became a
+// download. A WebView2 too old to send files keeps the old way: it opens the dropped file and the
+// program catches that. The plate only lights up meanwhile.
+const canSendFiles = !!(window.chrome && window.chrome.webview && window.chrome.webview.postMessageWithAdditionalObjects);
 document.addEventListener('dragenter', () => { if (screen() === 'disc' && !state.dropping) { state.dropping = true; render(); } });
 document.addEventListener('dragleave', (event) => { if (!event.relatedTarget && state.dropping) { state.dropping = false; render(); } });
-document.addEventListener('drop', () => { if (state.dropping) { state.dropping = false; render(); } });
+document.addEventListener('dragover', (event) => {
+  if (!canSendFiles) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+});
+document.addEventListener('drop', (event) => {
+  if (state.dropping) { state.dropping = false; render(); }
+  if (!canSendFiles) return;
+  event.preventDefault();
+  const files = event.dataTransfer ? event.dataTransfer.files : null;
+  if (files && files.length > 0) window.chrome.webview.postMessageWithAdditionalObjects({ cmd: 'droppedDisc' }, files);
+});
 
 // ---------------------------------------------------------------------------------------------
 // The program's messages.
