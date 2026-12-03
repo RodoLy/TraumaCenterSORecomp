@@ -1,0 +1,67 @@
+name: Release
+
+# Makes a release, as a draft to look over before publishing, from the packages that the package
+# workflows kept as artifacts (Windows x64, Windows ARM64, Linux x64 and ARM64, macOS). Its notes are
+# docs/releases/<tag>.md. The packages are named as RecompLauncher picks a release's files:
+# TraumaCenterSO-v<version>-<system>-<processor>.
+#
+# Crea un release (como borrador, para revisarlo antes de publicarlo) con los paquetes que guardaron
+# los workflows de paquetes. Sus notas son docs/releases/<tag>.md.
+#
+# Actions tab > Release > Run workflow, with the tag (e.g. v0.1.0) and the numbers of the package
+# runs separated by spaces.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag, e.g. v0.1.0 (its notes are docs/releases/<tag>.md)
+        required: true
+      run_ids:
+        description: Numbers of the package runs, separated by spaces
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    name: Make the draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      RUN_IDS: ${{ inputs.run_ids }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download the packages of those runs
+        # Each artifact's download is the package itself (it is uploaded as it is, not zipped again).
+        run: |
+          mkdir -p package
+          for run in $RUN_IDS; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
+              --jq '.artifacts[] | "\(.id) \(.name)"' | while read -r id name; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "package/$name"
+            done
+          done
+          ls -l package
+
+      - name: Check every package is there, and is this version's
+        run: |
+          version="${TAG#v}"
+          test "$(tr -d '[:space:]' < VERSION)" = "$version" || { echo "VERSION is not $version"; exit 1; }
+          for name in Windows-x64.zip Windows-arm64.zip Linux-x64.tar.xz Linux-arm64.tar.xz macOS-arm64.zip; do
+            test -s "package/TraumaCenterSO-v$version-$name" || { echo "Missing TraumaCenterSO-v$version-$name"; exit 1; }
+          done
+
+      - name: Make the release
+        run: |
+          notes="docs/releases/$TAG.md"
+          test -f "$notes" || { echo "No notes at $notes"; exit 1; }
+          gh release create "$TAG" package/TraumaCenterSO-* --repo "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "Trauma Center: Second Opinion $TAG" --notes-file "$notes"
