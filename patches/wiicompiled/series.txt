@@ -1,0 +1,51 @@
+# The patches this project makes to WiiCompiled, in the order they apply: the folder inside the
+# WiiCompiled checkout where each one applies (. is its root, aurora-main the aurora submodule) and
+# the patch's name in this folder. tools/apply_wiicompiled_patches.py reads it, and so does every
+# package workflow, so a new patch is added here once.
+#
+# Los parches que este proyecto le hace a WiiCompiled, en el orden en que se aplican: la carpeta
+# dentro de WiiCompiled donde va cada uno y su nombre. Lo leen tools/apply_wiicompiled_patches.py
+# y todos los workflows de paquetes.
+
+. skip-calls-outside-ram
+. foreign-game-addresses
+. foreign-game-lazy-constants
+. trauma-center-waits
+. dvd-read-log
+. es-get-data-dir
+. gx-draw-counts
+. gx-trace-more-state
+. trauma-center-pointer-y
+. trauma-center-mouse-tools
+. trauma-center-wide-pictures
+. trauma-center-wide-camera
+. gx-draw-extents-log
+. trauma-center-control-modes
+. trauma-center-control-texts
+. trauma-center-pause-in-background
+. trauma-center-quiet-logs
+. trauma-center-hide-animal-parade
+. trauma-center-skip-intro
+. foreign-game-translator
+. windows-arm64
+. trauma-center-picture-choices
+. trauma-center-real-wii-remote-texts
+. trauma-center-mouse-follows-scenes
+. trauma-center-real-wii-remote-plays-alone
+. second-foreign-game
+. trauma-center-language-europe-only
+. trauma-center-european-disc
+. trauma-center-launcher-switch
+
+aurora-main aurora-storage-buffer
+aurora-main aurora-overrun-layout
+aurora-main aurora-interpolation-30fps
+aurora-main aurora-wide-picture
+aurora-main aurora-wide-picture-keep-pictures
+aurora-main aurora-draw-extents-log
+aurora-main aurora-wide-picture-whole-pictures
+aurora-main aurora-wide-picture-flat-frames
+aurora-main aurora-wide-picture-bands
+aurora-main aurora-wide-picture-band-ends
+aurora-main aurora-wide-picture-shapes
+aurora-main aurora-copy-filter

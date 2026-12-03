@@ -1,0 +1,58 @@
+"""Applies this project's patches to a WiiCompiled checkout.
+
+    python tools/apply_wiicompiled_patches.py --wiicompiled <WiiCompiled folder>
+
+The patches are in patches/wiicompiled, and patches/wiicompiled/series.txt says the order and the
+folder each one applies in (the checkout's root, or the aurora-main submodule). Each is applied with
+`git apply`, and the first one that does not apply stops everything with its name. The package
+workflows of every system run this, so they always build the same runtime.
+
+Aplica los parches de este proyecto a WiiCompiled, en el orden de patches/wiicompiled/series.txt.
+"""
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+PATCHES = Path(__file__).resolve().parent.parent / 'patches' / 'wiicompiled'
+
+
+def read_series():
+    """The (folder, patch name) pairs of series.txt, in order."""
+    series = []
+    for number, line in enumerate((PATCHES / 'series.txt').read_text(encoding='utf-8').splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            sys.exit(f'series.txt line {number}: expected "<folder> <patch name>", got: {line}')
+        series.append((parts[0], parts[1]))
+    return series
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--wiicompiled', required=True, type=Path, help='the WiiCompiled checkout')
+    arguments = parser.parse_args()
+
+    series = read_series()
+    listed = {name for _, name in series}
+    unlisted = sorted(p.stem for p in PATCHES.glob('*.patch') if p.stem not in listed)
+    if unlisted:
+        sys.exit('patches not in series.txt: ' + ', '.join(unlisted))
+
+    for folder, name in series:
+        patch = PATCHES / f'{name}.patch'
+        if not patch.is_file():
+            sys.exit(f'series.txt names {name}, but there is no {patch}')
+        target = arguments.wiicompiled / folder
+        result = subprocess.run(['git', '-C', str(target), 'apply', '--verbose', str(patch)])
+        if result.returncode != 0:
+            sys.exit(f'{name}.patch does not apply in {target}')
+    print(f'{len(series)} patches applied')
+
+
+if __name__ == '__main__':
+    main()
