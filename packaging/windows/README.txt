@@ -38,7 +38,9 @@ everything again; play.cmd -Game RKDP01 plays the European disc without the laun
 
 New versions: when one is out, the launcher offers "Update to vX". It downloads the new
 package from GitHub and puts it over this folder; UserData stays. Then the game is prepared
-again, once. "Look for new versions" in Options turns this off.
+again, once, and the files the new version no longer has are removed. The same happens when
+you unzip a new package over this folder yourself. "Look for new versions" in Options turns
+this off.
 
 If the game stops, the window says why. Please report that message and the newest file
 in UserData\Logs (the launcher's "Open the newest log").
@@ -92,7 +94,9 @@ otra vez; play.cmd -Game RKDP01 juega el disco europeo sin el launcher.
 
 Versiones nuevas: cuando sale una, el launcher ofrece "Actualizar a la vX". Baja el paquete
 nuevo de GitHub y lo pone encima de esta carpeta; UserData se queda. Después el juego se
-prepara otra vez, una sola vez. "Buscar versiones nuevas" en Opciones lo apaga.
+prepara otra vez, una sola vez, y se borran los archivos que la versión nueva ya no trae. Lo
+mismo pasa si tú descomprimes un paquete nuevo encima de esta carpeta. "Buscar versiones
+nuevas" en Opciones lo apaga.
 
 Si el juego se detiene, la ventana dice por qué. Reporta ese mensaje y el archivo más nuevo
 de UserData\Logs ("Abrir el registro más nuevo" en el launcher).
