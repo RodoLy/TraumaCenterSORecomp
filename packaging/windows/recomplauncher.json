@@ -293,6 +293,52 @@
       }
     },
     {
+      "id": "skip_story_first_time",
+      "label": "Ask to skip the story the first time too",
+      "help": "Starting a new episode, the game asks whether to jump straight to the operation briefing, as it already does for an episode played before.",
+      "group": "Story",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods/trauma_center_skip_story_first_time": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods/trauma_center_skip_story_first_time": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mods/trauma_center_skip_story_first_time": "false"
+      }
+    },
+    {
+      "id": "hold_to_skip_text",
+      "label": "Hold - to skip the text",
+      "help": "The text goes by fast while the - button is held. Without this, each press of - turns the game's fast text on or off.",
+      "group": "Story",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods/trauma_center_hold_to_skip_text": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods/trauma_center_hold_to_skip_text": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mods/trauma_center_hold_to_skip_text": "false"
+      }
+    },
+    {
       "id": "widescreen",
       "label": "Wide operations",
       "help": "The operations fill a wide screen, ultrawide ones too, showing more at the sides. Off is the console's 4:3.",

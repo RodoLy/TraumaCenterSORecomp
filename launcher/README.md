@@ -40,6 +40,10 @@ changes inside the game; they all start as the original game. The keys go to
 (the formats are described in `host/launcher.cpp`). The game language only shows with the European
 disc, the only one that has other languages.
 
+**Mods.** Their own screen: the start-up skips (USA disc for now) and the story ones (both discs),
+the same switches as F10 > Mods inside the game ([docs/QUALITY_OF_LIFE.md](../docs/QUALITY_OF_LIFE.md)).
+All start off.
+
 **Wii Remote.** *How you play: WII REMOTE* turns on real Wii Remotes (`[controller] wii_remotes`);
 the controls screen then pairs one with Windows the way the game does (Bluetooth inquiry, the PIN
 the remote expects, its HID service turned on). Paired with the red SYNC button, Windows keeps it.
@@ -95,6 +99,10 @@ disco sobre la ventana.
 F10 dentro del juego; todas empiezan como el juego original. Las teclas van a
 `UserData\keyboard_bindings.dat` y los botones del control a `[controller]` en `Config.toml`. El
 idioma del juego solo aparece con el disco europeo, el único que trae otros idiomas.
+
+**Mods.** Tienen su propia pantalla: los saltos del arranque (por ahora disco de EE. UU.) y los de
+la historia (los dos discos), las mismas casillas que F10 > Mods dentro del juego. Todos empiezan
+apagados.
 
 **Wii Remote.** *Cómo se juega: WII REMOTE* activa los Wii Remote reales; la pantalla de controles
 empareja uno con Windows como lo hace el juego. Emparejado con el botón rojo SYNC, Windows lo

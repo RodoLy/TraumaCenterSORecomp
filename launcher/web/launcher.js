@@ -39,7 +39,7 @@ const STRINGS = {
   en: {
     tagline: 'PC PORT', language: 'Language', minimize: 'Minimize', close: 'Close',
     stepLabel: 'Step', stepDisc: 'Disc', stepPrepare: 'Prepare', stepPlay: 'Play',
-    options: 'Options', optionsCaps: 'OPTIONS', controls: 'Controls', controlsCaps: 'CONTROLS',
+    options: 'Options', optionsCaps: 'OPTIONS', controls: 'Controls', controlsCaps: 'CONTROLS', mods: 'Mods', modsCaps: 'MODS',
     sideNote: 'The same options are inside the game, on F10.',
     discTitle: 'Choose your disc',
     discBody: 'Use your own copy of Trauma Center: Second Opinion for Wii. The port builds the game from it and ships nothing from the disc.',
@@ -66,6 +66,11 @@ const STRINGS = {
     usaOnly: 'For now only with the USA disc.',
     skipLauncher: 'Open the game directly', skipLauncherHint: 'Hold Shift while opening to show it. Turn it off in the game with F10.',
     checkUpdates: 'Look for new versions', checkUpdatesHint: 'Asks GitHub when the launcher opens.',
+    groupLauncher: 'LAUNCHER',
+    modsFooter: 'Changes to the game. They all start off, so the game plays like the original. Also in the game: F10 > Mods.',
+    groupStory: 'STORY', skipStory: 'Ask to skip the story the first time too',
+    skipStoryHint: 'Starting a new episode, the game asks whether to jump to the briefing.',
+    holdText: 'Hold \u2212 to skip the text', holdTextHint: 'The text goes by fast while the \u2212 button is held.',
     groupPicture: 'PICTURE', operations: 'Operations (3D)', scenes: 'Drawn scenes (story, menus)',
     resolution: 'Internal resolution', display: 'Display', showFps: 'Frames per second',
     off: 'OFF', on: 'ON', original: 'ORIGINAL', wide: 'WIDE', zoom: 'ZOOM', stretch: 'STRETCH', windowRes: 'WINDOW',
@@ -107,7 +112,7 @@ const STRINGS = {
   es: {
     tagline: 'PORT PARA PC', language: 'Idioma', minimize: 'Minimizar', close: 'Cerrar',
     stepLabel: 'Paso', stepDisc: 'Disco', stepPrepare: 'Preparar', stepPlay: 'Jugar',
-    options: 'Opciones', optionsCaps: 'OPCIONES', controls: 'Controles', controlsCaps: 'CONTROLES',
+    options: 'Opciones', optionsCaps: 'OPCIONES', controls: 'Controles', controlsCaps: 'CONTROLES', mods: 'Mods', modsCaps: 'MODS',
     sideNote: 'Las mismas opciones están dentro del juego, en F10.',
     discTitle: 'Elige tu disco',
     discBody: 'Usa tu propia copia de Trauma Center: Second Opinion para Wii. El port arma el juego a partir de ella y no trae nada del disco.',
@@ -134,6 +139,11 @@ const STRINGS = {
     usaOnly: 'Por ahora solo con el disco de EE. UU.',
     skipLauncher: 'Abrir el juego directo', skipLauncherHint: 'Mantén Shift al abrir para verlo. Se quita dentro del juego con F10.',
     checkUpdates: 'Buscar versiones nuevas', checkUpdatesHint: 'Pregunta a GitHub al abrir el launcher.',
+    groupLauncher: 'LAUNCHER',
+    modsFooter: 'Cambios al juego. Todos empiezan apagados, así que se juega como el original. También en el juego: F10 > Mods.',
+    groupStory: 'HISTORIA', skipStory: 'Preguntar si saltar la historia también la primera vez',
+    skipStoryHint: 'Al empezar un episodio nuevo, el juego pregunta si ir directo a la explicación.',
+    holdText: 'Mantener \u2212 para pasar el texto', holdTextHint: 'El texto pasa rápido mientras se mantiene el botón \u2212.',
     groupPicture: 'IMAGEN', operations: 'Operaciones (3D)', scenes: 'Escenas dibujadas (historia, menús)',
     resolution: 'Resolución interna', display: 'Pantalla', showFps: 'Cuadros por segundo',
     off: 'NO', on: 'SÍ', original: 'ORIGINAL', wide: 'ANCHA', zoom: 'ZOOM', stretch: 'ESTIRAR', windowRes: 'VENTANA',
@@ -189,7 +199,7 @@ const GAME_LANGUAGES = [
 // What every option is when the game is as the original (host/launcher.cpp kOptions has the same).
 const ORIGINAL = {
   controlMode: 'mouse', pause: false, fastForward: false,
-  skipScreens: false, skipOpening: false, skipLauncher: false,
+  skipScreens: false, skipOpening: false, skipLauncher: false, skipStory: false, holdText: false,
   operations: 'original', scenes: 'bars', resolution: '1', display: 'window', showFps: false,
   gameLanguage: 'english', wiiAutoPair: true, sensorBar: 'below', irSensitivity: '3',
   // Not a change to the game: the launcher asking GitHub for a newer version, on unless turned off.
@@ -281,11 +291,11 @@ function go(name) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The side panel: the three steps, Options and Controls.
+// The side panel: the three steps, Options, Controls and Mods.
 
 function renderSide() {
   const w = t(), now = screen();
-  const stage = { disc: 0, preparing: 1, ready: 2, options: 3, controls: 3 }[now];
+  const stage = { disc: 0, preparing: 1, ready: 2, options: 3, controls: 3, mods: 3 }[now];
   const names = [w.stepDisc, w.stepPrepare, w.stepPlay];
   const steps = names.map((label, i) => {
     const done = i < stage && !(stage === 3 && i === 2);
@@ -293,15 +303,17 @@ function renderSide() {
     return '<div class="step ' + cls + '"><span class="dot"></span><span class="label">' + label + '</span>' +
       (done ? '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><polyline points="2,7.5 5.5,11 12,3" fill="none" stroke="#7BE05E" stroke-width="2.2"/></svg>' : '') + '</div>';
   }).join('');
-  const current = now === 'options' ? w.options : now === 'controls' ? w.controls : names[stage];
+  const current = now === 'options' ? w.options : now === 'controls' ? w.controls : now === 'mods' ? w.mods : names[stage];
   const gear = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.8 v2.6 M10 15.6 v2.6 M1.8 10 h2.6 M15.6 10 h2.6 M4.2 4.2 l1.8 1.8 M14 14 l1.8 1.8 M4.2 15.8 l1.8 -1.8 M14 6 l1.8 -1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const pad = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><rect x="1.5" y="5" width="17" height="10" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 8 v4 M4 10 h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="13.5" cy="9" r="1.2" fill="currentColor"/><circle cx="15.5" cy="11.5" r="1.2" fill="currentColor"/></svg>';
+  const flask = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M7.5 2 h5 M8.5 2 v5.5 L3.5 16 a1.4 1.4 0 0 0 1.2 2 h10.6 a1.4 1.4 0 0 0 1.2 -2 L11.5 7.5 V2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.6 12.5 h8.8" stroke="currentColor" stroke-width="1.6"/></svg>';
   document.getElementById('side').innerHTML =
     (stage < 3 ? '<div class="numeral" aria-hidden="true">' + (stage + 1) + '</div>' : '') +
     '<div class="step-title"><span>' + w.stepLabel + '</span><span class="current">' + current + '</span></div>' +
     '<div class="rule"></div><div class="steps">' + steps + '</div>' +
     '<button class="nav' + (now === 'options' ? ' on' : '') + '" data-go="options">' + gear + w.options + '</button>' +
     '<button class="nav' + (now === 'controls' ? ' on' : '') + '" data-go="controls">' + pad + w.controls + '</button>' +
+    '<button class="nav' + (now === 'mods' ? ' on' : '') + '" data-go="mods">' + flask + w.mods + '</button>' +
     '<div class="grow"></div><div class="side-note">' + w.sideNote + '</div>';
 }
 
@@ -434,9 +446,7 @@ function renderOptions() {
     row('controlMode', w.controlMode, [['mouse', w.modeMouse], ['keys', w.modeKeys], ['pad', w.modePad], ['wii', w.modeWii]],
       { hint: o.controlMode === 'wii' ? w.modeWiiHint : '' }) +
     toggle('pause', w.pause) + toggle('fastForward', w.fastForward) +
-    '<div class="group spaced">' + w.groupStart + '</div>' +
-    toggle('skipScreens', w.skipScreens, { disabled: europe, hint: europe ? w.usaOnly : '' }) +
-    toggle('skipOpening', w.skipOpening, { disabled: europe, hint: europe ? w.usaOnly : '' }) +
+    '<div class="group spaced">' + w.groupLauncher + '</div>' +
     toggle('skipLauncher', w.skipLauncher, { hint: w.skipLauncherHint }) +
     (state.recompLauncher ? '' : toggle('checkUpdates', w.checkUpdates, { hint: w.checkUpdatesHint }));
   const right =
@@ -455,6 +465,24 @@ function renderOptions() {
     '<div class="head-row"><h1 class="caps">' + w.optionsCaps + '</h1><button class="ring-button" data-go="back">' + w.doneButton + '</button></div>' +
     '<div class="plate small"><div class="inner columns"><div class="column">' + left + '</div><div class="column" style="gap:7px">' + right + '</div></div></div>' +
     '<div class="footer"><span class="text">: ' + w.optionsFooter + '</span><button class="ring-button small" data-cmd="resetOptions">' + w.reset + '</button></div></div>';
+}
+
+// The mods: changes to the game, all off at first (F10 > Mods inside the game has the same).
+function renderMods() {
+  const w = t();
+  const europe = state.current === 'RKDP01';
+  const left =
+    '<div class="group">' + w.groupStart + '</div>' +
+    toggle('skipScreens', w.skipScreens, { disabled: europe, hint: europe ? w.usaOnly : '' }) +
+    toggle('skipOpening', w.skipOpening, { disabled: europe, hint: europe ? w.usaOnly : '' });
+  const right =
+    '<div class="group">' + w.groupStory + '</div>' +
+    toggle('skipStory', w.skipStory, { hint: w.skipStoryHint }) +
+    toggle('holdText', w.holdText, { hint: w.holdTextHint });
+  return '<div class="stack tight">' +
+    '<div class="head-row"><h1 class="caps">' + w.modsCaps + '</h1><button class="ring-button" data-go="back">' + w.doneButton + '</button></div>' +
+    '<div class="plate small"><div class="inner columns"><div class="column">' + left + '</div><div class="column">' + right + '</div></div></div>' +
+    '<div class="footer"><span class="text">: ' + w.modsFooter + '</span></div></div>';
 }
 
 function keyName(scancode) {
@@ -543,7 +571,7 @@ function render() {
   document.getElementById('close').setAttribute('aria-label', w.close);
   renderSide();
   const now = screen();
-  const html = { disc: renderDisc, preparing: renderPreparing, ready: renderReady, options: renderOptions, controls: renderControls }[now]();
+  const html = { disc: renderDisc, preparing: renderPreparing, ready: renderReady, options: renderOptions, controls: renderControls, mods: renderMods }[now]();
   document.getElementById('screen').innerHTML = html;
   const news = document.getElementById('whatsNew');
   news.hidden = !state.whatsNew;
@@ -629,7 +657,7 @@ document.addEventListener('click', (event) => {
     if (d.go === 'back') go(state.previous || 'ready');
     else {
       const now = screen();
-      if (now !== 'options' && now !== 'controls') state.previous = now;
+      if (now !== 'options' && now !== 'controls' && now !== 'mods') state.previous = now;
       go(d.go);
     }
   } else if (d.goDisc) {
