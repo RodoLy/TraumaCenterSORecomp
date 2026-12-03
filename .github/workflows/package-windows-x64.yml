@@ -161,10 +161,16 @@ jobs:
           foreach ($tool in 'llvm-mingw', 'CMake', 'Ninja') {
             Copy-Item (Join-Path $artifacts "portable-tools\$tool") (Join-Path $toolkit $tool) -Recurse
           }
-          Remove-Item (Join-Path $toolkit 'llvm-mingw\python') -Recurse -Force -ErrorAction SilentlyContinue
+          # Only what preparing the game uses: llvm-mingw for this processor alone (about half of it
+          # goes), and CMake without its manuals.
+          python tools/trim_llvm_mingw.py (Join-Path $toolkit 'llvm-mingw') --processor x86_64
+          if ($LASTEXITCODE -ne 0) { throw 'llvm-mingw could not be trimmed.' }
           Remove-Item (Join-Path $toolkit 'CMake\bin\cmake-gui.exe') -Force -ErrorAction SilentlyContinue
-          Get-ChildItem (Join-Path $toolkit 'llvm-mingw\bin') -File |
-            Where-Object { $_.Name -like 'lldb*' -or $_.Name -like 'liblldb*' } | Remove-Item -Force
+          foreach ($manual in 'doc\cmake\html', 'doc\cmake\CMake.qch', 'man') {
+            Remove-Item (Join-Path $toolkit "CMake\$manual") -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem (Join-Path $toolkit 'CMake\share') -Directory -Filter 'cmake-*' |
+            ForEach-Object { Remove-Item (Join-Path $_.FullName 'Help') -Recurse -Force -ErrorAction SilentlyContinue }
           New-Item -ItemType Directory -Force -Path (Join-Path $toolkit 'Translator') | Out-Null
           Copy-Item (Join-Path $env:PUBLISH 'translator\Translator.Cli.exe') (Join-Path $toolkit 'Translator')
           Copy-Item (Join-Path $env:PUBLISH 'nodtool.exe') $toolkit
