@@ -1,0 +1,190 @@
+diff --git a/runtime/src/hle/game_mods/trauma_center_comfort.cpp b/runtime/src/hle/game_mods/trauma_center_comfort.cpp
+index 354755e..973d38c 100644
+--- a/runtime/src/hle/game_mods/trauma_center_comfort.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_comfort.cpp
+@@ -1,4 +1,4 @@
+-// Trauma Center: Second Opinion (RKDEEB): comfort changes, each with a switch in F10 > Mods >
++// Trauma Center: Second Opinion (both discs): comfort changes, each with a switch in F10 > Mods >
+ // Trauma Center and a line in Config.toml [mods]. All start off, so the game starts like the original:
+ //   trauma_center_skip_start_screens = true   the warning, the strap reminder and the logo go by at once
+ //   trauma_center_skip_seen_opening = true    the opening movie is skipped once it has been seen
+@@ -17,6 +17,11 @@
+ // Each counter goes up by one a frame and the step moves on when it equals its end, so setting it to
+ // the end less one finishes the screen on the next frame, the same way waiting would.
+ //
++// The European disc (kEurope below) has the same task (0x800C411C) with the same work area and the
++// same counters, and one screen more: a second logo. Its steps are the warning 2, the strap reminder
++// 4, the logos 6 and 8 (three seconds each) and the opening movie 10; the movie's frame count is
++// 0x801057F4, asked from 0x800C46C0.
++//
+ // Así arranca el juego: advertencia, recordatorio de la correa, logo y video de apertura. Aquí se
+ // adelanta el contador de cada pantalla hasta su último cuadro, y el video se da por terminado si ya
+ // se vio una vez.
+@@ -49,31 +54,43 @@ std::atomic_bool g_skipSeenOpening{RuntimeConfigFile::ModSetting(kSkipSeenOpenin
+ std::atomic_bool g_openingSeen{RuntimeConfigFile::ModSetting(kOpeningSeenKey, false)};
+ 
+ // The game's tasks sit in three lists; each task has its next one at +0x3C, its function at +0x30
+-// and its work area at +0x38 (cadProcess.cpp, 0x8000D6E4).
+-constexpr uint32_t kTaskLists[3] = {0x803A7430u, 0x803A7448u, 0x803A743Cu};
++// and its work area at +0x38 (cadProcess.cpp, 0x8000D6E4; 0x80108184 on the European disc).
+ constexpr uint32_t kTaskNext = 0x3Cu;
+ constexpr uint32_t kTaskFunction = 0x30u;
+ constexpr uint32_t kTaskWork = 0x38u;
+ constexpr int kMostTasksInAList = 64;
+ 
+-constexpr uint32_t kTitleTask = 0x801215ACu; // "TTL DRAW PROC"
+-constexpr uint32_t kTitleStep = 0x00u;       // in its work area
++constexpr uint32_t kTitleStep = 0x00u; // in the title task's work area
+ constexpr uint32_t kTitleCounter = 0x18u;
+ 
+ constexpr uint32_t kWarningScreen = 2;
+ constexpr uint32_t kStrapScreen = 4;
+-constexpr uint32_t kLogoScreen = 6;
+-constexpr uint32_t kOpeningMovie = 8;
++constexpr uint32_t kNoScreen = 0xFFFFFFFFu;
+ constexpr uint32_t kScreenEnd = 15 * 60; // the warning and the strap reminder
+ constexpr uint32_t kLogoEnd = 0xB4;
+ 
++// What differs between the discs.
++struct StartUp {
++    uint32_t taskLists[3];
++    uint32_t titleTask;     // "TTL DRAW PROC"
++    uint32_t logoScreen;
++    uint32_t secondLogo;    // the European disc's second logo
++    uint32_t openingMovie;  // the step that plays it
++};
++constexpr StartUp kUsa{{0x803A7430u, 0x803A7448u, 0x803A743Cu}, 0x801215ACu, 6, kNoScreen, 8};
++constexpr StartUp kEurope{{0x80460A98u, 0x80460AB0u, 0x80460AA4u}, 0x800C411Cu, 6, 8, 10};
++
++const StartUp& Here() {
++    return TraumaCenterDisc::Europe() ? kEurope : kUsa;
++}
++
+ bool IsGuestAddress(uint32_t address) {
+     return address >= 0x80000000u && address < 0x81800000u;
+ }
+ 
+ // The work area of the running task whose function is `function`, or 0.
+ uint32_t FindTaskWork(uint32_t function) {
+-    for (uint32_t list : kTaskLists) {
++    for (uint32_t list : Here().taskLists) {
+         uint32_t task = Memory::Read32(list);
+         for (int count = 0; IsGuestAddress(task) && count < kMostTasksInAList; ++count) {
+             if (Memory::Read32(task + kTaskFunction) == function) {
+@@ -91,17 +108,15 @@ void Save(const char* key, std::atomic_bool& value, bool on) {
+     RuntimeConfigFile::WriteSetting("mods", key, on ? "true" : "false");
+ }
+ 
+-// The F10 menu's part: two checkboxes, both off at first, applied at once and saved for the next
+-// start.
+-// The F10 menu's part for Trauma Center: the start-up (USA disc only, for now) and the story
+-// (trauma_center_story.cpp, both discs).
++// The F10 menu's start-up part: two checkboxes, both off at first, applied at once and saved for the
++// next start.
+ void DrawStartUpSettings() {
+     bool skipScreens = g_skipStartScreens.load(std::memory_order_relaxed);
+     if (ImGui::Checkbox("Skip the start-up screens", &skipScreens)) {
+         Save(kSkipStartScreensKey, g_skipStartScreens, skipScreens);
+     }
+     ImGui::Indent();
+-    ImGui::TextDisabled("The health warning, the strap reminder and the logo go by at once.");
++    ImGui::TextDisabled("The health warning, the strap reminder and the logos go by at once.");
+     ImGui::Unindent();
+     bool skipOpening = g_skipSeenOpening.load(std::memory_order_relaxed);
+     if (ImGui::Checkbox("Skip the opening movie once seen", &skipOpening)) {
+@@ -114,11 +129,10 @@ void DrawStartUpSettings() {
+     ImGui::Unindent();
+ }
+ 
++// The F10 menu's part for Trauma Center: the start-up and the story (trauma_center_story.cpp).
+ void DrawSettings() {
+-    if (TraumaCenterDisc::Usa()) {
+-        DrawStartUpSettings();
+-        ImGui::Separator();
+-    }
++    DrawStartUpSettings();
++    ImGui::Separator();
+     TraumaCenterStory::DrawSettings();
+ }
+ 
+@@ -131,14 +145,15 @@ const bool kSettingsPanel =
+ 
+ void OnRetrace() {
+     static uint32_t s_lastStep = 0;
+-    const uint32_t work = FindTaskWork(kTitleTask);
++    const StartUp& here = Here();
++    const uint32_t work = FindTaskWork(here.titleTask);
+     if (work == 0) {
+         s_lastStep = 0;
+         return;
+     }
+     const uint32_t step = Memory::Read32(work + kTitleStep);
+     // The opening has been seen once its step ends, by itself or with A.
+-    if (s_lastStep == kOpeningMovie && step != kOpeningMovie && !g_openingSeen.load(std::memory_order_relaxed)) {
++    if (s_lastStep == here.openingMovie && step != here.openingMovie && !g_openingSeen.load(std::memory_order_relaxed)) {
+         Save(kOpeningSeenKey, g_openingSeen, true);
+         RT_LOG(RT_TAG_MOD) << "Opening movie seen: it is skipped from now on" << std::endl;
+     }
+@@ -148,28 +163,40 @@ void OnRetrace() {
+     }
+     if (step == kWarningScreen || step == kStrapScreen) {
+         Memory::Write32(work + kTitleCounter, kScreenEnd - 1);
+-    } else if (step == kLogoScreen) {
++    } else if (step == here.logoScreen || step == here.secondLogo) {
+         Memory::Write32(work + kTitleCounter, kLogoEnd - 1);
+     }
+ }
+ 
+ } // namespace TraumaCenterComfort
+ 
+-// 0x80019238: the open movie's frame count (0 when none is open). The title's opening step asks for
+-// it right after the frame it shows (the call returns to 0x80121AB4); answering 1 there makes that
+-// step stop the movie at once, the way its A button does, once the opening has been seen.
++namespace TraumaCenterComfort {
++
++// The open movie's frame count (0 when none is open), from the movie player at `player`. The title's
++// opening step asks for it right after the frame it shows (the call returns to `openingAsks`);
++// answering 1 there makes that step stop the movie at once, the way its A button does, once the
++// opening has been seen.
+ // Cuántos cuadros tiene el video abierto; en la apertura se responde 1 para que se termine de una vez.
+-extern "C" void TraumaCenterMovieFrameCount(CpuContext* ctx) {
+-    using namespace TraumaCenterComfort;
+-    constexpr uint32_t kMoviePlayer = 0x80287320u;
++void AnswerMovieFrameCount(CpuContext* ctx, uint32_t player, uint32_t openingAsks) {
+     constexpr uint32_t kMovieOpen = 0xA0u;
+     constexpr uint32_t kMovieFrames = 0x50u;
+-    constexpr uint32_t kTitleOpeningAsks = 0x80121AB4u;
+-    uint32_t frames = Memory::Read32(kMoviePlayer + kMovieOpen) != 0 ? Memory::Read32(kMoviePlayer + kMovieFrames) : 0;
+-    if (ctx->lr == kTitleOpeningAsks && frames != 0 && g_skipSeenOpening.load(std::memory_order_relaxed) &&
++    uint32_t frames = Memory::Read32(player + kMovieOpen) != 0 ? Memory::Read32(player + kMovieFrames) : 0;
++    if (ctx->lr == openingAsks && frames != 0 && g_skipSeenOpening.load(std::memory_order_relaxed) &&
+         g_openingSeen.load(std::memory_order_relaxed)) {
+         frames = 1;
+     }
+     ctx->gpr[3] = frames;
+ }
++
++} // namespace TraumaCenterComfort
++
++// 0x80019238 on the USA disc, 0x801057F4 on the European one.
++extern "C" void TraumaCenterMovieFrameCount(CpuContext* ctx) {
++    TraumaCenterComfort::AnswerMovieFrameCount(ctx, 0x80287320u, 0x80121AB4u);
++}
+ FOREIGN_GAME_WRAPPER(RKDEEB, 80019238, TraumaCenterMovieFrameCount);
++
++extern "C" void TraumaCenterEuropeMovieFrameCount(CpuContext* ctx) {
++    TraumaCenterComfort::AnswerMovieFrameCount(ctx, 0x8038AD30u, 0x800C46C0u);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 801057F4, TraumaCenterEuropeMovieFrameCount);
+diff --git a/runtime/src/hle/game_mods/trauma_center_waits.cpp b/runtime/src/hle/game_mods/trauma_center_waits.cpp
+index 5134428..d53a7ca 100644
+--- a/runtime/src/hle/game_mods/trauma_center_waits.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_waits.cpp
+@@ -205,6 +205,7 @@ FOREIGN_GAME_WRAPPER(RKDEEB, 8006F8B0, TraumaCenterSoundThreadLoop);
+ extern "C" void TraumaCenterEuropeSoundThreadLoop(CpuContext* ctx) {
+     using namespace TraumaCenterWaits;
+     for (;;) {
++        TraumaCenterComfort::OnRetrace();
+         CheckSounds(kEuropeSoundThread, ctx);
+         WaitForRetrace(ctx);
+     }

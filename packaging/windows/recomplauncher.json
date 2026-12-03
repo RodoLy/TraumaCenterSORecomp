@@ -249,7 +249,7 @@
     {
       "id": "skip_start_screens",
       "label": "Skip warning, strap and logo",
-      "help": "The start-up screens go by at once. For now only with the USA disc.",
+      "help": "The health warning, the strap reminder and the logos go by at once.",
       "group": "Start-up",
       "choices": [
         {
@@ -272,7 +272,7 @@
     {
       "id": "skip_seen_opening",
       "label": "Skip the opening once seen",
-      "help": "The opening movie is skipped after it has been seen once. For now only with the USA disc.",
+      "help": "The opening movie is skipped after it has been seen once.",
       "group": "Start-up",
       "choices": [
         {

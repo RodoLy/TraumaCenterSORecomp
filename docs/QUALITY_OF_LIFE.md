@@ -42,17 +42,20 @@ background" or with `[controls] pause_when_unfocused = true`.
 
 ## Saltar el arranque / Skipping the start-up
 
-**Español.** Dos casillas en F10 > Mods > Trauma Center, apagadas al principio: "Skip the start-up
-screens" hace que la advertencia de salud, el recordatorio de la correa y el logo pasen de inmediato;
+**Español.** Dos casillas en F10 > Mods > Trauma Center, apagadas al principio, para los dos discos:
+"Skip the start-up screens" hace que la advertencia de salud, el recordatorio de la correa y los logos
+pasen de inmediato (el disco europeo tiene un logo más);
 "Skip the opening movie once seen" salta el video de apertura después de la primera vez que se vio.
 
-**English.** Two checkboxes in F10 > Mods > Trauma Center, off at first: "Skip the start-up screens"
-makes the health warning, the strap reminder and the logo go by at once; "Skip the opening movie
-once seen" skips the opening movie after the first time it was seen.
+**English.** Two checkboxes in F10 > Mods > Trauma Center, off at first, on both discs: "Skip the
+start-up screens" makes the health warning, the strap reminder and the logos go by at once (the
+European disc has one logo more); "Skip the opening movie once seen" skips the opening movie after
+the first time it was seen.
 
 | Parche / Patch | Qué cambia / What it changes |
 |---|---|
 | `trauma-center-skip-intro.patch` | Nuevo `trauma_center_comfort.cpp`. La tarea del título ("TTL DRAW PROC", 0x801215AC) guarda su paso en +0 y un contador en +0x18; en los pasos 2, 4 y 6 el contador se pone en su último cuadro. El paso 8 (el video) para el video cuando 0x80019238 responde 1. / New `trauma_center_comfort.cpp`. The title's task keeps its step at +0 and a counter at +0x18; in steps 2, 4 and 6 the counter is set to its last frame. Step 8 (the movie) stops the movie when 0x80019238 answers 1. |
+| `trauma-center-european-start-up.patch` | Lo mismo en el disco europeo: la tarea del título es 0x800C411C, con el mismo área de trabajo; sus pasos son la advertencia 2, la correa 4, los logos 6 y 8 y el video 10, y el número de cuadros del video es 0x801057F4, preguntado desde 0x800C46C0. / The same on the European disc: the title's task is 0x800C411C, with the same work area; its steps are the warning 2, the strap 4, the logos 6 and 8 and the movie 10, and the movie's frame count is 0x801057F4, asked from 0x800C46C0. |
 
 ```toml
 [mods]
