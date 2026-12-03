@@ -583,6 +583,10 @@ else
     step 'Compiling (the first time takes a while)' 'Compilando (la primera vez tarda un rato)'
     progress 0.2 'Compiling the game'
     "$cmake" --build "$build" --target WiiCompiled --parallel "$global_jobs" 2>&1 | build_progress || fail "the game could not be compiled"
+    # Ninja keeps what earlier builds made even once it is no longer part of the game (the pieces of
+    # the other disc's translation, or of an older version), and the folder grew with every update.
+    # cleandead deletes only those; a failure here costs space, not the game.
+    "$ninja" -C "$build" -t cleandead > /dev/null 2>&1 || true
 
     step "Copying the game to Game/$name" "Copiando el juego a Game/$name"
     progress 0.98 'Copying the game'
