@@ -1,83 +1,234 @@
-# Trauma Center: Second Opinion – native PC port
+# Trauma Center: Second Opinion – native PC port / port nativo para PC
 
-[Español](README.es.md)
+[English](#english) · [Español](#español)
 
-A native PC port of *Trauma Center: Second Opinion* (Wii) by static recompilation, in the works:
-the game's PowerPC code will be translated to C++ and compiled for your computer, with no
-emulator. It follows the same path as the
+| | |
+|---|---|
+| ![The title screen / La pantalla de título](docs/images/game-title.jpg) | ![An operation, played with the mouse / Una operación, jugada con el mouse](docs/images/game-operation.jpg) |
+| ![A story scene / Una escena de la historia](docs/images/game-story.jpg) | ![Choosing an operation / Eligiendo una operación](docs/images/game-chapters.jpg) |
+
+---
+
+## English
+
+A native PC port of *Trauma Center: Second Opinion* (Wii) by static recompilation: the game's
+PowerPC code is translated to C++ and compiled for your computer, with no emulator, on top of
+[WiiCompiled](https://github.com/patchzyy/wiicompiled)'s runtime. It follows the same path as the
 [*Harvest Moon: Animal Parade* port](https://github.com/RodoLy/HarvestMoonAnimalParadeRecomp).
 
-> **Early days.** Nothing is playable yet. Phase 0, the function map, is done; next is getting
-> the game to run with DolRecomp and ModernGekko ([docs/PLAN.md](docs/PLAN.md)).
+> **Test builds.** The game starts, reaches the title screen and plays its operations and story on
+> Windows on ARM. Expect rough edges; reports with the newest log are welcome.
 
-**This repository contains no game data.** You need your own disc: `Trauma Center: Second
-Opinion (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish,
-French, German and Italian ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)).
+**This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
+(USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
+German and Italian ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)). The package builds the game on
+your computer from it.
 
-## Planned
+### What it has
 
-- Native on Windows x64 and Windows on ARM.
-- No Wii Remote needed: the mouse is the pointer, and the Nunchuk goes to a gamepad or the
-  keyboard.
-- High resolution and an optional widescreen mod (the original game is 4:3 only).
-- Out of the box, everything looks and plays as it did on the Wii.
+- **Native**: the whole game runs as a Windows program, at 60 frames per second like on the Wii.
+- **Play with the mouse**: the mouse is the Wii Remote's pointer. Choose how you play: mouse only
+  (click a tool to pick it, like the DS stylus), mouse and keys, or mouse and a controller
+  ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
+- **A real Wii Remote** works too, paired from the launcher, and then it plays alone.
+- **Widescreen**: the operations fill a wide screen, ultrawide ones too, showing more at the
+  sides; the drawn scenes stay 4:3 with bars, or zoom or stretch if you prefer
+  ([docs/WIDESCREEN.md](docs/WIDESCREEN.md)).
+- **Both discs**: the USA one and the European one, kept side by side; with the European disc the
+  game is in Spanish, French, German or Italian.
+- **A launcher** to choose the disc, prepare the game and change its options, controls and Wii
+  Remote before playing.
+- **Comfort options**, all off at first so the game starts like the original: skip the start-up
+  screens, skip the opening once seen, pause in the background
+  ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Inside the game, F10 opens the menu.
 
-## Phase 0: map the game's functions
+### The launcher
 
-What you need: Python 3.11 or newer and your disc as an `.rvz` image (Dolphin's format).
+`Launcher.exe` (or `play.cmd`) opens it. You choose your disc, it prepares the game (extracts the
+disc, translates it and compiles it, once) and you play. *Change disc* switches between the USA
+and the European disc; once both are prepared, changing is instant. Everything it sets is also in
+the game's F10 menu ([launcher/README.md](launcher/README.md)).
 
-1. Install the tools' dependencies:
+| | |
+|---|---|
+| ![Ready to play](docs/images/launcher-ready-en.png) | ![Both discs](docs/images/launcher-discs-en.png) |
+| ![Options, with the European disc's language](docs/images/launcher-options-en.png) | ![Keys and controller buttons](docs/images/launcher-controls-en.png) |
 
-   ```sh
-   pip install -r requirements-dev.txt
-   ```
+![Pairing a real Wii Remote](docs/images/launcher-wii-en.png)
 
-2. Pull the system files out of your disc:
+### How to play
 
-   ```sh
-   python3 tools/extract_system_files.py "Trauma Center - Second Opinion (USA).rvz"
-   ```
+What you need: Windows on ARM (the package is built for it for now), Microsoft Edge WebView2 (it
+comes with Windows 10 and 11), your disc as an image (`.rvz`, `.iso`, `.wbfs`, `.wia` or `.ciso`)
+or as a folder extracted by Dolphin, and about 6 GB free for each disc.
 
-   It writes `orig/RKDEEB/sys/boot.bin`, `main.dol` and `fst.bin`. Nothing in `orig/` is ever
-   committed. The European disc works too and lands in `orig/RKDP01/`.
+1. Get the package: the newest run of the
+   [Windows ARM64 package](https://github.com/RodoLy/TraumaCenterSORecomp/actions/workflows/package-windows-arm64.yml)
+   workflow, *Artifacts*, `TraumaCenterSO-windows-arm64.zip` (you need to be signed in to GitHub).
+2. Unzip it to a short folder, like `C:\TCSO` (the build makes long file names), not one that
+   OneDrive keeps in sync.
+3. Open `play.cmd`, choose your disc, wait for the first preparation (several minutes) and press
+   *Play*.
 
-3. Check the disc:
+Settings, saves and logs are in `UserData\`. If the game stops, the window says why; please report
+that message with the newest file in `UserData\Logs` (the launcher's *Open the newest log*).
 
-   ```sh
-   python3 tools/check_disc.py
-   ```
+### How it is made
 
-   It should end with `OK: this is the target binary.`
+- **The function map** ([docs/FUNCTION_MAP.md](docs/FUNCTION_MAP.md)): `config/RKDEEB/symbols.txt`
+  names and sizes every function of the game, with the Nintendo SDK's named by signature. The
+  European disc's map is matched against it ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)).
+- **The native runtime** ([docs/NATIVE_RUNTIME.md](docs/NATIVE_RUNTIME.md)): WiiCompiled runs the
+  translated game and replaces the hardware with native code. `wiicompiled/` tells it where this
+  game keeps what it looks for, and `patches/wiicompiled/` adds what this game needs: the waits,
+  the mouse controls, the widescreen, the second disc, the launcher's switch.
+- **The package**: a GitHub workflow builds the runtime once, and `packaging/windows/play.ps1`
+  builds the game on the player's computer from their disc.
+- **The plan** and what comes next: [docs/PLAN.md](docs/PLAN.md).
 
-4. Build the function map:
+#### Working on it
 
-   ```sh
-   python3 tools/analyze.py
-   ```
+What you need: Python 3.11 or newer and your disc.
 
-   It writes `config/RKDEEB/symbols.txt`, the single list of function names and sizes that every
-   other tool reads. Then name the Nintendo SDK functions with Dolphin's signature database
-   (`Sys/totaldb.dsy` in your Dolphin folder):
+```sh
+pip install -r requirements-dev.txt
+python3 tools/extract_system_files.py "Trauma Center - Second Opinion (USA).rvz"   # writes orig/RKDEEB/sys/
+python3 tools/check_disc.py                                                        # "OK: this is the target binary."
+python3 -m pytest                                                                  # needs no game data
+```
 
-   ```sh
-   python3 tools/sdk_signatures.py --database path/to/totaldb.dsy --apply
-   ```
+`orig/` is never committed. Many tests also check the address tables against your own `main.dol`
+when `TC_SO_DOL` (and `TC_SO_EUROPE_DOL`) point at it, and against a WiiCompiled clone with
+`TC_SO_WIICOMPILED`.
 
-   What came out of it is in [docs/FUNCTION_MAP.md](docs/FUNCTION_MAP.md).
+### Thanks
 
-5. Run the tests at any time with `python3 -m pytest`. They build tiny DOL files by hand, so they
-   need no game data.
-
-## Thanks
-
-- [WiiCompiled](https://github.com/patchzyy/wiicompiled) and
-  [ModernGekko](https://github.com/ExpansionPak/ModernGekko-Template) with DolRecomp, the
-  recompilation tools this port is built on.
-- [aurora](https://github.com/encounter/aurora) and [decomp-toolkit](https://github.com/encounter/decomp-toolkit).
+- [WiiCompiled](https://github.com/patchzyy/wiicompiled), the recompiler and runtime this port is
+  built on, and [aurora](https://github.com/encounter/aurora), its graphics.
+- [decomp-toolkit](https://github.com/encounter/decomp-toolkit), and Dolphin's signature database
+  for the SDK's names.
+- The launcher's fonts: Noto Serif Display, Michroma and Barlow Semi Condensed (SIL Open Font
+  License).
 - Atlus, for the game. This is an unofficial fan project, not affiliated with or endorsed by
   Atlus, Sega or Nintendo.
 
-## License
+### License
 
 GPL-3.0 (see [LICENSE](LICENSE)). The license covers this repository's code only; it grants
-nothing for the game.
+nothing for the game. The screenshots show the game running on this port, from the author's own
+disc.
+
+---
+
+## Español
+
+Un port nativo para PC de *Trauma Center: Second Opinion* (Wii) por recompilación estática: el
+código PowerPC del juego se traduce a C++ y se compila para tu computadora, sin emulador, sobre el
+runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mismo camino que el
+[port de *Harvest Moon: Animal Parade*](https://github.com/RodoLy/HarvestMoonAnimalParadeRecomp).
+
+> **Versiones de prueba.** El juego arranca, llega a la pantalla de título y se juegan sus
+> operaciones y su historia en Windows en ARM. Puede tener detalles; los reportes con el registro
+> más nuevo son bienvenidos.
+
+**Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
+Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
+alemán e italiano ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)). El paquete compila el juego en
+tu computadora a partir de él.
+
+### Qué tiene
+
+- **Nativo**: todo el juego corre como un programa de Windows, a 60 cuadros por segundo como en el
+  Wii.
+- **Se juega con el mouse**: el mouse es el puntero del Wii Remote. Eliges cómo se juega: solo con
+  el mouse (clic en una herramienta para elegirla, como el stylus del DS), mouse y teclas, o mouse
+  y control ([docs/STYLUS_MODE.md](docs/STYLUS_MODE.md)).
+- **Un Wii Remote real** también sirve, emparejado desde el launcher, y entonces juega solo él.
+- **Pantalla ancha**: las operaciones llenan una pantalla ancha, también las ultrapanorámicas, y
+  muestran más a los lados; las escenas dibujadas se quedan en 4:3 con barras, o con zoom o
+  estiradas si lo prefieres ([docs/WIDESCREEN.md](docs/WIDESCREEN.md)).
+- **Los dos discos**: el de EE. UU. y el europeo, uno junto al otro; con el europeo el juego está en
+  español, francés, alemán o italiano.
+- **Un launcher** para elegir el disco, preparar el juego y cambiar sus opciones, controles y Wii
+  Remote antes de jugar.
+- **Opciones de comodidad**, todas apagadas al principio para que el juego arranque como el
+  original: saltar las pantallas del inicio, saltar la apertura ya vista, pausar en segundo plano
+  ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Dentro del juego, F10 abre el menú.
+
+### El launcher
+
+Lo abre `Launcher.exe` (o `play.cmd`). Eliges tu disco, prepara el juego (extrae el disco, lo
+traduce y lo compila, una sola vez) y juegas. *Cambiar de disco* pasa del disco de EE. UU. al
+europeo y al revés; cuando los dos están preparados, cambiar es instantáneo. Todo lo que ajusta
+también está en el menú F10 del juego ([launcher/README.md](launcher/README.md)).
+
+| | |
+|---|---|
+| ![Listo para jugar](docs/images/launcher-ready-es.png) | ![Los dos discos](docs/images/launcher-discs-es.png) |
+| ![Opciones, con el idioma del disco europeo](docs/images/launcher-options-es.png) | ![Teclas y botones del control](docs/images/launcher-controls-es.png) |
+
+![Emparejando un Wii Remote real](docs/images/launcher-wii-es.png)
+
+### Cómo jugar
+
+Qué necesitas: Windows en ARM (por ahora el paquete se compila para él), Microsoft Edge WebView2
+(viene con Windows 10 y 11), tu disco como imagen (`.rvz`, `.iso`, `.wbfs`, `.wia` o `.ciso`) o
+como carpeta extraída con Dolphin, y unos 6 GB libres por disco.
+
+1. Descarga el paquete: la ejecución más nueva del workflow
+   [Windows ARM64 package](https://github.com/RodoLy/TraumaCenterSORecomp/actions/workflows/package-windows-arm64.yml),
+   *Artifacts*, `TraumaCenterSO-windows-arm64.zip` (hay que tener sesión en GitHub).
+2. Descomprímelo en una carpeta corta, como `C:\TCSO` (la compilación crea nombres de archivo
+   largos), que no sea una que OneDrive sincroniza.
+3. Abre `play.cmd`, elige tu disco, espera la primera preparación (varios minutos) y presiona
+   *Jugar*.
+
+La configuración, las partidas y los registros están en `UserData\`. Si el juego se detiene, la
+ventana dice por qué; reporta ese mensaje con el archivo más nuevo de `UserData\Logs` (*Abrir el
+registro más nuevo* en el launcher).
+
+### Cómo está hecho
+
+- **El mapa de funciones** ([docs/FUNCTION_MAP.md](docs/FUNCTION_MAP.md)):
+  `config/RKDEEB/symbols.txt` nombra y mide cada función del juego, con las del SDK de Nintendo
+  nombradas por firma. El mapa del disco europeo se empareja con él
+  ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)).
+- **El runtime nativo** ([docs/NATIVE_RUNTIME.md](docs/NATIVE_RUNTIME.md)): WiiCompiled corre el
+  juego traducido y reemplaza el hardware con código nativo. `wiicompiled/` le dice dónde guarda
+  este juego lo que busca, y `patches/wiicompiled/` agrega lo que este juego necesita: las esperas,
+  los controles con mouse, la pantalla ancha, el segundo disco, el interruptor del launcher.
+- **El paquete**: un workflow de GitHub compila el runtime una vez, y
+  `packaging/windows/play.ps1` compila el juego en la computadora de quien juega, desde su disco.
+- **El plan** y lo que sigue: [docs/PLAN.md](docs/PLAN.md).
+
+#### Para trabajar en él
+
+Qué necesitas: Python 3.11 o más nuevo y tu disco.
+
+```sh
+pip install -r requirements-dev.txt
+python3 tools/extract_system_files.py "Trauma Center - Second Opinion (USA).rvz"   # escribe orig/RKDEEB/sys/
+python3 tools/check_disc.py                                                        # "OK: this is the target binary."
+python3 -m pytest                                                                  # no necesita datos del juego
+```
+
+`orig/` nunca se sube. Muchas pruebas también revisan las tablas de direcciones contra tu propio
+`main.dol` cuando `TC_SO_DOL` (y `TC_SO_EUROPE_DOL`) apuntan a él, y contra un clon de WiiCompiled
+con `TC_SO_WIICOMPILED`.
+
+### Gracias
+
+- [WiiCompiled](https://github.com/patchzyy/wiicompiled), el recompilador y runtime sobre el que
+  está hecho este port, y [aurora](https://github.com/encounter/aurora), sus gráficos.
+- [decomp-toolkit](https://github.com/encounter/decomp-toolkit), y la base de firmas de Dolphin
+  para los nombres del SDK.
+- Las fuentes del launcher: Noto Serif Display, Michroma y Barlow Semi Condensed (SIL Open Font
+  License).
+- Atlus, por el juego. Este es un proyecto de fans no oficial, sin relación con Atlus, Sega ni
+  Nintendo ni respaldado por ellas.
+
+### Licencia
+
+GPL-3.0 (ver [LICENSE](LICENSE)). La licencia cubre solo el código de este repositorio; no otorga
+nada sobre el juego. Las capturas muestran el juego corriendo en este port, desde el disco propio
+del autor.
