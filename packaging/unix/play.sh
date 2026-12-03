@@ -315,8 +315,12 @@ configure_arguments() {
         # fetched when the package was made), so nothing is downloaded.
         local architecture dependency name
         architecture=$(uname -m)
+        # aurora's threads (lib/thread.hpp) are std::jthread with std::stop_token, which Apple's
+        # libc++ keeps behind its experimental switch. Both are only headers there (they use the
+        # atomic waits of macOS 11 and newer), so turning the switch on is all they need.
         printf '%s\n' "-DCMAKE_OSX_ARCHITECTURES=$architecture" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
             "-DCMAKE_OSX_SYSROOT=$(xcrun --show-sdk-path)" -DAURORA_SDL3_PROVIDER=vendor \
+            -DCMAKE_CXX_FLAGS=-D_LIBCPP_ENABLE_EXPERIMENTAL \
             "-DMKW_X86_CPU_PROFILE=$cpu_profile" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
         for dependency in "$workspace/Dependencies"/*; do
             [ -d "$dependency" ] || continue
@@ -375,8 +379,9 @@ if [ "$check_package" = 1 ]; then
     check_build=$(mktemp -d)/build
     run_configure "$check_build" -DMKW_BUILD_PRODUCTS=OFF
     if [ "$system" = Darwin ]; then
+        # -k 0: Ninja goes on past a failure, so one check shows every file that does not compile.
         "$cmake" --build "$check_build" --parallel "$global_jobs" --target mkw_macos_native_compile \
-            aurora_core aurora_gx aurora_vi aurora_pad aurora_si aurora_mtx
+            aurora_core aurora_gx aurora_vi aurora_pad aurora_si aurora_mtx -- -k 0
     fi
     rm -rf "$(dirname "$check_build")"
     echo "The package configures on this computer. / El paquete se configura en esta computadora."
