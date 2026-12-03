@@ -17,6 +17,9 @@
 // A disc image dropped on the window makes WebView2 open the file; that is caught here and taken as
 // the disc chosen (OnNavigationStarting).
 //
+// For RecompLauncher it also runs without a window: --prepare --game=<disc image> prepares the game
+// and --play starts it (PrepareWithoutWindow).
+//
 // With "Open the game directly" on ([launcher] skip_launcher in Config.toml), the window stays
 // hidden while the game is checked and started; it shows when the game needs preparing, when that
 // fails, or when Shift is held as the launcher opens.
@@ -720,6 +723,19 @@ void ReadProgressLine(const std::wstring& line, int& stage, double& fraction) {
     }
 }
 
+// play.ps1 stops with "error: <message>" (its trap); Windows PowerShell's own form is
+// "<path>\play.ps1 : <message>". The message, or "" for any other line.
+std::wstring ScriptError(const std::wstring& line) {
+    if (line.rfind(L"error: ", 0) == 0) return Trim(line.substr(7));
+    const auto at = line.find(L"play.ps1 : ");
+    return at == std::wstring::npos ? std::wstring() : Trim(line.substr(at + 11));
+}
+
+// The lines PowerShell adds under an error ("At line:1 char:1", "+ CategoryInfo ...").
+bool IsPowerShellNoise(const std::wstring& line) {
+    return line.rfind(L"At ", 0) == 0 || line.rfind(L"+ ", 0) == 0 || line.rfind(L"    + ", 0) == 0;
+}
+
 void SendProgress(int stage, double fraction) {
     std::wostringstream json;
     json << L"{\"type\":\"progress\",\"stage\":" << stage << L",\"fraction\":" << fraction << L"}";
@@ -801,11 +817,11 @@ void StartPreparation(bool startGameAfter, const std::wstring& arguments) {
                     SendProgress(stage, fraction);
                 }
                 if (showSteps && (stage != oldStage || fraction - oldFraction > 0.004)) SendProgress(stage, fraction);
-                // An error from the script: "play.ps1 : <message>" or the message on its own line.
-                if (line.find(L"play.ps1 :") == 0) {
+                // Where the script stopped: its own message, or the last line it printed.
+                if (const std::wstring message = ScriptError(line); !message.empty()) {
                     std::lock_guard lock(g_prep.errorLock);
-                    g_prep.error = Trim(line.substr(10));
-                } else if (line.find(L"At ") != 0 && line.find(L"+ ") != 0 && line.find(L"    + ") != 0) {
+                    g_prep.error = message;
+                } else if (!IsPowerShellNoise(line)) {
                     lastLine = line;
                 }
             }
@@ -865,6 +881,168 @@ void StartGame() {
         CloseHandle(process.hProcess);
         DestroyWindow(g_window);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Without a window, for RecompLauncher's Easy Setup (docs/RECOMPLAUNCHER.md): RecompLauncher asks for
+// the player's disc and runs the setup step, then on Play starts the game.
+//   Launcher.exe --prepare --game=<disc image>  prepares the game, like the Prepare button, printing
+//                                               "progress <0 to 1> <text>" lines as it goes
+//   Launcher.exe --prepare                      the same for the disc chosen before (after an update)
+//   Launcher.exe --play                         starts the prepared game and waits until it closes
+// Game\prepared.txt marks a finished preparation: it goes when one starts, and comes back when one
+// ends well. Without these arguments the launcher opens its window, as always.
+//
+// Sin ventana, para RecompLauncher: --prepare prepara el juego del disco que se le da y va diciendo
+// cuánto falta; --play abre el juego preparado y espera a que se cierre.
+
+fs::path PreparedMark() { return Root() / L"Game" / L"prepared.txt"; }
+
+// What RecompLauncher reads: this program's output, or, run by hand from a command prompt, that prompt.
+class ConsoleOutput {
+public:
+    ConsoleOutput() {
+        handle_ = GetStdHandle(STD_OUTPUT_HANDLE);
+        if ((handle_ == nullptr || handle_ == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) {
+            handle_ = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        }
+    }
+    void Line(const std::wstring& text) const {
+        if (handle_ == nullptr || handle_ == INVALID_HANDLE_VALUE) return;
+        const std::string bytes = Utf8(text) + "\n";  // UTF-8, as RecompLauncher reads it
+        DWORD written = 0;
+        WriteFile(handle_, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+    }
+
+private:
+    HANDLE handle_ = nullptr;
+};
+
+// The whole preparation as one number from 0 to 1: extracting the image, translating, then
+// compiling, which takes most of the time.
+double OverallProgress(int stage, double fraction) {
+    static const double kStart[] = {0.0, 0.1, 0.2};
+    static const double kSize[] = {0.1, 0.1, 0.8};
+    return std::clamp(kStart[stage] + kSize[stage] * fraction, 0.0, 1.0);
+}
+
+std::wstring ProgressLine(double overall, int stage) {
+    static const wchar_t* const kText[] = {L"Extracting the disc image", L"Translating the game", L"Compiling the game"};
+    wchar_t number[16];
+    swprintf(number, std::size(number), L"%.3f", overall);
+    return std::wstring(L"progress ") + number + L" " + kText[stage];
+}
+
+int PrepareWithoutWindow(const std::wstring& disc) {
+    const ConsoleOutput out;
+    std::error_code ignored;
+    fs::remove(PreparedMark(), ignored);
+    const std::wstring arguments = disc.empty() ? CurrentDiscArgument() : L"-Disc \"" + disc + L"\"";
+    if (arguments.empty()) {
+        out.Line(L"wrong-input game Choose your disc image of Trauma Center: Second Opinion, USA or Europe.");
+        return 2;
+    }
+    out.Line(L"progress 0 Checking the game");
+
+    std::wstring command = L"powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" +
+                           (Root() / L"play.ps1").wstring() + L"\" -NoStart " + arguments;
+    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
+    HANDLE readEnd = nullptr, writeEnd = nullptr;
+    CreatePipe(&readEnd, &writeEnd, &inherit, 0);
+    SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW startup{sizeof(startup)};
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdOutput = writeEnd;
+    startup.hStdError = writeEnd;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION process{};
+    // A job, so that the compiler goes too when RecompLauncher cancels the step and ends this program.
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    const BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED,
+                                        nullptr, Root().c_str(), &startup, &process);
+    CloseHandle(writeEnd);
+    if (!started) {
+        CloseHandle(readEnd);
+        out.Line(L"Windows PowerShell could not be started.");
+        return 1;
+    }
+    AssignProcessToJobObject(job, process.hProcess);
+    ResumeThread(process.hThread);
+    CloseHandle(process.hThread);
+
+    int stage = 0;
+    double fraction = 0, shown = 0;
+    bool alreadyBuilt = false;
+    std::wstring error, lastLine;
+    std::string pending;
+    char buffer[4096];
+    DWORD read = 0;
+    while (ReadFile(readEnd, buffer, sizeof(buffer), &read, nullptr) && read) {
+        pending.append(buffer, read);
+        size_t end;
+        while ((end = pending.find_first_of("\r\n")) != std::string::npos) {
+            // Windows PowerShell writes to a pipe in the console's code page.
+            const std::wstring line = Trim(Wide(pending.substr(0, end), CP_OEMCP));
+            pending.erase(0, end + 1);
+            if (line.empty()) continue;
+            out.Line(line);  // everything, for the full log RecompLauncher keeps
+            if (line.find(L"== The game for this disc is current") != std::wstring::npos) alreadyBuilt = true;
+            if (const std::wstring message = ScriptError(line); !message.empty()) error = message;
+            else if (!IsPowerShellNoise(line)) lastLine = line;
+            const int oldStage = stage;
+            ReadProgressLine(line, stage, fraction);
+            const double overall = OverallProgress(stage, fraction);
+            if (stage != oldStage || overall - shown >= 0.01) {
+                shown = overall;
+                out.Line(ProgressLine(overall, stage));
+            }
+        }
+    }
+    CloseHandle(readEnd);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hProcess);
+    CloseHandle(job);
+
+    if (exitCode == 0) {
+        const DiscKind* current = DiscList::Load().Current();
+        WriteText(PreparedMark(), (current ? Utf8(current->id) : std::string()) + "\r\n");
+        out.Line(alreadyBuilt ? L"progress 1 Already built" : L"progress 1 Ready to play");
+        return 0;
+    }
+    if (error.empty()) error = lastLine;
+    // Not a disc of this game, or not a disc image at all: RecompLauncher asks for the disc again.
+    if (error.rfind(L"This disc is ", 0) == 0 || error.find(L"is not a disc image") != std::wstring::npos ||
+        error.find(L"does not exist") != std::wstring::npos) {
+        out.Line(L"wrong-input game " + error);
+    } else {
+        out.Line(error.empty() ? std::wstring(L"The preparation stopped.") : error);
+    }
+    return exitCode == 0 ? 1 : static_cast<int>(exitCode);
+}
+
+// The game's exit code, or -1 when no game is prepared yet (then the launcher's window opens).
+int PlayWithoutWindow() {
+    const DiscKind* current = DiscList::Load().Current();
+    if (!current || !IsBuilt(*current)) return -1;
+    const fs::path exe = GameExe(*current);
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + exe.wstring() + L"\"";
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, exe.parent_path().c_str(), &startup,
+                        &process)) {
+        return -1;
+    }
+    CloseHandle(process.hThread);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exitCode = 0;
+    GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hProcess);
+    return static_cast<int>(exitCode);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1302,6 +1480,25 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     WriteFirstConfig();
     WriteFirstKeyboard();
     ReadOldDisc();
+
+    // RecompLauncher's setup step and Play (see PrepareWithoutWindow).
+    int argumentCount = 0;
+    wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
+    bool prepare = false, play = false;
+    std::wstring disc;
+    for (int i = 1; i < argumentCount; ++i) {
+        const std::wstring argument = arguments[i];
+        if (argument == L"--prepare") prepare = true;
+        else if (argument == L"--play") play = true;
+        else if (argument.rfind(L"--game=", 0) == 0) disc = argument.substr(7);
+        else if (argument == L"--game" && i + 1 < argumentCount) disc = arguments[++i];
+    }
+    LocalFree(arguments);
+    if (prepare) return PrepareWithoutWindow(disc);
+    if (play) {
+        const int exitCode = PlayWithoutWindow();
+        if (exitCode >= 0) return exitCode;
+    }
 
     // A package unzipped only in part (an unzip stopped halfway) has this program but not its page.
     if (!fs::exists(Root() / L"Launcher" / L"index.html")) {
