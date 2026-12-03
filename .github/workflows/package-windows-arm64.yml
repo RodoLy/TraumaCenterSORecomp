@@ -238,6 +238,10 @@ jobs:
             if ($errors) { throw "$script does not parse: $($errors -join '; ')" }
           }
 
+          # RecompLauncher reads this file; a missing comma would leave the game out of it.
+          try { Get-Content -Raw -Encoding UTF8 (Join-Path $env:PACKAGE 'recomplauncher.json') | ConvertFrom-Json | Out-Null }
+          catch { throw "recomplauncher.json is not valid JSON: $($_.Exception.Message)" }
+
           # A made-up disc of another game: the script must load its helpers, find the disc and
           # stop at the disc check, before anything is translated.
           $fake = 'C:\fake-disc'
