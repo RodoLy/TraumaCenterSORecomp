@@ -388,6 +388,36 @@ if [ "$check_package" = 1 ]; then
     exit 0
 fi
 
+# ------------------------------------------------------------------ new versions
+
+# "0.1.10" is newer than "0.1.9": each part as a number.
+version_newer() {
+    awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); k = n > m ? n : m
+        for (i = 1; i <= k; i++) if ((x[i] + 0) != (y[i] + 0)) exit !((x[i] + 0) > (y[i] + 0)); exit 1 }'
+}
+
+# In a terminal, play.sh says when a newer version is out on GitHub (on Windows the launcher offers
+# to update; here the new package is unpacked over this folder). Not under RecompLauncher, which
+# updates the game itself, and not with "check_updates = false" under [launcher] in Config.toml.
+# Without internet nothing is said.
+tell_about_new_version() {
+    local here latest
+    { [ -t 1 ] && [ -z "${RECOMPLAUNCHER:-}" ] && command -v curl > /dev/null 2>&1; } || return 0
+    if grep -q '^[[:space:]]*check_updates[[:space:]]*=[[:space:]]*false' "$user_data/Config.toml" 2> /dev/null; then return 0; fi
+    here=$(sed 's/^v//' "$root/version.txt" 2> /dev/null | tr -d '[:space:]') || return 0
+    case "$here" in '' | *[!0-9.]*) return 0 ;; esac
+    latest=$(curl -fsSL --max-time 4 -H 'Accept: application/vnd.github+json' \
+        https://api.github.com/repos/RodoLy/TraumaCenterSORecomp/releases/latest 2> /dev/null |
+        grep -o '"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}[0-9.]*"' | head -n 1 | sed 's/.*"v\{0,1\}\([0-9.]*\)"$/\1/') || return 0
+    if [ -n "$latest" ] && version_newer "$latest" "$here"; then
+        printf '\nv%s is out (this is v%s): https://github.com/RodoLy/TraumaCenterSORecomp/releases/latest\n' "$latest" "$here"
+        printf 'To update, unpack the new package over this folder; UserData stays.\n'
+        printf 'Ya salió la v%s (esta es la v%s). Para actualizar, desempaca el paquete nuevo encima de esta carpeta; UserData se queda.\n\n' "$latest" "$here"
+    fi
+}
+
+if [ "$prepare" = 0 ] && [ "$play_only" = 0 ]; then tell_about_new_version; fi
+
 # ------------------------------------------------------------------ the disc
 
 mkdir -p "$user_data"

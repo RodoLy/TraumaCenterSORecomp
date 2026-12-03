@@ -38,6 +38,9 @@ How to play
 
 ./play.sh --help lists the rest (--rebuild builds everything again).
 
+New versions: ./play.sh says in the terminal when one is out. To update, unpack the new
+package over this folder: UserData (settings, saves) stays, and the game is built again once.
+
 Controls (the mouse is the Wii Remote's pointer)
 -------------------------------------------------
 Mouse only, like the DS stylus: left click is A (hold it to grab, like A+B), right click is B,
@@ -97,6 +100,10 @@ Cómo jugar
    ./play.sh --id RKDEEB o --id RKDP01 regresa a uno que ya usaste.
 
 ./play.sh --help muestra lo demás (--rebuild compila todo otra vez).
+
+Versiones nuevas: ./play.sh avisa en la terminal cuando sale una. Para actualizar, desempaca el
+paquete nuevo encima de esta carpeta: UserData (ajustes, partidas) se queda, y el juego se
+compila otra vez una sola vez.
 
 Controles (el mouse es el puntero del Wii Remote)
 --------------------------------------------------
