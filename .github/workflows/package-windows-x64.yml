@@ -328,6 +328,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'nodtool does not start.' }
           Remove-Item (Join-Path $env:PACKAGE 'UserData') -Recurse -Force -ErrorAction SilentlyContinue
 
+      # A disc dropped on the launcher's window, through WebView2's own drag and drop, the way a
+      # player drops one from Explorer (tools/test_launcher_drop.py): a text file brings the "not a
+      # disc" line and a made-up .iso starts a preparation. On a copy of what the launcher needs, so
+      # the package stays as it is. Here only: the launcher is the same program on both processors.
+      - name: Drop a disc on the launcher
+        shell: pwsh
+        run: |
+          $copy = 'C:\launcher-drop-test'
+          if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path "$copy\BuildWorkspace", "$copy\Toolkit" | Out-Null
+          foreach ($file in 'Launcher.exe', 'play.ps1', 'play.cmd', 'version.txt', 'build.txt', 'portable.txt') {
+            Copy-Item (Join-Path $env:PACKAGE $file) $copy
+          }
+          Copy-Item (Join-Path $env:PACKAGE 'Launcher') "$copy\Launcher" -Recurse
+          Copy-Item (Join-Path $env:PACKAGE 'BuildWorkspace\NativeBuildFlags.ps1') "$copy\BuildWorkspace"
+          Copy-Item (Join-Path $env:PACKAGE 'Toolkit\nodtool.exe') "$copy\Toolkit"
+          python -m pip install --disable-pip-version-check websocket-client
+          # WebView2 opens its DevTools port for Launcher.exe (the test script also asks through
+          # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; this is the same thing as a policy).
+          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          Set-ItemProperty -Path $policy -Name 'Launcher.exe' -Value '--remote-debugging-port=9333'
+          python tools/test_launcher_drop.py $copy
+          if ($LASTEXITCODE -ne 0) { throw 'Dropping a disc on the launcher did not work.' }
+
       # Named as RecompLauncher looks for it: the version, the system and the processor.
       - name: Zip the package
         run: |
