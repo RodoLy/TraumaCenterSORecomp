@@ -318,7 +318,7 @@
     {
       "id": "hold_to_skip_text",
       "label": "Hold - for fast text",
-      "help": "The game's fast text works while the - button is held, instead of each press turning it on or off. The key or button of - is in the controls."
+      "help": "While - is held over the text, each box shows whole and goes on to the next by itself, and it stops when you let go, as in the later games. The key or button of - is changed in the controls.",
       "group": "Story",
       "choices": [
         {
