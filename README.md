@@ -111,8 +111,9 @@ keys* (the pointer is still the mouse there):
 | Healing Touch: hold Z and B and draw a star | Hold the right click and draw | Hold Left Shift and Q and draw with the mouse |
 
 A wrist only turns so far: to turn something more, let go, take it again and keep turning. R, F, Z
-and X do nothing else, and if the controller settings use one of them, it keeps doing what was set
-there. More on each control in [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
+and X do nothing else, and they are changed in the launcher, *Controls > Motions*; if the controller
+settings use one of them for something else, it keeps doing that. More on each control in
+[docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 
 ### The launcher
 
@@ -319,8 +320,9 @@ teclas* (ahí el puntero sigue siendo el mouse):
 | Healing Touch: mantener Z y B y dibujar una estrella | Mantén el clic derecho y dibuja | Mantén Shift izquierdo y Q y dibuja con el mouse |
 
 Una muñeca solo gira hasta cierto punto: para girar algo más, suéltalo, tómalo otra vez y sigue
-girando. R, F, Z y X no hacen nada más, y si los ajustes del control usan alguna, sigue haciendo lo
-que se le puso ahí. Más sobre cada control en [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
+girando. R, F, Z y X no hacen nada más, y se cambian en el launcher, *Controles > Movimientos*; si los
+ajustes del control usan alguna para otra cosa, sigue haciendo eso. Más sobre cada control en
+[docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 
 ### El launcher
 
