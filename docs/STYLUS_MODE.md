@@ -38,7 +38,7 @@ muestra el juego (cuando estén los textos).
 | Pinzas (agarrar) | Apretar A y B a la vez, como pellizcando | Mantener el clic: a la décima de segundo se suma B | Hecho, por probar |
 | Healing Touch | Mantener Z y B y dibujar una estrella | Mantener el clic derecho y dibujar la estrella (a los 0.3 s se suma Z) | Hecho, por probar |
 | Desfibrilador | Empujar el Wii Remote y el Nunchuk hacia la pantalla; luego B y Z cuando el medidor llega al nivel | Los dos botones apretados y el mouse movido hacia adelante colocan las paletas (se simula el empujón); luego mantener el clic derecho descarga (B + Z) | Hecho, por probar en el juego |
-| Girar fragmentos de hueso | Girar el Wii Remote en la mano | Mantener el clic izquierdo sobre el fragmento y girar la rueda: 15° por paso, hasta 80° a cada lado; al soltar, el control vuelve a quedar derecho | Hecho, por probar en el juego |
+| Girar fragmentos de hueso | Girar el Wii Remote en la mano | Mantener el clic izquierdo sobre el fragmento y girar la rueda: 15° por paso, hasta 80° a cada lado; al soltar, el control vuelve a quedar derecho. Con el teclado, Z y X lo giran a 120° por segundo, si los ajustes del control no usan esas teclas | Hecho, por probar en el juego |
 | Empujar o jalar hacia la pantalla | Acercar o alejar el Wii Remote | Rueda del mouse | Por hacer, falta ver qué operaciones lo piden |
 | Pausa | Botón + | Botón lateral del mouse, o Esc | Hecho (botón lateral) |
 | Menús, diálogos | Apuntar y A | Clic | Hecho |
@@ -64,7 +64,9 @@ a un Wii Remote con Nunchuk. El modo stylus solo cambia **qué** le manda al jue
   la rueda gira el Wii Remote emulado en la mano mientras el clic izquierdo sostiene el fragmento:
   la cámara ve las dos luces de la barra girar al revés alrededor de su centro (así el puntero no se
   mueve) y en el acelerómetro la gravedad pasa de Z a X, como en el Wii Remote emulado de Dolphin.
-  Se gira hasta 80° a cada lado, a 360° por segundo, y vuelve a quedar derecho al soltar.
+  Se gira hasta 80° a cada lado, a 360° por segundo, y vuelve a quedar derecho al soltar. Z y X
+  lo giran también (a 120° por segundo); una tecla que los ajustes del control usen para otra cosa
+  no gira nada, así que el teclado juega igual que antes.
 - **Puntero exacto:** el puntero se calcula sobre la imagen 4:3 y no sobre toda la ventana. La
   corrección fina sale de comparar en el registro la posición que se manda con la que calcula el juego.
 
@@ -148,7 +150,7 @@ shows (once the texts are in).
 | Forceps (grab) | Press A and B together, a pinch | Hold the click: after a tenth of a second B joins A | Done, to be tested |
 | Healing Touch | Hold Z and B and draw a star | Hold the right button and draw the star (after 0.3 s Z joins B) | Done, to be tested |
 | Defibrillator | Push the Wii Remote and Nunchuk toward the screen, then B and Z when the gauge reaches the mark | Both buttons held and the mouse moved forward place the paddles (the push is faked); then holding the right click shocks (B + Z) | Done, to be tried in the game |
-| Turn bone fragments | Turn the Wii Remote in the hand | Hold the left click on the fragment and turn the wheel: 15° a notch, up to 80° each way; let go and the remote is straight again | Done, to be tried in the game |
+| Turn bone fragments | Turn the Wii Remote in the hand | Hold the left click on the fragment and turn the wheel: 15° a notch, up to 80° each way; let go and the remote is straight again. On the keyboard, Z and X turn it 120° a second, if the controller settings do not use those keys | Done, to be tried in the game |
 | Push or pull toward the screen | Move the Wii Remote closer or farther | Mouse wheel | To do, still to see which operations ask for it |
 | Pause | + button | Mouse side button, or Esc | Done (side button) |
 | Menus, dialogue | Point and A | Click | Done |
@@ -174,7 +176,9 @@ the mouse into a Wii Remote with a Nunchuk. Stylus mode only changes **what** it
   the wheel turns the emulated Wii Remote in the hand while the left click holds the fragment: the
   camera sees the sensor bar's two lights turn the other way round its middle (so the pointer stays
   put) and on the accelerometer gravity moves from Z to X, as with Dolphin's emulated remote. It
-  turns up to 80° each way, at 360° a second, and is straight again when let go.
+  turns up to 80° each way, at 360° a second, and is straight again when let go. Z and X turn it
+  too (120° a second); a key the controller settings use for anything else turns nothing, so the
+  keyboard plays as before.
 - **Exact pointer:** the pointer is computed over the 4:3 picture, not the whole window. The fine
   correction comes from comparing, in the log, the position sent with the one the game works out.
 

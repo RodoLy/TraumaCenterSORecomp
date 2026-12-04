@@ -89,7 +89,7 @@ How each tool is used:
 | Bandage | Click the closed wound |
 | Healing Touch | Hold the right click and draw a star |
 | Defibrillator | Hold both buttons and move the mouse forward to place the paddles, then hold the right click when the gauge reaches the mark |
-| Bone fragments | Hold the left click on a fragment and turn the mouse wheel to turn it. A wrist only turns so far: to turn it more, let go, take it again and keep turning |
+| Bone fragments | Hold the left click on a fragment and turn the mouse wheel to turn it (or hold Z or X; with *Mouse and keys*, Space also holds it). A wrist only turns so far: to turn it more, let go, take it again and keep turning |
 
 More on each control in [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 
@@ -276,7 +276,7 @@ Cómo se usa cada herramienta:
 | Venda | Haz clic en la herida ya cerrada |
 | Healing Touch | Mantén el clic derecho y dibuja una estrella |
 | Desfibrilador | Mantén los dos botones y mueve el mouse hacia adelante para colocar las paletas; luego mantén el clic derecho cuando el medidor llega a la marca |
-| Fragmentos de hueso | Mantén el clic izquierdo sobre un fragmento y gira la rueda del mouse para girarlo. Una muñeca solo gira hasta cierto punto: para girarlo más, suéltalo, tómalo otra vez y sigue girando |
+| Fragmentos de hueso | Mantén el clic izquierdo sobre un fragmento y gira la rueda del mouse para girarlo (o mantén Z o X; con *Mouse y teclas*, Espacio también lo sostiene). Una muñeca solo gira hasta cierto punto: para girarlo más, suéltalo, tómalo otra vez y sigue girando |
 
 Más sobre cada control en [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 

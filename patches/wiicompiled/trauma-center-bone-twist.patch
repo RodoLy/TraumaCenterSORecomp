@@ -15,10 +15,10 @@ index fac8658..6fbcc9b 100644
  // A GameCube pad as Aurora's PADRead and the runtime's input bindings give it.
 diff --git a/runtime/include/trauma_center_twist.h b/runtime/include/trauma_center_twist.h
 new file mode 100644
-index 0000000..5fc6025
+index 0000000..92b62a4
 --- /dev/null
 +++ b/runtime/include/trauma_center_twist.h
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,84 @@
 +#pragma once
 +
 +// Trauma Center: Second Opinion's bone fragments turned with the mouse wheel.
@@ -31,13 +31,17 @@ index 0000000..5fc6025
 +// EmulatedInput::twistDegrees into both the camera's lights and the accelerometer, as Dolphin's
 +// emulated remote does when it is turned.
 +//
++// On the keyboard, Z turns it counterclockwise and X clockwise while they are held, at
++// kKeyDegreesPerSecond; the controls leave a key out if the controller settings use it for something
++// else (bluetooth/emulated_remote_host.cpp), so they never change how the keys play.
++//
 +// A wrist turns only so far, so the remote stops at kMostDegrees each way; to turn a fragment more,
 +// it is let go, and as the hand turns back while nothing is held the remote goes back to straight,
 +// then it is taken again. The remote turns at kDegreesPerSecond toward where the wheel put it, so
 +// the game sees a turn and not a jump.
 +//
-+// Los fragmentos de hueso se giran con la rueda del mouse mientras el botón izquierdo los sostiene:
-+// el Wii Remote emulado se gira en la mano, como uno de verdad, y vuelve a quedar derecho al soltar.
++// Los fragmentos de hueso se giran con la rueda del mouse (o con Z y X) mientras se sostienen: el
++// Wii Remote emulado se gira en la mano, como uno de verdad, y vuelve a quedar derecho al soltar.
 +
 +#include <algorithm>
 +#include <atomic>
@@ -50,6 +54,8 @@ index 0000000..5fc6025
 +// is left to the accelerometer.
 +constexpr float kMostDegrees = 80.0f;
 +constexpr float kDegreesPerSecond = 360.0f;
++// Z or X held turns this much a second: slower than the wheel, to stop at the right angle.
++constexpr float kKeyDegreesPerSecond = 120.0f;
 +
 +// Wheel notches turned since the controls were last read: forward is positive. The settings overlay
 +// adds them as SDL reports them (on the thread that pumps events) and the controls take them.
@@ -66,17 +72,22 @@ index 0000000..5fc6025
 +class Twist {
 +public:
 +    // Every sample of the controls: the wheel's notches since the last one (forward turns the remote
-+    // clockwise, as the player sees it from behind), whether a fragment is held, and the time in
-+    // microseconds. Gives how far the remote is turned now, in degrees, clockwise positive.
-+    float Update(float notches, bool holding, uint64_t nowUs) {
++    // clockwise, as the player sees it from behind), the keys held (-1 Z, +1 X, 0 none or both),
++    // whether a fragment is held, and the time in microseconds. Gives how far the remote is turned
++    // now, in degrees, clockwise positive.
++    float Update(float notches, float keys, bool holding, uint64_t nowUs) {
++        const float seconds =
++            std::min(m_lastUs == 0 || nowUs < m_lastUs ? 0.0f : static_cast<float>(nowUs - m_lastUs) / 1e6f, 0.1f);
++        m_lastUs = nowUs;
 +        if (holding) {
-+            m_target = std::clamp(m_target + notches * kDegreesPerNotch, -kMostDegrees, kMostDegrees);
++            const float turn = notches * kDegreesPerNotch + keys * kKeyDegreesPerSecond * seconds;
++            m_target = std::clamp(m_target + turn, -kMostDegrees, kMostDegrees);
++            // Held keys turn the remote as they go, not ahead of it.
++            if (keys != 0.0f && notches == 0.0f) m_angle = m_target;
 +        } else {
 +            m_target = 0.0f;
 +        }
-+        const float seconds = m_lastUs == 0 || nowUs < m_lastUs ? 0.0f : static_cast<float>(nowUs - m_lastUs) / 1e6f;
-+        m_lastUs = nowUs;
-+        const float step = kDegreesPerSecond * std::min(seconds, 0.1f);
++        const float step = kDegreesPerSecond * seconds;
 +        if (m_angle < m_target) {
 +            m_angle = std::min(m_angle + step, m_target);
 +        } else if (m_angle > m_target) {
@@ -160,7 +171,7 @@ index 18b2dc4..beaeb97 100644
      if (bytes == 12) {
          // Extended: three bytes a dot, with its size.
 diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
-index 4d3d71f..0711017 100644
+index 4d3d71f..3211f4a 100644
 --- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 +++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 @@ -13,6 +13,7 @@
@@ -171,7 +182,42 @@ index 4d3d71f..0711017 100644
  #include "trauma_center_story.h"
  #include "wiimote_host.h"
  
-@@ -350,6 +351,8 @@ EmulatedInput ReadControls() {
+@@ -339,6 +340,34 @@ void ClickThroughText(EmulatedInput& input) {
+     }
+ }
+ 
++// Z and X turn a held bone fragment from the keyboard (trauma_center_twist.h): -1 Z, +1 X. A key
++// the controller settings use for anything, on any port, is left out, so the keys play as before.
++bool KeyIsFree(SDL_Scancode code) {
++    for (u32 port = 0; port < PAD_CHANMAX; ++port) {
++        u32 count = 0;
++        if (const PADKeyButtonBinding* buttons = PADGetKeyButtonBindings(port, &count)) {
++            for (u32 i = 0; i < count; ++i) {
++                if (buttons[i].scancode == code) return false;
++            }
++        }
++        count = 0;
++        if (const PADKeyAxisBinding* axes = PADGetKeyAxisBindings(port, &count)) {
++            for (u32 i = 0; i < count; ++i) {
++                if (axes[i].scancode == code) return false;
++            }
++        }
++    }
++    return true;
++}
++
++float TwistKeys() {
++    const bool* keys = SDL_GetKeyboardState(nullptr);
++    float turn = 0.0f;
++    if (keys[SDL_SCANCODE_Z] && KeyIsFree(SDL_SCANCODE_Z)) turn -= 1.0f;
++    if (keys[SDL_SCANCODE_X] && KeyIsFree(SDL_SCANCODE_X)) turn += 1.0f;
++    return turn;
++}
++
+ } // namespace TraumaCenterMouse
+ 
+ EmulatedInput ReadControls() {
+@@ -350,6 +379,8 @@ EmulatedInput ReadControls() {
      if (TraumaCenterMouse::IsRunning()) {
          TraumaCenterMouse::KeepDiagonalOnRelease(input);
      }
@@ -180,14 +226,17 @@ index 4d3d71f..0711017 100644
  
      float x = 0.0f;
      float y = 0.0f;
-@@ -383,6 +386,10 @@ EmulatedInput ReadControls() {
+@@ -383,6 +414,13 @@ EmulatedInput ReadControls() {
                  left = false;
                  right = false;
              }
-+            // The wheel turns the remote in the hand while the left button holds a bone fragment, and
-+            // it goes back to straight when the button lets go (trauma_center_twist.h).
++            // The wheel, or Z and X, turn the remote in the hand while a bone fragment is held (the
++            // left button, or Space with the keyboard), and it goes back to straight when it is let go
++            // (trauma_center_twist.h).
++            const bool holding = left || (CurrentControlMode() == ControlMode::MouseKeys &&
++                                          SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_SPACE]);
 +            static TraumaCenterTwist::Twist s_twist;
-+            input.twistDegrees = s_twist.Update(notches, left, NowUs());
++            input.twistDegrees = s_twist.Update(notches, TraumaCenterMouse::TwistKeys(), holding, NowUs());
              TraumaCenterMouse::AimAtPicture(gameX, gameY, input);
              leftIsTool = TraumaCenterMouse::PushToolStick(left, onPicture, gameX, gameY, input);
          }
@@ -217,7 +266,7 @@ index 841546c..b0bceda 100644
  }
  
 diff --git a/runtime/tests/emulated_remote_tests.cpp b/runtime/tests/emulated_remote_tests.cpp
-index 1feab83..d00cd3e 100644
+index 1feab83..90f353f 100644
 --- a/runtime/tests/emulated_remote_tests.cpp
 +++ b/runtime/tests/emulated_remote_tests.cpp
 @@ -3,8 +3,10 @@
@@ -231,7 +280,7 @@ index 1feab83..d00cd3e 100644
  #include <vector>
  
  namespace {
-@@ -225,6 +227,63 @@ void TestNearerSpreadsTheLights() {
+@@ -225,6 +227,77 @@ void TestNearerSpreadsTheLights() {
      CHECK(apart(1.0f) == 300);
  }
  
@@ -274,16 +323,16 @@ index 1feab83..d00cd3e 100644
 +void TestTheWheelTurnsTheRemote() {
 +    TraumaCenterTwist::Twist twist;
 +    uint64_t t = 1000000;
-+    CHECK(twist.Update(0.0f, false, t) == 0.0f);
-+    CHECK(twist.Update(2.0f, false, t += 10000) == 0.0f);  // nothing held: the wheel does nothing
-+    CHECK(twist.Update(2.0f, true, t += 10000) == 3.6f);   // 30 to go, 360 a second
-+    CHECK(twist.Update(0.0f, true, t += 100000) == 30.0f);
-+    CHECK(twist.Update(-1.0f, true, t += 100000) == 15.0f);  // backward turns back
-+    CHECK(twist.Update(20.0f, true, t += 100000) == 51.0f);  // a tenth of a second turns 36 at most
-+    CHECK(twist.Update(0.0f, true, t += 100000) == 80.0f);   // no further than a wrist turns
-+    CHECK(twist.Update(0.0f, false, t += 100000) == 44.0f);  // let go: back toward straight
-+    CHECK(twist.Update(0.0f, false, t += 100000) == 8.0f);
-+    CHECK(twist.Update(0.0f, false, t += 100000) == 0.0f);
++    CHECK(twist.Update(0.0f, 0.0f, false, t) == 0.0f);
++    CHECK(twist.Update(2.0f, 0.0f, false, t += 10000) == 0.0f);  // nothing held: the wheel does nothing
++    CHECK(twist.Update(2.0f, 0.0f, true, t += 10000) == 3.6f);   // 30 to go, 360 a second
++    CHECK(twist.Update(0.0f, 0.0f, true, t += 100000) == 30.0f);
++    CHECK(twist.Update(-1.0f, 0.0f, true, t += 100000) == 15.0f);  // backward turns back
++    CHECK(twist.Update(20.0f, 0.0f, true, t += 100000) == 51.0f);  // a tenth of a second turns 36 at most
++    CHECK(twist.Update(0.0f, 0.0f, true, t += 100000) == 80.0f);   // no further than a wrist turns
++    CHECK(twist.Update(0.0f, 0.0f, false, t += 100000) == 44.0f);  // let go: back toward straight
++    CHECK(twist.Update(0.0f, 0.0f, false, t += 100000) == 8.0f);
++    CHECK(twist.Update(0.0f, 0.0f, false, t += 100000) == 0.0f);
 +
 +    // Notches add up between two reads of the controls.
 +    TraumaCenterTwist::AddWheel(1.0f);
@@ -292,15 +341,30 @@ index 1feab83..d00cd3e 100644
 +    CHECK(TraumaCenterTwist::TakeWheel() == 0.0f);
 +}
 +
++// Z and X held: the remote turns 120 degrees a second, as far as a wrist turns, and only while a
++// fragment is held.
++void TestTheKeysTurnTheRemote() {
++    TraumaCenterTwist::Twist twist;
++    uint64_t t = 2000000;
++    CHECK(twist.Update(0.0f, 0.0f, true, t) == 0.0f);
++    CHECK(twist.Update(0.0f, 1.0f, false, t += 100000) == 0.0f);  // X with nothing held
++    CHECK(std::abs(twist.Update(0.0f, 1.0f, true, t += 100000) - 12.0f) < 0.01f);  // X: clockwise
++    CHECK(std::abs(twist.Update(0.0f, -1.0f, true, t += 50000) - 6.0f) < 0.01f);   // Z: back
++    for (int i = 0; i < 20; ++i) twist.Update(0.0f, -1.0f, true, t += 100000);
++    CHECK(twist.Update(0.0f, -1.0f, true, t += 100000) == -80.0f);
++    CHECK(twist.Update(0.0f, 0.0f, false, t += 100000) == -44.0f);  // let go: back toward straight
++}
++
  // The gesture: both mouse buttons held and the mouse moved forward.
  void TestTheMouseGesturePushesOnce() {
      using TraumaCenterPush::Gesture;
-@@ -283,6 +342,8 @@ int main() {
+@@ -283,6 +356,9 @@ int main() {
      TestAPushReadsOnBothAccelerometers();
      TestNearerSpreadsTheLights();
      TestTheMouseGesturePushesOnce();
 +    TestATwistTurnsGravityAndTheLights();
 +    TestTheWheelTurnsTheRemote();
++    TestTheKeysTurnTheRemote();
      if (g_failures != 0) {
          std::fprintf(stderr, "%d check(s) failed\n", g_failures);
          return 1;
