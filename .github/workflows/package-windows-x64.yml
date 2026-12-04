@@ -345,6 +345,14 @@ jobs:
           Copy-Item (Join-Path $env:PACKAGE 'BuildWorkspace\NativeBuildFlags.ps1') "$copy\BuildWorkspace"
           Copy-Item (Join-Path $env:PACKAGE 'Toolkit\nodtool.exe') "$copy\Toolkit"
           python -m pip install --disable-pip-version-check websocket-client
+          # The runner has Edge but not always the WebView2 Runtime, which every player's Windows 10
+          # and 11 has; without it the launcher only shows a message box.
+          $runtimeKey = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          if (-not (Get-ItemProperty -Path $runtimeKey -Name pv -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\webview2-setup.exe"
+            Start-Process "$env:RUNNER_TEMP\webview2-setup.exe" -ArgumentList '/silent', '/install' -Wait
+          }
+          Write-Host "WebView2 Runtime: $((Get-ItemProperty -Path $runtimeKey -Name pv -ErrorAction SilentlyContinue).pv)"
           # WebView2 opens its DevTools port for Launcher.exe (the test script also asks through
           # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; this is the same thing as a policy).
           $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'

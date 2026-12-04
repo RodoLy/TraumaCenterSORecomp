@@ -144,6 +144,14 @@ def main(argv: list[str]) -> int:
         return 0
     except Exception as error:  # noqa: BLE001 - every failure is the test's answer
         print(f"Dropping a disc on the launcher failed: {error}", file=sys.stderr)
+        # What there is to see: whether the launcher still runs, whether WebView2 started its
+        # processes, and what listens on the port.
+        print(f"  Launcher.exe {'exited with ' + str(launcher.poll()) if launcher.poll() is not None else 'still runs'}",
+              file=sys.stderr)
+        for command in (["tasklist", "/FI", "IMAGENAME eq msedgewebview2.exe"], ["netstat", "-ano", "-p", "TCP"]):
+            output = subprocess.run(command, capture_output=True, text=True).stdout
+            lines = [line for line in output.splitlines() if "msedgewebview2" in line or f":{PORT}" in line]
+            print(f"  {' '.join(command[:1])}: " + ("; ".join(lines) if lines else "nothing"), file=sys.stderr)
         return 1
     finally:
         subprocess.run(["taskkill", "/PID", str(launcher.pid), "/T", "/F"], capture_output=True)
