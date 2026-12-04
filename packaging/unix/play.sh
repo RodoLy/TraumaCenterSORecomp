@@ -32,6 +32,10 @@ toolkit=$root/Toolkit
 workspace=$root/BuildWorkspace
 games=$root/Game
 user_data=$root/UserData
+# Everything this prints, the build tools' lines too, also goes to UserData/Logs/prepare.log until the
+# next time: when preparing fails, that file says why. The game's own log is another file.
+mkdir -p "$user_data/Logs"
+exec > >(tee "$user_data/Logs/prepare.log") 2>&1
 disc_list=$user_data/discs.txt
 extracted=$root/Disc
 prepared_mark=$games/prepared.txt
@@ -521,6 +525,17 @@ else
     shards=$generated/build_shards
     build=$workspace/native-build
     stamp=$generated/translated-from.txt
+    # What another version of the package translated and compiled is not built on: an update
+    # unpacked over the folder leaves them behind, and building on top of them failed ("Compiling
+    # failed" after updating, while a new folder with the same UserData built fine). So a
+    # translation and build made by another package (build.txt) start from nothing, as in a new
+    # folder, once per version. The extracted disc and UserData stay.
+    made_by=$workspace/built-by-package.txt
+    if { [ -e "$build" ] || [ -e "$generated" ]; } && { [ ! -f "$made_by" ] || [ "$(tr -d '[:space:]' < "$made_by")" != "$package_id" ]; }; then
+        echo "Another version built this before; starting the build from the beginning / Otra versión compiló esto antes; la compilación empieza de cero"
+        rm -rf "$build" "$generated"
+    fi
+    printf '%s\n' "$package_id" > "$made_by"
     # The stamp names the main.dol the translation came from and where the package is, so a new disc
     # or a moved package translates again.
     wanted_stamp="$dol_sha $workspace"

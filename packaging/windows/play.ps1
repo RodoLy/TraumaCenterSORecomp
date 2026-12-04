@@ -366,6 +366,25 @@ $shards = Join-Path $generated 'build_shards'
 $build = Join-Path $workspace 'native-build'
 $stamp = Join-Path $generated 'translated-from.txt'
 
+# What another version of the package translated and compiled is not built on: an update unzipped
+# over the folder (by the launcher or by hand) leaves them behind, and building on top of them failed
+# ("Compiling failed" after updating, while a new folder with the same UserData built fine). So a
+# translation and build made by another package (build.txt) start from nothing, as in a new folder,
+# once per version: an update already translates and compiles nearly everything again, since its
+# project files are newer. The extracted disc and UserData stay.
+# Lo que otra versión del paquete tradujo y compiló no se reutiliza: se empieza de cero una vez por
+# versión, como en una carpeta nueva, pero sin volver a extraer el disco ni tocar UserData.
+$madeBy = Join-Path $workspace 'built-by-package.txt'
+$madeByOther = ((Test-Path -LiteralPath $build) -or (Test-Path -LiteralPath $generated)) -and
+    (-not (Test-Path -LiteralPath $madeBy -PathType Leaf) -or (Get-Content -LiteralPath $madeBy -Raw).Trim() -ne $packageId)
+if ($madeByOther) {
+    Write-Host 'Another version built this before; starting the build from the beginning / Otra versión compiló esto antes; la compilación empieza de cero'
+    foreach ($old in $build, $generated) {
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+    }
+}
+Set-Content -LiteralPath $madeBy -Value $packageId -Encoding UTF8
+
 # The same three knobs as WiiCompiled's LocalBuild.ps1: a translated file takes about half a GB in
 # clang, so the compile jobs are capped by memory as well as by processors.
 $memoryGiB = [math]::Max(1, [math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB))
