@@ -59,6 +59,13 @@ jobs:
           python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$env:RUNNER_TEMP\old.zip" 'C:\installed-launcher'
           $second = (Get-ChildItem 'C:\installed-launcher' -Directory | Select-Object -First 1).FullName
           "INSTALLED_LAUNCHER=$second" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          # The launcher offers a new version on its Play screen, so this copy looks played: a disc
+          # chosen (UserData\discs.txt) and its game built (only a stand-in file, never started).
+          New-Item -ItemType Directory -Force -Path "$second\UserData", "$second\Game\USA" | Out-Null
+          Set-Content 'C:\made-up-disc.rvz' 'not a game'
+          Set-Content "$second\UserData\discs.txt" "current = RKDEEB`r`nRKDEEB = C:\made-up-disc.rvz"
+          Copy-Item "$second\Launcher.exe" "$second\Game\USA\TraumaCenterSO.exe"
+          Set-Content "$second\Game\USA\built-from.txt" "RKDEEB $((Get-Content "$second\build.txt" -Raw).Trim())"
 
       # As a player does: the launcher offers the new version, its button is pressed, the launcher
       # closes, update.ps1 puts the package in place and opens it again (tools/test_update_with_launcher.py).
