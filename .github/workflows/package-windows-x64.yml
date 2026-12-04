@@ -353,11 +353,6 @@ jobs:
             Start-Process "$env:RUNNER_TEMP\webview2-setup.exe" -ArgumentList '/silent', '/install' -Wait
           }
           Write-Host "WebView2 Runtime: $((Get-ItemProperty -Path $runtimeKey -Name pv -ErrorAction SilentlyContinue).pv)"
-          # WebView2 opens its DevTools port for Launcher.exe (the test script also asks through
-          # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; this is the same thing as a policy).
-          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Path $policy -Force | Out-Null
-          Set-ItemProperty -Path $policy -Name 'Launcher.exe' -Value '--remote-debugging-port=9333'
           python tools/test_launcher_drop.py $copy
           if ($LASTEXITCODE -ne 0) { throw 'Dropping a disc on the launcher did not work.' }
 

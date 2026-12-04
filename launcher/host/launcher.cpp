@@ -1557,9 +1557,65 @@ void ResizePage() {
     g_controller->put_Bounds(bounds);
 }
 
+// WebView2's own loader adds WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS to the command line of the browser
+// it starts; OpenWebView2Loader does not, so the launcher passes the variable on itself, as these
+// options. The package workflow opens WebView2's DevTools port that way to drop files on the page
+// (tools/test_launcher_drop.py); a player never sets it.
+class BrowserArguments final : public ICoreWebView2EnvironmentOptions {
+public:
+    explicit BrowserArguments(std::wstring arguments) : arguments_(std::move(arguments)) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        // Only this first version of the options: a newer one asked for has methods this lacks.
+        static const IID kOptionsIid = {0x2fde08a8, 0x1e9a, 0x4766, {0x8c, 0x05, 0x95, 0xa9, 0xce, 0xb9, 0xd1, 0xc5}};
+        if (!IsEqualIID(riid, IID_IUnknown) && !IsEqualIID(riid, kOptionsIid)) {
+            *object = nullptr;
+            return E_NOINTERFACE;
+        }
+        *object = this;
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = --references_;
+        if (left == 0) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* value) override { return Copy(arguments_, value); }
+    HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR value) override {
+        arguments_ = value ? value : L"";
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* value) override { return Copy(L"", value); }
+    HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) override { return S_OK; }
+    // The oldest runtime the launcher works with: WebView2's first release.
+    HRESULT STDMETHODCALLTYPE get_TargetCompatibleBrowserVersion(LPWSTR* value) override { return Copy(L"86.0.616.0", value); }
+    HRESULT STDMETHODCALLTYPE put_TargetCompatibleBrowserVersion(LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_AllowSingleSignOnUsingOSPrimaryAccount(BOOL* allow) override {
+        *allow = FALSE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE put_AllowSingleSignOnUsingOSPrimaryAccount(BOOL) override { return S_OK; }
+
+private:
+    static HRESULT Copy(const std::wstring& text, LPWSTR* value) {
+        const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+        *value = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+        if (!*value) return E_OUTOFMEMORY;
+        std::memcpy(*value, text.c_str(), bytes);
+        return S_OK;
+    }
+    std::wstring arguments_;
+    std::atomic<ULONG> references_{1};
+};
+
 void CreatePage() {
     const std::wstring dataFolder = (UserData() / L"Cache" / L"Launcher").wstring();
-    const HRESULT result = CreateCoreWebView2EnvironmentWithOptions(nullptr, dataFolder.c_str(), nullptr,
+    BrowserArguments* options = nullptr;
+    wchar_t arguments[1024];
+    const DWORD length = GetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", arguments, 1024);
+    if (length > 0 && length < 1024) options = new BrowserArguments(arguments);
+    const HRESULT result = CreateCoreWebView2EnvironmentWithOptions(nullptr, dataFolder.c_str(), options,
         new Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, HRESULT, ICoreWebView2Environment*>(
             [](HRESULT error, ICoreWebView2Environment* environment) -> HRESULT {
                 if (FAILED(error) || !environment) return error;
@@ -1610,6 +1666,7 @@ void CreatePage() {
                             return S_OK;
                         }));
             }));
+    if (options) options->Release();
     if (FAILED(result)) {
         // No WebView2 runtime: it comes with Windows 11 and current Windows 10; older ones need it.
         ShowLauncher();

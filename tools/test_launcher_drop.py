@@ -5,7 +5,8 @@ to the program, which reads its path (launcher/host/launcher.cpp, DroppedFilePat
 disc; any other file gets the "That file is not a Trauma Center: Second Opinion disc" line. Left to
 WebView2, a dropped .iso used to open Edge's download window instead (issue reported on Reddit).
 
-This starts Launcher.exe with WebView2's DevTools port open, and through it drops two files on the
+This starts Launcher.exe with WebView2's DevTools port open (WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+which the launcher passes on to WebView2), and through it drops two files on the
 middle of the window with Input.dispatchDragEvent, which goes through the same drag and drop as the
 mouse: a text file, which must bring the "not a disc" line, and a made-up .iso, which must start a
 preparation (it then fails, as the image is not a real disc, and that is expected). The page must stay
