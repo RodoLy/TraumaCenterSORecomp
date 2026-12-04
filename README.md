@@ -25,7 +25,8 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > [!IMPORTANT]
 > **The defibrillator with the mouse.** In episode 1-8 the game's tutorial still says to push the
 > Wii Remote and the Nunchuk toward the screen. With the mouse, **hold both buttons and move the
-> mouse forward** to place the paddles, then hold the right click when the gauge reaches the mark.
+> mouse forward** to place the paddles, then hold the right click when the gauge reaches the mark
+> (with *Mouse and keys*, Left Shift and Q held together shock too).
 >
 > **Bone fragments with the mouse or keys.** Their tutorial still says to turn the Wii Remote. Hold
 > the left click on a fragment (or Space with *Mouse and keys*) and **turn the mouse wheel, or hold Z
@@ -93,7 +94,7 @@ How each tool is used:
 | Magnifier | Click the area to look closer |
 | Bandage | Click the closed wound |
 | Healing Touch | Hold the right click and draw a star |
-| Defibrillator | Hold both buttons and move the mouse forward to place the paddles, then hold the right click when the gauge reaches the mark |
+| Defibrillator | Hold both buttons and move the mouse forward to place the paddles, then hold the right click when the gauge reaches the mark (with *Mouse and keys*, Left Shift and Q held together shock too) |
 | Bone fragments | Hold the left click on a fragment and turn the mouse wheel to turn it (or hold Z or X; with *Mouse and keys*, Space also holds it). A wrist only turns so far: to turn it more, let go, take it again and keep turning |
 
 More on each control in [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
@@ -217,7 +218,8 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 > **El desfibrilador con el mouse.** En el episodio 1-8 el tutorial del juego todavía dice que
 > empujes el Wii Remote y el Nunchuk hacia la pantalla. Con el mouse, **mantén los dos botones y
 > mueve el mouse hacia adelante** para colocar las paletas; luego mantén el clic derecho cuando el
-> medidor llega a la marca.
+> medidor llega a la marca (con *Mouse y teclas*, Shift izquierdo y Q juntos también dan la
+> descarga).
 >
 > **Fragmentos de hueso con el mouse o las teclas.** Su tutorial todavía dice que gires el Wii
 > Remote. Mantén el clic izquierdo sobre un fragmento (o Espacio con *Mouse y teclas*) y **gira la
@@ -286,7 +288,7 @@ Cómo se usa cada herramienta:
 | Lupa | Haz clic en la zona para verla de cerca |
 | Venda | Haz clic en la herida ya cerrada |
 | Healing Touch | Mantén el clic derecho y dibuja una estrella |
-| Desfibrilador | Mantén los dos botones y mueve el mouse hacia adelante para colocar las paletas; luego mantén el clic derecho cuando el medidor llega a la marca |
+| Desfibrilador | Mantén los dos botones y mueve el mouse hacia adelante para colocar las paletas; luego mantén el clic derecho cuando el medidor llega a la marca (con *Mouse y teclas*, Shift izquierdo y Q juntos también dan la descarga) |
 | Fragmentos de hueso | Mantén el clic izquierdo sobre un fragmento y gira la rueda del mouse para girarlo (o mantén Z o X; con *Mouse y teclas*, Espacio también lo sostiene). Una muñeca solo gira hasta cierto punto: para girarlo más, suéltalo, tómalo otra vez y sigue girando |
 
 Más sobre cada control en [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
