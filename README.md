@@ -22,6 +22,12 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > Windows on ARM. The Windows x64, Linux and macOS packages are new and not tried on those systems
 > yet. Expect rough edges; reports with the newest log are welcome.
 
+> [!IMPORTANT]
+> **The defibrillator with the mouse.** In episode 1-8 the game's tutorial still says to push the
+> Wii Remote and the Nunchuk toward the screen. With the mouse, **hold both buttons and move the
+> mouse forward** to place the paddles, then hold the right click when the gauge reaches the mark.
+> The tutorial's new line comes in the next version.
+
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
 (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
 German and Italian ([docs/EUROPEAN_DISC.md](docs/EUROPEAN_DISC.md)). The package builds the game on
@@ -201,6 +207,12 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 > operaciones y su historia en Windows en ARM. Los paquetes de Windows x64, Linux y macOS son nuevos
 > y todavía no se prueban en esos sistemas. Puede tener detalles; los reportes con el registro más
 > nuevo son bienvenidos.
+
+> [!IMPORTANT]
+> **El desfibrilador con el mouse.** En el episodio 1-8 el tutorial del juego todavía dice que
+> empujes el Wii Remote y el Nunchuk hacia la pantalla. Con el mouse, **mantén los dos botones y
+> mueve el mouse hacia adelante** para colocar las paletas; luego mantén el clic derecho cuando el
+> medidor llega a la marca. La línea nueva del tutorial llega en la próxima versión.
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
