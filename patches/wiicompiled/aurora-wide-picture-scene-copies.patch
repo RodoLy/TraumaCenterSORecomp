@@ -1,0 +1,145 @@
+diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
+--- a/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -178,6 +178,7 @@ void copy_tex(const void* dest, GXBool clear, u32 copyControl) noexcept {
+   current.width = g_gxState.texCopyDstWidth;
+   current.height = g_gxState.texCopyDstHeight;
+   current.pixelFormat = g_gxState.pixelFmt;
++  current.wholeWidth = tex_copy_takes_whole_width();
+ 
+   const auto clearColor = clear && g_gxState.colorUpdate;
+   const auto clearAlpha = clear && g_gxState.alphaUpdate && efb_has_alpha(g_gxState.pixelFmt);
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -483,6 +483,23 @@ static float read_position_component(const u8* data, GXCompType type, u8 frac, b
+   }
+ }
+ 
++// Whether the draw being submitted reads a texture copied from the frame's whole width: the scene
++// drawn back from a copy of itself.
++static bool draws_whole_width_copy() noexcept {
++  const auto& state = g_gxState;
++  for (u8 i = 0; i < state.numTevStages && i < MaxTevStages; ++i) {
++    const GXTexMapID map = state.tevStages[i].texMapId;
++    if (map == GX_TEXMAP_NULL || static_cast<size_t>(map) >= state.loadedTextures.size()) {
++      continue;
++    }
++    const auto copy = state.copyTextures.find(state.loadedTextures[map].data);
++    if (copy != state.copyTextures.end() && copy->second && copy->second.wholeWidth) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ // Wide picture draws the game's 4:3 frame in the middle of a wider one (see wide_picture_factor).
+ // That suits what a game draws flat on the screen - a clock, a text box - but not a draw that covers
+ // the whole frame: a fade to black, or the scene drawn back from a copy, has to reach the sides too.
+@@ -524,6 +541,20 @@ static bool ortho_draw_fills_width(const u8* vertices, u16 vtxCount, u32 vtxStri
+     coversPicture = fifo::flat_frame_shape() == AURORA_WIDE_SHAPE_ZOOM;
+     return true;
+   }
++  // The scene drawn back from a copy of the whole frame, which is as wide as the frame: it is laid
++  // over the frame as it is, neither kept in the middle nor enlarged, however far its pieces reach.
++  // An effect that waves the picture (Trauma Center has one) may draw it in pieces moved sideways; a
++  // piece that starts a little in from an edge is still a piece of the whole frame. Kept in the
++  // middle it would show the scene smaller than the one the pointer aims at, and enlarged, bigger.
++  if (draws_whole_width_copy()) {
++    static int s_reported = 0;
++    if (s_reported < 30) {
++      ++s_reported;
++      Log.info("wide picture: flat draw of {} vertices draws the scene back from a copy of the whole frame",
++               vtxCount);
++    }
++    return true;
++  }
+   // A game that keeps its pictures' shape draws its bands a little past the edges (a line that runs
+   // to 1.2); such a band still spans the picture.
+   const float farthest = keepShapes ? 2.f : 1.1f;
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -272,15 +272,26 @@ void set_wide_picture(float gameAspect) noexcept {
+   sPendingWideAspect.store(gameAspect > 0.f ? gameAspect : 0.f, std::memory_order_release);
+ }
+ 
++bool tex_copy_takes_whole_width() noexcept {
++  const auto [fbWidth, fbHeight] = logical_fb_size();
++  return fbWidth != 0 &&
++         static_cast<float>(g_gxState.texCopySrc.width) >= static_cast<float>(fbWidth) * WidePictureFullWidth;
++}
++
+ float wide_picture_factor() noexcept {
+   const float gameAspect = g_gxState.wideGameAspect;
+   if (!(gameAspect > 0.f) || gfx::is_offscreen()) {
+     return 1.f;
+   }
+-  // Until the frame has made as many texture copies as the one before, what is drawn is most likely
+-  // something the game will read back as a texture - the shadow under a character is drawn into a
+-  // corner of the frame and copied from there - and has to land where the game expects it.
+-  if (g_gxState.texCopiesThisFrame < g_gxState.texCopiesLastFrame) {
++  // Until the frame has made as many copies of part of it as the one before, what is drawn is most
++  // likely something the game will read back as a texture - the shadow under a character is drawn
++  // into a corner of the frame and copied from there - and has to land where the game expects it.
++  // A copy of the whole width is not counted: what comes before it is the scene itself, which the
++  // game reads back to draw again over the frame, so it stays wide. Counted, a copy of the scene made
++  // every frame (Trauma Center makes one for an effect that waves the picture) left every frame but
++  // the first drawn as if it were not wide: the flat drawings in the scene (the marks, the tool)
++  // spread out to the sides, away from where the pointer aims.
++  if (g_gxState.partialTexCopiesThisFrame < g_gxState.partialTexCopiesLastFrame) {
+     return 1.f;
+   }
+   const auto [fbWidth, fbHeight] = vi::configured_fb_size();
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -332,6 +332,9 @@ struct GXState {
+     uint64_t producedFrame = 0;
+     // Frames in a row this copy has been produced; resets after a gap.
+     u32 consecutiveFrames = 0;
++    // Whether it was copied from the frame's whole width (tex_copy_takes_whole_width): the scene
++    // itself, which is as wide as the frame when wide picture is on.
++    bool wholeWidth = false;
+ 
+     operator bool() const noexcept { return handle.operator bool(); }
+   };
+@@ -420,6 +423,10 @@ struct GXState {
+   // A game draws what it reads back as a texture (a shadow, a blurred copy of the scene) before its
+   // last texture copy of the frame, and the picture shown on screen - its text, its clock - after.
+   u32 texCopiesThisFrame = 0;
++  // The ones among them taken from only part of the frame's width, this frame and the one before:
++  // something drawn in a corner to be read back (a shadow), not the scene (see wide_picture_factor).
++  u32 partialTexCopiesThisFrame = 0;
++  u32 partialTexCopiesLastFrame = 0;
+   // 3D models (perspective draws of more than a few vertices) drawn this frame and the one before;
+   // see picture_only_frame.
+   u32 meshDrawsThisFrame = 0;
+@@ -481,6 +488,9 @@ void set_wide_picture(float gameAspect) noexcept;
+ float wide_picture_factor() noexcept;
+ // The share of the frame's width a viewport, a scissor or a draw must span to count as the whole frame.
+ inline constexpr float WidePictureFullWidth = 0.97f;
++// Whether the texture copy about to be made takes the frame's whole width (its source rectangle spans
++// it): the scene itself, read back to be drawn again over the frame.
++bool tex_copy_takes_whole_width() noexcept;
+ namespace fifo {
+ // Whether pictures keep their shape in a wide frame (AuroraSetWidePictureStretchesBackgrounds off).
+ bool wide_picture_keeps_shapes() noexcept;
+diff --git a/lib/gx/regs.cpp b/lib/gx/regs.cpp
+--- a/lib/gx/regs.cpp
++++ b/lib/gx/regs.cpp
+@@ -298,9 +298,14 @@ void bp_efb_copy(u8, u32 value) noexcept {
+     remember_frame_shape();
+     g_gxState.texCopiesLastFrame = g_gxState.texCopiesThisFrame;
+     g_gxState.texCopiesThisFrame = 0;
++    g_gxState.partialTexCopiesLastFrame = g_gxState.partialTexCopiesThisFrame;
++    g_gxState.partialTexCopiesThisFrame = 0;
+   } else {
+     copy_tex(g_gxState.texCopyDest, clear, value);
+     ++g_gxState.texCopiesThisFrame;
++    if (!tex_copy_takes_whole_width()) {
++      ++g_gxState.partialTexCopiesThisFrame;
++    }
+   }
+   // Wide picture treats a flat draw differently once the frame's texture copies are done.
+   g_gxState.dirty |= DirtyUniform;

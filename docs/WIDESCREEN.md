@@ -33,6 +33,12 @@ Parches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) y
 - **Las franjas hechas de varios pedazos** (las rayas de arriba: extremo izquierdo, centro, extremo
   derecho): cada extremo se jala hasta la orilla de la pantalla y su otro lado se queda pegado al
   centro. Parche: `aurora-wide-picture-band-ends.patch`.
+- **La escena copiada para un efecto.** El juego copia la escena completa en un solo lugar (el efecto
+  que ondula la imagen) y la vuelve a dibujar encima. Esa copia ya es tan ancha como la pantalla, así
+  que se pone encima tal cual, sin encogerla al centro ni ampliarla, y lo que se dibuja antes de
+  copiarla se queda ancho como siempre. Antes, desde el segundo cuadro del efecto, lo plano de la
+  escena (las marcas, la herramienta) se abría hacia los lados y el puntero dejaba de coincidir con lo
+  que se veía (reportado con el Healing Touch del 2-1). Parche: `aurora-wide-picture-scene-copies.patch`.
 - **Todo lo demás** (números, hexágono de herramientas, enfermera, texto) se queda en 4:3, en su lugar.
 
 ### Cuadros sin modelos 3D (título, historia, menús, avisos)
@@ -92,6 +98,12 @@ Patches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) and
 - **Bands built from several pieces** (the stripes at the top: left end, middle, right end): each end
   is pulled out to the frame's edge while its other side stays against the middle.
   Patch: `aurora-wide-picture-band-ends.patch`.
+- **The scene copied for an effect.** The game copies the whole scene in one place (the effect that
+  waves the picture) and draws it again over the frame. That copy is already as wide as the frame, so
+  it is laid over it as it is, neither shrunk to the middle nor enlarged, and what is drawn before the
+  copy stays wide as usual. Before, from the effect's second frame on, the flat parts of the scene (the
+  marks, the tool) spread out to the sides and the pointer no longer matched what was shown (reported
+  with the Healing Touch in 2-1). Patch: `aurora-wide-picture-scene-copies.patch`.
 - **Everything else** (numbers, the tool hexagon, the nurse, the text) stays 4:3, in place.
 
 ### Frames without 3D models (title, story, menus, notices)
