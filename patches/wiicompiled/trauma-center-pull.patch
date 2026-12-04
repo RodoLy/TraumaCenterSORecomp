@@ -1,8 +1,8 @@
 diff --git a/runtime/include/trauma_center_push.h b/runtime/include/trauma_center_push.h
-index 06c7a06..d327bec 100644
+index 06c7a06..d4ba0cd 100644
 --- a/runtime/include/trauma_center_push.h
 +++ b/runtime/include/trauma_center_push.h
-@@ -15,16 +15,28 @@
+@@ -15,16 +15,33 @@
  // where it was when the second button went down, so moving the mouse forward does not move the
  // paddles. One push per press of both buttons.
  //
@@ -12,6 +12,11 @@ index 06c7a06..d327bec 100644
 +// held something for kGripBeforeUs before the right one went down, the gesture is a grip, and the
 +// left button stays A and B (only the right one is the gesture). Pressed together, as for the
 +// defibrillator, neither is.
++//
++// On the keyboard, R is the push and F the pull (bluetooth/emulated_remote_host.cpp, unless the
++// controller settings use those keys): pressing one starts it at once, and the remote stays near the
++// screen (or away from it) while it is held. They touch no button, so whatever Space or the left
++// button holds with the forceps stays held.
 +//
  // El desfibrilador con el mouse: con los dos botones apretados y el mouse movido hacia adelante, el
 -// Wii Remote y el Nunchuk emulados leen un empujón hacia la pantalla, como uno de verdad.
@@ -33,7 +38,7 @@ index 06c7a06..d327bec 100644
  // The push's two halves, and how hard: a firm push with the arms reads 2 to 3 g. The Nunchuk reads
  // up to about 2.5 g, so this stays under it on both.
  constexpr uint64_t kSpeedUpUs = 100000;
-@@ -32,43 +44,55 @@ constexpr uint64_t kStopUs = 100000;
+@@ -32,44 +49,63 @@ constexpr uint64_t kStopUs = 100000;
  constexpr float kPushG = 2.2f;
  
  struct Motion {
@@ -54,8 +59,14 @@ index 06c7a06..d327bec 100644
 -    Motion Update(bool bothHeld, float gameX, float gameY, uint64_t nowUs) {
 +    // Every sample of the controls: both mouse buttons held or not, whether the left one has been
 +    // holding something for kGripBeforeUs (looked at when the second button goes down), where the
-+    // mouse is on the picture (a smaller Y is further forward) and the time in microseconds.
-+    Motion Update(bool bothHeld, bool gripping, float gameX, float gameY, uint64_t nowUs) {
++    // mouse is on the picture (a smaller Y is further forward), the time in microseconds, and the
++    // keyboard's key held (1 R, the push; -1 F, the pull; 0 neither).
++    Motion Update(bool bothHeld, bool gripping, float gameX, float gameY, uint64_t nowUs, float key = 0.0f) {
++        if (key != 0.0f && m_key == 0.0f) {
++            m_pushedUs = nowUs == 0 ? 1 : nowUs;
++            m_way = key;
++        }
++        m_key = key;
          if (bothHeld && !m_held) {
              m_aimX = gameX;
              m_aimY = gameY;
@@ -95,26 +106,46 @@ index 06c7a06..d327bec 100644
              const float done = static_cast<float>(since) / static_cast<float>(kSpeedUpUs + kStopUs);
 -            // The remote stays near the screen while the buttons are held, and goes back after.
 -            motion.nearer = bothHeld ? std::min(done, 1.0f) : 0.0f;
-+            // The remote stays near the screen (or away from it) while the buttons are held, and goes
-+            // back after.
-+            motion.nearer = bothHeld ? std::min(done, 1.0f) * m_way : 0.0f;
-             if (!bothHeld && since >= kSpeedUpUs + kStopUs) {
+-            if (!bothHeld && since >= kSpeedUpUs + kStopUs) {
++            // The remote stays near the screen (or away from it) while the buttons (or the key) are
++            // held, and goes back after.
++            const bool still = bothHeld || m_key != 0.0f;
++            motion.nearer = still ? std::min(done, 1.0f) * m_way : 0.0f;
++            if (!still && since >= kSpeedUpUs + kStopUs) {
                  m_pushedUs = 0;
              }
-@@ -78,6 +102,8 @@ public:
+         }
+@@ -78,6 +114,9 @@ public:
  
  private:
      bool m_held = false;
 +    bool m_grip = false;
 +    float m_way = 1.0f;  // 1 a push toward the screen, -1 a pull toward the player
++    float m_key = 0.0f;  // the key held last time
      float m_aimX = 0.0f;
      float m_aimY = 0.0f;
      uint64_t m_pushedUs = 0;  // when this press's push started; 0 before it
 diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
-index 3211f4a..e906473 100644
+index 3211f4a..490d630 100644
 --- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 +++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
-@@ -402,16 +402,26 @@ EmulatedInput ReadControls() {
+@@ -360,6 +360,15 @@ bool KeyIsFree(SDL_Scancode code) {
+     return true;
+ }
+ 
++// R pushes toward the screen and F pulls toward the player (trauma_center_push.h): 1 R, -1 F.
++float PushKeys() {
++    const bool* keys = SDL_GetKeyboardState(nullptr);
++    float way = 0.0f;
++    if (keys[SDL_SCANCODE_R] && KeyIsFree(SDL_SCANCODE_R)) way += 1.0f;
++    if (keys[SDL_SCANCODE_F] && KeyIsFree(SDL_SCANCODE_F)) way -= 1.0f;
++    return way;
++}
++
+ float TwistKeys() {
+     const bool* keys = SDL_GetKeyboardState(nullptr);
+     float turn = 0.0f;
+@@ -402,16 +411,27 @@ EmulatedInput ReadControls() {
              float gameY = 0.0f;
              const bool onPicture = TraumaCenterMouse::ToGamePicture(x, y, width, height, gameX, gameY);
              // Both buttons held and the mouse moved forward: the defibrillator's push toward the
@@ -134,7 +165,8 @@ index 3211f4a..e906473 100644
 +            const bool gripping = s_leftSinceUs != 0 && now - s_leftSinceUs >= TraumaCenterPush::kGripBeforeUs;
              static TraumaCenterPush::Gesture s_push;
 -            const TraumaCenterPush::Motion push = s_push.Update(left && right, gameX, gameY, NowUs());
-+            const TraumaCenterPush::Motion push = s_push.Update(left && right, gripping, gameX, gameY, now);
++            const TraumaCenterPush::Motion push =
++                s_push.Update(left && right, gripping, gameX, gameY, now, TraumaCenterMouse::PushKeys());
              input.pushG = push.pushG;
              input.nearer = push.nearer;
              if (push.gesture) {
@@ -146,10 +178,10 @@ index 3211f4a..e906473 100644
              }
              // The wheel, or Z and X, turn the remote in the hand while a bone fragment is held (the
 diff --git a/runtime/tests/emulated_remote_tests.cpp b/runtime/tests/emulated_remote_tests.cpp
-index 90f353f..db10d7e 100644
+index 90f353f..1343868 100644
 --- a/runtime/tests/emulated_remote_tests.cpp
 +++ b/runtime/tests/emulated_remote_tests.cpp
-@@ -227,6 +227,38 @@ void TestNearerSpreadsTheLights() {
+@@ -227,6 +227,63 @@ void TestNearerSpreadsTheLights() {
      CHECK(apart(1.0f) == 300);
  }
  
@@ -185,10 +217,35 @@ index 90f353f..db10d7e 100644
 +    CHECK(!m.grip);
 +}
 +
++// R and F: a push and a pull from the keyboard, at once, touching no button.
++void TestTheKeysPushAndPull() {
++    using TraumaCenterPush::Gesture;
++    using TraumaCenterPush::Motion;
++    Gesture gesture;
++    uint64_t t = 20000000;
++    Motion m = gesture.Update(false, false, 300.0f, 300.0f, t, 1.0f);  // R
++    CHECK(!m.gesture && m.pushG < -2.0f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 150000, 1.0f);
++    CHECK(m.pushG > 2.0f && m.nearer > 0.7f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 300000, 1.0f);  // still held: stays near
++    CHECK(m.pushG == 0.0f && m.nearer == 1.0f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 304000, 0.0f);  // let go
++    CHECK(m.nearer == 0.0f && m.pushG == 0.0f);
++
++    t += 1000000;
++    m = gesture.Update(false, false, 300.0f, 300.0f, t, -1.0f);  // F
++    CHECK(!m.gesture && m.pushG > 2.0f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 150000, -1.0f);
++    CHECK(m.pushG < -2.0f && m.nearer < -0.7f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 150000, -1.0f);  // held: no second pull
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 400000, -1.0f);
++    CHECK(m.pushG == 0.0f && m.nearer == -1.0f);
++}
++
  // A remote turned in the hand: gravity moves from Z to X, and the two lights turn round the camera's
  // middle the other way, so where they point stays put.
  void TestATwistTurnsGravityAndTheLights() {
-@@ -304,41 +336,41 @@ void TestTheMouseGesturePushesOnce() {
+@@ -304,41 +361,41 @@ void TestTheMouseGesturePushesOnce() {
      using TraumaCenterPush::Motion;
      Gesture gesture;
      uint64_t t = 5000000;
@@ -245,11 +302,12 @@ index 90f353f..db10d7e 100644
      CHECK(m.pushG == 0.0f);
  }
  
-@@ -356,6 +388,7 @@ int main() {
+@@ -356,6 +413,8 @@ int main() {
      TestAPushReadsOnBothAccelerometers();
      TestNearerSpreadsTheLights();
      TestTheMouseGesturePushesOnce();
 +    TestTheMouseGesturePulls();
++    TestTheKeysPushAndPull();
      TestATwistTurnsGravityAndTheLights();
      TestTheWheelTurnsTheRemote();
      TestTheKeysTurnTheRemote();

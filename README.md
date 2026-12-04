@@ -23,16 +23,10 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > yet. Expect rough edges; reports with the newest log are welcome.
 
 > [!IMPORTANT]
-> **The defibrillator with the mouse.** In episode 1-8 the game's tutorial still says to push the
-> Wii Remote and the Nunchuk toward the screen. With the mouse, **hold both buttons and move the
-> mouse forward** to place the paddles, then hold the right click when the gauge reaches the mark
-> (with *Mouse and keys*, Left Shift and Q held together shock too).
->
-> **Bone fragments with the mouse or keys.** Their tutorial still says to turn the Wii Remote. Hold
-> the left click on a fragment (or Space with *Mouse and keys*) and **turn the mouse wheel, or hold Z
-> or X**. To turn it more, let go, take it again and keep turning.
->
-> The tutorials' new lines come in a later version.
+> **The Wii's motions, with the mouse or the keyboard.** The game's tutorials still say to push,
+> turn or pull the Wii Remote: for the defibrillator (1-8), the bone fragments, and the bomb's screws
+> and plugs (3-6). Every one of those motions has a mouse way and a keyboard way, in the
+> [table of motions](#the-wiis-motions). The tutorials' new lines come in a later version.
 
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
 (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
@@ -94,11 +88,23 @@ How each tool is used:
 | Magnifier | Click the area to look closer |
 | Bandage | Click the closed wound |
 | Healing Touch | Hold the right click and draw a star |
-| Defibrillator | Hold both buttons and move the mouse forward to place the paddles, then hold the right click when the gauge reaches the mark (with *Mouse and keys*, Left Shift and Q held together shock too) |
-| Bomb plugs (3-6) | Hold the left click on the plug, then hold the right click too and move the mouse back (toward you) to pull it out |
-| Bone fragments | Hold the left click on a fragment and turn the mouse wheel to turn it (or hold Z or X; with *Mouse and keys*, Space also holds it). A wrist only turns so far: to turn it more, let go, take it again and keep turning |
 
-More on each control in [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
+#### The Wii's motions
+
+What the Wii does by moving the controllers, here with the mouse, or with the keys of *Mouse and
+keys* (the pointer is still the mouse there):
+
+| On the Wii | With the mouse | With the keyboard |
+|---|---|---|
+| Defibrillator (1-8): push the Wii Remote and Nunchuk toward the screen to place the paddles | Hold both buttons and move the mouse forward | R |
+| Defibrillator: B and Z when the gauge reaches the mark | Hold the right click | Left Shift and Q together |
+| Turn the Wii Remote in the hand: bone fragments, the bomb's screws (3-6) | Hold the left click on it and turn the wheel | Hold Space on it and hold Z or X |
+| Pull the Wii Remote toward you: the bomb's plugs (3-6) | Hold the left click on the plug, then hold the right click too and move the mouse back (toward you) | Hold Space on the plug and press F |
+| Healing Touch: hold Z and B and draw a star | Hold the right click and draw | Hold Left Shift and Q and draw with the mouse |
+
+A wrist only turns so far: to turn something more, let go, take it again and keep turning. R, F, Z
+and X do nothing else, and if the controller settings use one of them, it keeps doing what was set
+there. More on each control in [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 
 ### The launcher
 
@@ -216,17 +222,11 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 > nuevo son bienvenidos.
 
 > [!IMPORTANT]
-> **El desfibrilador con el mouse.** En el episodio 1-8 el tutorial del juego todavía dice que
-> empujes el Wii Remote y el Nunchuk hacia la pantalla. Con el mouse, **mantén los dos botones y
-> mueve el mouse hacia adelante** para colocar las paletas; luego mantén el clic derecho cuando el
-> medidor llega a la marca (con *Mouse y teclas*, Shift izquierdo y Q juntos también dan la
-> descarga).
->
-> **Fragmentos de hueso con el mouse o las teclas.** Su tutorial todavía dice que gires el Wii
-> Remote. Mantén el clic izquierdo sobre un fragmento (o Espacio con *Mouse y teclas*) y **gira la
-> rueda del mouse, o mantén Z o X**. Para girarlo más, suéltalo, tómalo otra vez y sigue girando.
->
-> Las líneas nuevas de los tutoriales llegan en una versión más adelante.
+> **Los movimientos del Wii, con el mouse o el teclado.** Los tutoriales del juego todavía dicen que
+> empujes, gires o jales el Wii Remote: en el desfibrilador (1-8), los fragmentos de hueso, y los
+> tornillos y enchufes de la bomba (3-6). Cada uno de esos movimientos se puede hacer con el mouse y
+> con el teclado, en la [tabla de movimientos](#los-movimientos-del-wii). Las líneas nuevas de los
+> tutoriales llegan en una versión más adelante.
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
@@ -289,11 +289,23 @@ Cómo se usa cada herramienta:
 | Lupa | Haz clic en la zona para verla de cerca |
 | Venda | Haz clic en la herida ya cerrada |
 | Healing Touch | Mantén el clic derecho y dibuja una estrella |
-| Desfibrilador | Mantén los dos botones y mueve el mouse hacia adelante para colocar las paletas; luego mantén el clic derecho cuando el medidor llega a la marca (con *Mouse y teclas*, Shift izquierdo y Q juntos también dan la descarga) |
-| Enchufes de la bomba (3-6) | Mantén el clic izquierdo sobre el enchufe, luego mantén también el clic derecho y mueve el mouse hacia atrás (hacia ti) para sacarlo |
-| Fragmentos de hueso | Mantén el clic izquierdo sobre un fragmento y gira la rueda del mouse para girarlo (o mantén Z o X; con *Mouse y teclas*, Espacio también lo sostiene). Una muñeca solo gira hasta cierto punto: para girarlo más, suéltalo, tómalo otra vez y sigue girando |
 
-Más sobre cada control en [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
+#### Los movimientos del Wii
+
+Lo que en el Wii se hace moviendo los controles, aquí con el mouse, o con las teclas de *Mouse y
+teclas* (ahí el puntero sigue siendo el mouse):
+
+| En el Wii | Con el mouse | Con el teclado |
+|---|---|---|
+| Desfibrilador (1-8): empujar el Wii Remote y el Nunchuk hacia la pantalla para colocar las paletas | Mantén los dos botones y mueve el mouse hacia adelante | R |
+| Desfibrilador: B y Z cuando el medidor llega a la marca | Mantén el clic derecho | Shift izquierdo y Q juntos |
+| Girar el Wii Remote en la mano: fragmentos de hueso, los tornillos de la bomba (3-6) | Mantén el clic izquierdo sobre la pieza y gira la rueda | Mantén Espacio sobre la pieza y mantén Z o X |
+| Jalar el Wii Remote hacia ti: los enchufes de la bomba (3-6) | Mantén el clic izquierdo sobre el enchufe, luego mantén también el clic derecho y mueve el mouse hacia atrás (hacia ti) | Mantén Espacio sobre el enchufe y presiona F |
+| Healing Touch: mantener Z y B y dibujar una estrella | Mantén el clic derecho y dibuja | Mantén Shift izquierdo y Q y dibuja con el mouse |
+
+Una muñeca solo gira hasta cierto punto: para girar algo más, suéltalo, tómalo otra vez y sigue
+girando. R, F, Z y X no hacen nada más, y si los ajustes del control usan alguna, sigue haciendo lo
+que se le puso ahí. Más sobre cada control en [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 
 ### El launcher
 

@@ -39,7 +39,7 @@ muestra el juego (cuando estén los textos).
 | Healing Touch | Mantener Z y B y dibujar una estrella | Mantener el clic derecho y dibujar la estrella (a los 0.3 s se suma Z) | Hecho, por probar |
 | Desfibrilador | Empujar el Wii Remote y el Nunchuk hacia la pantalla; luego B y Z cuando el medidor llega al nivel | Los dos botones apretados y el mouse movido hacia adelante colocan las paletas (se simula el empujón); luego mantener el clic derecho descarga (B + Z) | Hecho, por probar en el juego |
 | Girar fragmentos de hueso | Girar el Wii Remote en la mano | Mantener el clic izquierdo sobre el fragmento y girar la rueda: 15° por paso, hasta 80° a cada lado; al soltar, el control vuelve a quedar derecho. Con el teclado, Z y X lo giran a 120° por segundo, si los ajustes del control no usan esas teclas | Hecho, por probar en el juego |
-| Jalar hacia ti (enchufes de la bomba, 3-6) | Jalar el Wii Remote hacia el jugador con las pinzas cerradas | Mantener el clic izquierdo sobre el enchufe, luego también el derecho, y mover el mouse 30 hacia atrás: el clic izquierdo sigue sosteniendo con las pinzas | Hecho, por probar en el juego |
+| Jalar hacia ti (enchufes de la bomba, 3-6) | Jalar el Wii Remote hacia el jugador con las pinzas cerradas | Mantener el clic izquierdo sobre el enchufe, luego también el derecho, y mover el mouse 30 hacia atrás: el clic izquierdo sigue sosteniendo con las pinzas. Con el teclado, F (y R empuja, para el desfibrilador) | Hecho, por probar en el juego |
 | Pausa | Botón + | Botón lateral del mouse, o Esc | Hecho (botón lateral) |
 | Menús, diálogos | Apuntar y A | Clic | Hecho |
 
@@ -151,7 +151,7 @@ shows (once the texts are in).
 | Healing Touch | Hold Z and B and draw a star | Hold the right button and draw the star (after 0.3 s Z joins B) | Done, to be tested |
 | Defibrillator | Push the Wii Remote and Nunchuk toward the screen, then B and Z when the gauge reaches the mark | Both buttons held and the mouse moved forward place the paddles (the push is faked); then holding the right click shocks (B + Z) | Done, to be tried in the game |
 | Turn bone fragments | Turn the Wii Remote in the hand | Hold the left click on the fragment and turn the wheel: 15° a notch, up to 80° each way; let go and the remote is straight again. On the keyboard, Z and X turn it 120° a second, if the controller settings do not use those keys | Done, to be tried in the game |
-| Pull toward you (the bomb's plugs, 3-6) | Pull the Wii Remote toward the player with the forceps closed | Hold the left click on the plug, then the right one too, and move the mouse 30 back: the left click keeps holding with the forceps | Done, to be tried in the game |
+| Pull toward you (the bomb's plugs, 3-6) | Pull the Wii Remote toward the player with the forceps closed | Hold the left click on the plug, then the right one too, and move the mouse 30 back: the left click keeps holding with the forceps. On the keyboard, F (and R pushes, for the defibrillator) | Done, to be tried in the game |
 | Pause | + button | Mouse side button, or Esc | Done (side button) |
 | Menus, dialogue | Point and A | Click | Done |
 
