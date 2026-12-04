@@ -23,10 +23,18 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > yet. Expect rough edges; reports with the newest log are welcome.
 
 > [!IMPORTANT]
-> **The Wii's motions, with the mouse or the keyboard.** The game's tutorials still say to push,
-> turn or pull the Wii Remote: for the defibrillator (1-8), the bone fragments, and the bomb's screws
-> and plugs (3-6). Every one of those motions has a mouse way and a keyboard way, in the
-> [table of motions](#the-wiis-motions). The tutorials' new lines come in a later version.
+> **The Wii's motions, with the mouse or the keyboard.** The game's tutorials still say to push, turn
+> or pull the Wii Remote. Here they are done this way:
+>
+> | On the Wii | Mouse only | Mouse and keys |
+> |---|---|---|
+> | Defibrillator (1-8): place the paddles | Hold both buttons and move the mouse forward | R |
+> | Defibrillator: the shock, when the gauge reaches the mark | Hold the right click | Left Shift and Q together |
+> | Turn bone fragments, and the bomb's screws (3-6) | Hold the left click on the piece and turn the wheel | Hold Space on the piece and hold Z or X |
+> | Pull out the bomb's plugs (3-6) | Hold the left click on the plug, then the right click too, and move the mouse back (toward you) | Hold Space on the plug and press F |
+>
+> A wrist only turns so far: to turn something more, let go, take it again and keep turning. The
+> tutorials' new lines come in a later version.
 
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
 (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
@@ -94,7 +102,7 @@ How each tool is used:
 What the Wii does by moving the controllers, here with the mouse, or with the keys of *Mouse and
 keys* (the pointer is still the mouse there):
 
-| On the Wii | With the mouse | With the keyboard |
+| On the Wii | Mouse only | Mouse and keys |
 |---|---|---|
 | Defibrillator (1-8): push the Wii Remote and Nunchuk toward the screen to place the paddles | Hold both buttons and move the mouse forward | R |
 | Defibrillator: B and Z when the gauge reaches the mark | Hold the right click | Left Shift and Q together |
@@ -223,10 +231,17 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 
 > [!IMPORTANT]
 > **Los movimientos del Wii, con el mouse o el teclado.** Los tutoriales del juego todavía dicen que
-> empujes, gires o jales el Wii Remote: en el desfibrilador (1-8), los fragmentos de hueso, y los
-> tornillos y enchufes de la bomba (3-6). Cada uno de esos movimientos se puede hacer con el mouse y
-> con el teclado, en la [tabla de movimientos](#los-movimientos-del-wii). Las líneas nuevas de los
-> tutoriales llegan en una versión más adelante.
+> empujes, gires o jales el Wii Remote. Aquí se hacen así:
+>
+> | En el Wii | Solo mouse | Mouse y teclas |
+> |---|---|---|
+> | Desfibrilador (1-8): colocar las paletas | Mantén los dos botones y mueve el mouse hacia adelante | R |
+> | Desfibrilador: la descarga, cuando el medidor llega a la marca | Mantén el clic derecho | Shift izquierdo y Q juntos |
+> | Girar fragmentos de hueso, y los tornillos de la bomba (3-6) | Mantén el clic izquierdo sobre la pieza y gira la rueda | Mantén Espacio sobre la pieza y mantén Z o X |
+> | Sacar los enchufes de la bomba (3-6) | Mantén el clic izquierdo sobre el enchufe, luego también el derecho, y mueve el mouse hacia atrás (hacia ti) | Mantén Espacio sobre el enchufe y presiona F |
+>
+> Una muñeca solo gira hasta cierto punto: para girar algo más, suéltalo, tómalo otra vez y sigue
+> girando. Las líneas nuevas de los tutoriales llegan en una versión más adelante.
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
@@ -295,7 +310,7 @@ Cómo se usa cada herramienta:
 Lo que en el Wii se hace moviendo los controles, aquí con el mouse, o con las teclas de *Mouse y
 teclas* (ahí el puntero sigue siendo el mouse):
 
-| En el Wii | Con el mouse | Con el teclado |
+| En el Wii | Solo mouse | Mouse y teclas |
 |---|---|---|
 | Desfibrilador (1-8): empujar el Wii Remote y el Nunchuk hacia la pantalla para colocar las paletas | Mantén los dos botones y mueve el mouse hacia adelante | R |
 | Desfibrilador: B y Z cuando el medidor llega a la marca | Mantén el clic derecho | Shift izquierdo y Q juntos |
