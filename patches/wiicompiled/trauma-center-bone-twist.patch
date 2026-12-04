@@ -1,0 +1,306 @@
+diff --git a/runtime/include/bluetooth/emulated_remote.h b/runtime/include/bluetooth/emulated_remote.h
+index fac8658..6fbcc9b 100644
+--- a/runtime/include/bluetooth/emulated_remote.h
++++ b/runtime/include/bluetooth/emulated_remote.h
+@@ -51,6 +51,10 @@ struct EmulatedInput {
+     // which its camera sees as the sensor bar's two lights further apart. 0 held still.
+     float pushG = 0.0f;
+     float nearer = 0.0f;
++    // The remote turned in the hand, as a key in a lock (Trauma Center's bone fragments,
++    // trauma_center_twist.h): degrees clockwise as the player sees it from behind, 0 straight. The
++    // camera sees the sensor bar's lights turn the other way, and gravity moves from Z to X.
++    float twistDegrees = 0.0f;
+ };
+ 
+ // A GameCube pad as Aurora's PADRead and the runtime's input bindings give it.
+diff --git a/runtime/include/trauma_center_twist.h b/runtime/include/trauma_center_twist.h
+new file mode 100644
+index 0000000..5fc6025
+--- /dev/null
++++ b/runtime/include/trauma_center_twist.h
+@@ -0,0 +1,73 @@
++#pragma once
++
++// Trauma Center: Second Opinion's bone fragments turned with the mouse wheel.
++//
++// On the Wii a fragment held with the forceps turns with the Wii Remote: the player twists the remote
++// in the hand, as a key in a lock. The game sees that twist in the remote's camera, where the sensor
++// bar's two lights turn the other way round, and in its accelerometer, where gravity moves from Z to
++// X. A mouse cannot twist, so here the wheel does it while the left button holds a fragment: each
++// notch turns the emulated remote kDegreesPerNotch further, and bluetooth/emulated_remote.cpp turns
++// EmulatedInput::twistDegrees into both the camera's lights and the accelerometer, as Dolphin's
++// emulated remote does when it is turned.
++//
++// A wrist turns only so far, so the remote stops at kMostDegrees each way; to turn a fragment more,
++// it is let go, and as the hand turns back while nothing is held the remote goes back to straight,
++// then it is taken again. The remote turns at kDegreesPerSecond toward where the wheel put it, so
++// the game sees a turn and not a jump.
++//
++// Los fragmentos de hueso se giran con la rueda del mouse mientras el botón izquierdo los sostiene:
++// el Wii Remote emulado se gira en la mano, como uno de verdad, y vuelve a quedar derecho al soltar.
++
++#include <algorithm>
++#include <atomic>
++#include <cstdint>
++
++namespace TraumaCenterTwist {
++
++constexpr float kDegreesPerNotch = 15.0f;
++// Short of a quarter turn: at 90 degrees the two lights stand one above the other, and which is which
++// is left to the accelerometer.
++constexpr float kMostDegrees = 80.0f;
++constexpr float kDegreesPerSecond = 360.0f;
++
++// Wheel notches turned since the controls were last read: forward is positive. The settings overlay
++// adds them as SDL reports them (on the thread that pumps events) and the controls take them.
++inline std::atomic<float> g_notches{0.0f};
++
++inline void AddWheel(float notches) {
++    float now = g_notches.load();
++    while (!g_notches.compare_exchange_weak(now, now + notches)) {
++    }
++}
++
++inline float TakeWheel() { return g_notches.exchange(0.0f); }
++
++class Twist {
++public:
++    // Every sample of the controls: the wheel's notches since the last one (forward turns the remote
++    // clockwise, as the player sees it from behind), whether a fragment is held, and the time in
++    // microseconds. Gives how far the remote is turned now, in degrees, clockwise positive.
++    float Update(float notches, bool holding, uint64_t nowUs) {
++        if (holding) {
++            m_target = std::clamp(m_target + notches * kDegreesPerNotch, -kMostDegrees, kMostDegrees);
++        } else {
++            m_target = 0.0f;
++        }
++        const float seconds = m_lastUs == 0 || nowUs < m_lastUs ? 0.0f : static_cast<float>(nowUs - m_lastUs) / 1e6f;
++        m_lastUs = nowUs;
++        const float step = kDegreesPerSecond * std::min(seconds, 0.1f);
++        if (m_angle < m_target) {
++            m_angle = std::min(m_angle + step, m_target);
++        } else if (m_angle > m_target) {
++            m_angle = std::max(m_angle - step, m_target);
++        }
++        return m_angle;
++    }
++
++private:
++    float m_target = 0.0f;
++    float m_angle = 0.0f;
++    uint64_t m_lastUs = 0;
++};
++
++} // namespace TraumaCenterTwist
+diff --git a/runtime/src/hle/bluetooth/emulated_remote.cpp b/runtime/src/hle/bluetooth/emulated_remote.cpp
+index 18b2dc4..beaeb97 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote.cpp
+@@ -89,6 +89,11 @@ int ClampCamera(int value, int maximum) {
+     return std::clamp(value, 0, maximum);
+ }
+ 
++// The remote's turn in the hand (EmulatedInput::twistDegrees) in radians.
++float TwistRadians(float degrees) {
++    return degrees * 3.14159265f / 180.0f;
++}
++
+ // An accelerometer's byte for `g` on an axis that reads `zero` at rest and `oneG` with 1 g on it.
+ uint8_t AccelerometerByte(uint8_t zero, uint8_t oneG, float g) {
+     const long value = std::lround(zero + g * (oneG - zero));
+@@ -442,10 +447,12 @@ void EmulatedRemote::AppendButtons(std::vector<uint8_t>& out) const {
+ 
+ void EmulatedRemote::AppendAccelerometer(std::vector<uint8_t>& out) const {
+     // Held still, pointing at the screen: 1 g on Z. A push toward the screen is on Y (forward is -Y).
+-    // The low bits in the button bytes stay 0.
+-    out.push_back(kAccelZero);
++    // Turned clockwise in the hand, the remote's left side (+X) comes up, so gravity moves from Z to
++    // +X. The low bits in the button bytes stay 0.
++    const float twist = TwistRadians(m_input.twistDegrees);
++    out.push_back(AccelerometerByte(kAccelZero, kRemoteOneG, std::sin(twist)));
+     out.push_back(AccelerometerByte(kAccelZero, kRemoteOneG, m_input.pushG));
+-    out.push_back(kRemoteOneG);
++    out.push_back(AccelerometerByte(kAccelZero, kRemoteOneG, std::cos(twist)));
+ }
+ 
+ void EmulatedRemote::AppendIr(std::vector<uint8_t>& out, size_t bytes) const {
+@@ -456,16 +463,28 @@ void EmulatedRemote::AppendIr(std::vector<uint8_t>& out, size_t bytes) const {
+     };
+     std::array<std::optional<Dot>, 4> dots{};
+     if (on) {
+-        const int centerX = kCameraCenterX - static_cast<int>(std::lround(m_input.pointerX * kCameraReachX));
++        // Where the two lights are from the camera's middle, for a remote held straight.
++        const float centerX = -m_input.pointerX * kCameraReachX;
++        const float centerY = -m_input.pointerY * kCameraReachY;
++        const float halfDistance = kDotHalfDistance * (1.0f + kNearerSpread * m_input.nearer);
++        // A remote turned clockwise in the hand sees the whole picture, both lights and where they
++        // point, turn the other way round its middle; the game turns it back (so the pointer stays)
++        // and keeps the angle as the twist.
++        const float twist = TwistRadians(m_input.twistDegrees);
++        const float c = std::cos(twist);
++        const float s = std::sin(twist);
+         // Trauma Center: Second Opinion reads the camera's vertical axis the other way round from
+         // Mario Kart Wii (its pointer moved up when the mouse moved down), so it gets the dots
+         // mirrored vertically. The horizontal axis is the same for both.
+         const bool mirrorY = TraumaCenterDisc::Running();
+-        const int offsetY = static_cast<int>(std::lround(m_input.pointerY * kCameraReachY));
+-        const int centerY = mirrorY ? kCameraCenterY + offsetY : kCameraCenterY - offsetY;
+-        const int halfDistance = static_cast<int>(std::lround(kDotHalfDistance * (1.0f + kNearerSpread * m_input.nearer)));
+-        dots[0] = Dot{ClampCamera(centerX - halfDistance, 1023), ClampCamera(centerY, 767)};
+-        dots[1] = Dot{ClampCamera(centerX + halfDistance, 1023), ClampCamera(centerY, 767)};
++        const auto place = [&](float x, float y) {
++            const float turnedX = c * x + s * y;
++            const float turnedY = -s * x + c * y;
++            return Dot{ClampCamera(kCameraCenterX + static_cast<int>(std::lround(turnedX)), 1023),
++                       ClampCamera(kCameraCenterY + static_cast<int>(std::lround(mirrorY ? -turnedY : turnedY)), 767)};
++        };
++        dots[0] = place(centerX - halfDistance, centerY);
++        dots[1] = place(centerX + halfDistance, centerY);
+     }
+     if (bytes == 12) {
+         // Extended: three bytes a dot, with its size.
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+index 4d3d71f..0711017 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -13,6 +13,7 @@
+ #include "memory.h"
+ #include "trauma_center_disc.h"
+ #include "trauma_center_push.h"
++#include "trauma_center_twist.h"
+ #include "trauma_center_story.h"
+ #include "wiimote_host.h"
+ 
+@@ -350,6 +351,8 @@ EmulatedInput ReadControls() {
+     if (TraumaCenterMouse::IsRunning()) {
+         TraumaCenterMouse::KeepDiagonalOnRelease(input);
+     }
++    // The wheel's notches since the last read, taken every time so none wait for later.
++    const float notches = TraumaCenterTwist::TakeWheel();
+ 
+     float x = 0.0f;
+     float y = 0.0f;
+@@ -383,6 +386,10 @@ EmulatedInput ReadControls() {
+                 left = false;
+                 right = false;
+             }
++            // The wheel turns the remote in the hand while the left button holds a bone fragment, and
++            // it goes back to straight when the button lets go (trauma_center_twist.h).
++            static TraumaCenterTwist::Twist s_twist;
++            input.twistDegrees = s_twist.Update(notches, left, NowUs());
+             TraumaCenterMouse::AimAtPicture(gameX, gameY, input);
+             leftIsTool = TraumaCenterMouse::PushToolStick(left, onPicture, gameX, gameY, input);
+         }
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+index 841546c..b0bceda 100644
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -5,6 +5,7 @@
+ #include "foreign_game_options.h"
+ #include "guest_abi/guest_region.h"
+ #include "trauma_center_disc.h"
++#include "trauma_center_twist.h"
+ #include "gx_worker.h"
+ #include "audio_backend.h"
+ #include "aurora_events.h"
+@@ -2066,6 +2067,12 @@ void HandleEvents(const AuroraEvent* events) noexcept {
+         if (IsMouseActivity(ev->sdl)) {
+             g_lastMouseActivity = Clock::now();
+         }
++        // Trauma Center: the wheel turns the emulated Wii Remote in the hand (trauma_center_twist.h),
++        // unless it is scrolling this menu.
++        if (ev->sdl.type == SDL_EVENT_MOUSE_WHEEL && !g_topBarVisible && TraumaCenterDisc::Running()) {
++            const float notches = ev->sdl.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -ev->sdl.wheel.y : ev->sdl.wheel.y;
++            TraumaCenterTwist::AddWheel(notches);
++        }
+     }
+ }
+ 
+diff --git a/runtime/tests/emulated_remote_tests.cpp b/runtime/tests/emulated_remote_tests.cpp
+index 1feab83..d00cd3e 100644
+--- a/runtime/tests/emulated_remote_tests.cpp
++++ b/runtime/tests/emulated_remote_tests.cpp
+@@ -3,8 +3,10 @@
+ 
+ #include "bluetooth/emulated_remote.h"
+ #include "trauma_center_push.h"
++#include "trauma_center_twist.h"
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include <vector>
+ 
+ namespace {
+@@ -225,6 +227,63 @@ void TestNearerSpreadsTheLights() {
+     CHECK(apart(1.0f) == 300);
+ }
+ 
++// A remote turned in the hand: gravity moves from Z to X, and the two lights turn round the camera's
++// middle the other way, so where they point stays put.
++void TestATwistTurnsGravityAndTheLights() {
++    EmulatedRemote remote = Connected();
++    Send(remote, {0x13, 0x04});
++    Send(remote, {0x1A, 0x04});
++    Send(remote, {0x12, 0x04, 0x33});
++    EmulatedInput input;
++    input.pointerValid = true;
++    struct Seen {
++        int ax, az, x0, y0, x1, y1;
++    };
++    auto turned = [&](float degrees) {
++        input.twistDegrees = degrees;
++        remote.SetInput(input);
++        g_now += 5000;
++        const Bytes r = Next(remote);
++        return Seen{r[3], r[5], r[6] | ((r[8] >> 4) & 3) << 8, r[7] | ((r[8] >> 6) & 3) << 8,
++                    r[9] | ((r[11] >> 4) & 3) << 8, r[10] | ((r[11] >> 6) & 3) << 8};
++    };
++    const Seen straight = turned(0.0f);
++    CHECK(straight.ax == 0x80 && straight.az == 0x9A);
++    CHECK(straight.x0 == 412 && straight.x1 == 612 && straight.y0 == 384 && straight.y1 == 384);
++    const Seen quarter = turned(90.0f);
++    CHECK(quarter.ax == 0x9A && quarter.az == 0x80);
++    CHECK(quarter.x0 == 512 && quarter.x1 == 512 && quarter.y0 == 484 && quarter.y1 == 284);
++    const Seen other = turned(-90.0f);
++    CHECK(other.ax == 0x80 - 26 && other.az == 0x80);
++    CHECK(other.y0 == 284 && other.y1 == 484);
++    // Turned partway, the lights' middle is still the camera's middle: the pointer does not move.
++    const Seen partway = turned(30.0f);
++    CHECK(std::abs((partway.x0 + partway.x1) / 2 - 512) <= 1 && std::abs((partway.y0 + partway.y1) / 2 - 384) <= 1);
++}
++
++// The wheel: notches turn the remote while a fragment is held, up to a wrist's turn, at a hand's speed,
++// and it goes back to straight when the fragment is let go.
++void TestTheWheelTurnsTheRemote() {
++    TraumaCenterTwist::Twist twist;
++    uint64_t t = 1000000;
++    CHECK(twist.Update(0.0f, false, t) == 0.0f);
++    CHECK(twist.Update(2.0f, false, t += 10000) == 0.0f);  // nothing held: the wheel does nothing
++    CHECK(twist.Update(2.0f, true, t += 10000) == 3.6f);   // 30 to go, 360 a second
++    CHECK(twist.Update(0.0f, true, t += 100000) == 30.0f);
++    CHECK(twist.Update(-1.0f, true, t += 100000) == 15.0f);  // backward turns back
++    CHECK(twist.Update(20.0f, true, t += 100000) == 51.0f);  // a tenth of a second turns 36 at most
++    CHECK(twist.Update(0.0f, true, t += 100000) == 80.0f);   // no further than a wrist turns
++    CHECK(twist.Update(0.0f, false, t += 100000) == 44.0f);  // let go: back toward straight
++    CHECK(twist.Update(0.0f, false, t += 100000) == 8.0f);
++    CHECK(twist.Update(0.0f, false, t += 100000) == 0.0f);
++
++    // Notches add up between two reads of the controls.
++    TraumaCenterTwist::AddWheel(1.0f);
++    TraumaCenterTwist::AddWheel(-3.0f);
++    CHECK(TraumaCenterTwist::TakeWheel() == -2.0f);
++    CHECK(TraumaCenterTwist::TakeWheel() == 0.0f);
++}
++
+ // The gesture: both mouse buttons held and the mouse moved forward.
+ void TestTheMouseGesturePushesOnce() {
+     using TraumaCenterPush::Gesture;
+@@ -283,6 +342,8 @@ int main() {
+     TestAPushReadsOnBothAccelerometers();
+     TestNearerSpreadsTheLights();
+     TestTheMouseGesturePushesOnce();
++    TestATwistTurnsGravityAndTheLights();
++    TestTheWheelTurnsTheRemote();
+     if (g_failures != 0) {
+         std::fprintf(stderr, "%d check(s) failed\n", g_failures);
+         return 1;

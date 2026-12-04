@@ -42,6 +42,7 @@
 . trauma-center-click-through-text
 . trauma-center-defibrillator-push
 . trauma-center-discord-presence-off
+. trauma-center-bone-twist
 
 aurora-main aurora-storage-buffer
 aurora-main aurora-overrun-layout
