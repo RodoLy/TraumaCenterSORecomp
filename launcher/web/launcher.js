@@ -14,7 +14,8 @@
 //   { cmd: 'cancel' }                        stop the preparation
 //   { cmd: 'setOption', key, value }         one setting of Config.toml (OPTION_KEYS below)
 //   { cmd: 'resetOptions' }                  every setting back to the original game
-//   { cmd: 'setKey', action, scancode }      a keyboard key for a button
+//   { cmd: 'setKey', action, scancode }      a keyboard key for a button, or for a motion (push, pull,
+//                                            turnLeft, turnRight)
 //   { cmd: 'setPad', action, value }         a controller button for a button
 //   { cmd: 'resetControls' }                 the keys and buttons the game starts with
 //   { cmd: 'pairWii' }                       look for a Wii Remote in pairing mode and pair it
@@ -78,7 +79,12 @@ const STRINGS = {
     noteStretch: 'Not recommended: makes the characters and the text wider.',
     groupGame: 'GAME', gameLanguage: 'Game language', previous: 'Previous', next: 'Next',
     optionsFooter: 'They all start like the original game. Saved to Config.toml and applied when the game opens.', reset: 'Reset to original',
-    device: 'Device', keyboard: 'KEYBOARD', controller: 'CONTROLLER',
+    device: 'Device', keyboard: 'KEYBOARD', controller: 'CONTROLLER', motions: 'MOTIONS',
+    motionPush: 'Push', motionPull: 'Pull', motionTurnLeft: 'Turn \u21ba', motionTurnRight: 'Turn \u21bb',
+    rolePush: 'Defibrillator', rolePull: 'The bomb\u2019s plugs', roleTurn: 'Bones, screws',
+    motionsFooter: 'Click a key to change it. If the new one is in use, the two swap. The mouse\u2019s way always works too.',
+    keysCaps: 'KEYS', capBothForward: 'L+R \u2191', capBothBack: 'L+R \u2193', capWheel: 'WHEEL',
+    hintMotions: 'The Wii Remote pushed, pulled or turned. The mouse does it in every mode; these keys too. A key already in use swaps.',
     wiiRemoteCaps: 'WII REMOTE', nunchukCaps: 'NUNCHUK', mouseCaps: 'MOUSE', dpad: 'D-pad', stick: 'Stick', pointer: 'Pointer',
     roleA: 'Use the tool', roleB: 'Healing Touch (+ Z)', roleZ: 'Healing Touch (+ B)', roleStick: 'Pick a tool', rolePlus: 'Pause',
     roleMinus: 'Fast text',
@@ -149,7 +155,12 @@ const STRINGS = {
     noteStretch: 'No recomendado: hace más anchos a los personajes y el texto.',
     groupGame: 'JUEGO', gameLanguage: 'Idioma del juego', previous: 'Anterior', next: 'Siguiente',
     optionsFooter: 'Todas empiezan como el juego original. Se guardan en Config.toml y se aplican al abrir el juego.', reset: 'Restablecer a original',
-    device: 'Dispositivo', keyboard: 'TECLADO', controller: 'CONTROL',
+    device: 'Dispositivo', keyboard: 'TECLADO', controller: 'CONTROL', motions: 'MOVIMIENTOS',
+    motionPush: 'Empujar', motionPull: 'Jalar', motionTurnLeft: 'Girar \u21ba', motionTurnRight: 'Girar \u21bb',
+    rolePush: 'Desfibrilador', rolePull: 'Enchufes de la bomba', roleTurn: 'Huesos, tornillos',
+    motionsFooter: 'Haz clic en una tecla para cambiarla. Si la nueva ya se usa, las dos se intercambian. La forma del mouse siempre funciona también.',
+    keysCaps: 'TECLAS', capBothForward: 'IZQ+DER \u2191', capBothBack: 'IZQ+DER \u2193', capWheel: 'RUEDA',
+    hintMotions: 'El Wii Remote empujado, jalado o girado. El mouse lo hace en todos los modos; estas teclas también. Una tecla ya usada se intercambia.',
     wiiRemoteCaps: 'WII REMOTE', nunchukCaps: 'NUNCHUK', mouseCaps: 'MOUSE', dpad: 'Cruz', stick: 'Palanca', pointer: 'Puntero',
     roleA: 'Usar la herramienta', roleB: 'Healing Touch (+ Z)', roleZ: 'Healing Touch (+ B)', roleStick: 'Elegir herramienta', rolePlus: 'Pausa',
     roleMinus: 'Texto rápido',
@@ -245,6 +256,17 @@ const STICK_BINDS = [
   { id: 'stickLeft', wii: 'stick ←' }, { id: 'stickRight', wii: 'stick →' }
 ];
 const NUNCHUK_BINDS = [{ id: 'l', wii: 'Z', role: 'roleZ' }, { id: 'r', wii: 'C' }];
+// Trauma Center's motions on the keyboard: not Wii buttons but the Wii Remote pushed, pulled or turned
+// (host/launcher.cpp kMotionKeys, Config.toml [controls] push_key...). "label" names them in words.
+const MOTION_BINDS = [
+  { id: 'push', label: 'motionPush', role: 'rolePush' }, { id: 'pull', label: 'motionPull', role: 'rolePull' },
+  { id: 'turnLeft', label: 'motionTurnLeft', role: 'roleTurn' }, { id: 'turnRight', label: 'motionTurnRight', role: 'roleTurn' }
+];
+const ALL_BINDS = REMOTE_BINDS.concat(STICK_BINDS, NUNCHUK_BINDS, MOTION_BINDS);
+
+function bindName(bind) {
+  return bind.label ? t()[bind.label] : wiiLabel(bind.wii);
+}
 
 // The game's mods, as in the other ports' launchers: a list of cards (a switch, the name and one line),
 // and the chosen one told in full beside it. Each is an option of Config.toml [mods] (host/launcher.cpp
@@ -542,13 +564,12 @@ function wiiLabel(text) {
   return text.replace('dpad', w.dpad).replace('stick', w.stick);
 }
 
-function bindRow(bind) {
+function bindRow(bind, device = state.device) {
   const w = t();
-  const device = state.device;
   const value = device === 'keys' ? state.controls.keys[bind.id] : state.controls.pad[bind.id];
   const listening = state.listening && state.listening.device === device && state.listening.id === bind.id;
   const cap = listening ? w.press : (device === 'keys' ? keyName(value) : (PAD_LABEL[value] || value || w.none));
-  const name = wiiLabel(bind.wii);
+  const name = bindName(bind);
   return '<div class="bind"><span class="wii">' + name + '</span><span class="role">' + (bind.role ? w[bind.role] : '') + '</span>' +
     '<button class="cap' + (listening ? ' listening' : '') + '" aria-pressed="' + !!listening + '" aria-label="' +
     esc(w.changeTo.replace('{name}', name).replace('{key}', cap)) + '" data-bind="' + bind.id + '">' + esc(cap) + '</button></div>';
@@ -563,10 +584,9 @@ function renderControls() {
   const wiiPlays = o.controlMode === 'wii';
   const hint = { mouse: w.hintMouse, keys: w.hintKeys, pad: w.hintPad, wii: w.hintWii }[o.controlMode];
   const waiting = state.listening;
-  let footer = wiiPlays ? w.wiiFooter : w.ctlFooter;
+  let footer = wiiPlays ? w.wiiFooter : state.device === 'motions' ? w.motionsFooter : w.ctlFooter;
   if (waiting) {
-    const all = REMOTE_BINDS.concat(STICK_BINDS, NUNCHUK_BINDS);
-    const name = wiiLabel(all.find((b) => b.id === waiting.id).wii);
+    const name = bindName(ALL_BINDS.find((b) => b.id === waiting.id));
     footer = (waiting.device === 'keys' ? w.listenKey : w.listenPad).replace('{name}', name);
   }
   let panel;
@@ -585,6 +605,12 @@ function renderControls() {
       row('sensorBar', w.sensorBar, [['below', w.below], ['above', w.above]]) +
       row('irSensitivity', w.irSensitivity, [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]) +
       '<span class="small-note" style="font-size:13px;margin-top:4px">' + w.sensorNote + '</span></div>';
+  } else if (state.device === 'motions') {
+    // The keys on the left, the mouse's way on the right: both always work.
+    panel = '<div class="column" style="gap:0"><div class="group">' + w.keysCaps + '</div>' + MOTION_BINDS.map((b) => bindRow(b, 'keys')).join('') + '</div>' +
+      '<div class="column" style="gap:0"><div class="group">' + w.mouseCaps + '</div>' +
+      fixedRow(w.motionPush, w.rolePush, w.capBothForward) + fixedRow(w.motionPull, w.rolePull, w.capBothBack) +
+      fixedRow(w.motionTurnLeft.replace(' \u21ba', ''), w.roleTurn, w.capWheel) + '</div>';
   } else {
     const onKeys = state.device === 'keys';
     const right = (onKeys ? STICK_BINDS.map(bindRow).join('') : fixedRow(w.stick, w.roleStick, w.capLeftStick)) +
@@ -596,9 +622,9 @@ function renderControls() {
   }
   const deviceRow = wiiPlays ? '<span class="mode-hint">' + hint + '</span>'
     : '<div style="display:flex;align-items:center;gap:22px"><div class="choices" role="group" style="gap:16px;flex-shrink:0">' +
-      [['keys', w.keyboard], ['pad', w.controller]].map(([value, label]) =>
+      [['keys', w.keyboard], ['pad', w.controller], ['motions', w.motions]].map(([value, label]) =>
         '<button class="choice" aria-pressed="' + (state.device === value) + '" data-device="' + value + '">' + label + '</button>').join('') +
-      '</div><span class="mode-hint" style="flex:1 1 auto;min-width:0">' + hint + '</span></div>';
+      '</div><span class="mode-hint" style="flex:1 1 auto;min-width:0">' + (state.device === 'motions' ? w.hintMotions : hint) + '</span></div>';
   return '<div class="stack tight">' +
     '<div class="head-row"><h1 class="caps">' + w.controlsCaps + '</h1><button class="ring-button" data-go="back">' + w.doneButton + '</button></div>' +
     deviceRow +
@@ -680,7 +706,7 @@ function startPadWatch() {
 }
 
 function listen(id) {
-  const device = state.device;
+  const device = state.device === 'motions' ? 'keys' : state.device;
   if (state.listening && state.listening.id === id && state.listening.device === device) {
     stopListening();
   } else {

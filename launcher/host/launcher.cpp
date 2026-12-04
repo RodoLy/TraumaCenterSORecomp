@@ -11,7 +11,8 @@
 //   prepare, rebuild, cancel
 //   setOption      write one setting to UserData\Config.toml (kOptions)
 //   resetOptions   every setting back to the original game
-//   setKey, setPad, resetControls   the keyboard keys and controller buttons (as in Animal Parade)
+//   setKey, setPad, resetControls   the keyboard keys and controller buttons (as in Animal Parade),
+//                                   and Trauma Center's motion keys (kMotionKeys)
 //   pairWii        look for a Wii Remote in pairing mode and pair it with Windows (PairWiiRemote)
 //   openFolder, openLog, setUiLanguage, minimize, drag, exit
 //   update         download a newer version with update.ps1, then close so that it can be put in
@@ -626,6 +627,27 @@ std::string PadShown(const ConfigFile& config, int i) {
     return name;
 }
 
+// Trauma Center's motions on the keyboard: the page's name for each, its line in Config.toml
+// [controls] (read by the game, WiiCompiled's runtime_config.h) and the key it starts with, as SDL
+// key numbers (R, F, Z, X). Unlike the buttons, they are not GameCube buttons: the game reads them
+// itself, and they only push, pull or turn the emulated Wii Remote.
+struct MotionKey {
+    const wchar_t* action;
+    const char* setting;
+    int32_t key;
+};
+const MotionKey kMotionKeys[4] = {
+    {L"push", "push_key", 21}, {L"pull", "pull_key", 9}, {L"turnLeft", "turn_left_key", 29}, {L"turnRight", "turn_right_key", 27}};
+
+int32_t MotionKeyValue(const ConfigFile& config, const MotionKey& motion) {
+    try {
+        const int32_t key = std::stoi(config.Get("controls", motion.setting).value_or(""));
+        if (key > 0 && key < 512) return key;
+    } catch (...) {
+    }
+    return motion.key;
+}
+
 std::wstring ControlsJson(const ConfigFile& config) {
     const KeyboardFile keyboard = KeyboardFile::Load();
     const auto& player = keyboard.players[0];
@@ -633,14 +655,22 @@ std::wstring ControlsJson(const ConfigFile& config) {
     json << L"{\"keys\":{";
     for (int i = 0; i < 12; ++i) json << (i ? L"," : L"") << L"\"" << Wide(kButtonNames[i]) << L"\":" << player.buttons[i];
     for (int i = 0; i < 4; ++i) json << L",\"" << Wide(kStickNames[i]) << L"\":" << player.axes[i];
+    for (const MotionKey& motion : kMotionKeys) json << L",\"" << motion.action << L"\":" << MotionKeyValue(config, motion);
     json << L"},\"pad\":{";
     for (int i = 0; i < 12; ++i) json << (i ? L"," : L"") << L"\"" << Wide(kButtonNames[i]) << L"\":" << JsonString(Wide(PadShown(config, i)));
     json << L"}}";
     return json.str();
 }
 
-// A key for a button or a stick direction. The keyboard turns on with it.
+// A key for a button, a stick direction or a motion. The keyboard turns on with a button's.
 void SetKey(const std::wstring& action, int32_t key) {
+    for (const MotionKey& motion : kMotionKeys) {
+        if (action != motion.action) continue;
+        ConfigFile config = ConfigFile::Load();
+        config.Set("controls", motion.setting, std::to_string(key));
+        config.Save();
+        return;
+    }
     KeyboardFile keyboard = KeyboardFile::Load();
     auto& player = keyboard.players[0];
     if (const int i = ButtonIndex(action); i >= 0) {
@@ -675,6 +705,7 @@ void ResetControls() {
     keyboard.Save();
     ConfigFile config = ConfigFile::Load();
     for (int i = 0; i < 12; ++i) config.Set("controller", kButtonNames[i], std::string("\"") + kDefaultPad[i] + "\"");
+    for (const MotionKey& motion : kMotionKeys) config.Set("controls", motion.setting, std::to_string(motion.key));
     config.Save();
 }
 
