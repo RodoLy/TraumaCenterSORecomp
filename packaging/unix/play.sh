@@ -536,6 +536,13 @@ else
         rm -rf "$build" "$generated"
     fi
     printf '%s\n' "$package_id" > "$made_by"
+    # Files dated in the future are brought back to now: a zip keeps each file's time without its time
+    # zone (the macOS package is zipped on UTC), and Ninja, finding CMake's inputs newer than the
+    # build.ninja it just wrote, would run CMake again and again until "manifest 'build.ninja' still
+    # dirty after 100 tries".
+    now_mark=$(mktemp)
+    find "$workspace" -type f -newer "$now_mark" -exec touch {} + 2>/dev/null || true
+    rm -f "$now_mark"
     # The stamp names the main.dol the translation came from and where the package is, so a new disc
     # or a moved package translates again.
     wanted_stamp="$dol_sha $workspace"

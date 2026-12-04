@@ -385,6 +385,24 @@ if ($madeByOther) {
 }
 Set-Content -LiteralPath $madeBy -Value $packageId -Encoding UTF8
 
+# Files dated in the future are brought back to now. A zip keeps each file's time without its time
+# zone: the package is zipped on GitHub's computers, on UTC, and unzipped west of it (the Americas) its
+# files are dated hours ahead until that time comes. Then Ninja finds CMake's inputs newer than the
+# build.ninja it just wrote, runs CMake again, and again, and stops with "manifest 'build.ninja' still
+# dirty after 100 tries" ("Compiling failed" for some hours after each release).
+# Los archivos fechados en el futuro (un zip guarda la hora sin zona horaria) se ponen en la hora de
+# ahora; si no, Ninja vuelve a correr CMake hasta rendirse.
+$soon = [DateTime]::UtcNow.AddMinutes(1)
+$now = [DateTime]::UtcNow
+$redated = 0
+foreach ($file in [IO.Directory]::EnumerateFiles($workspace, '*', [IO.SearchOption]::AllDirectories)) {
+    if ([IO.File]::GetLastWriteTimeUtc($file) -gt $soon) {
+        [IO.File]::SetLastWriteTimeUtc($file, $now)
+        $redated++
+    }
+}
+if ($redated -gt 0) { Write-Host "Dated $redated files from the future to now / $redated archivos fechados en el futuro, ahora con la hora actual" }
+
 # The same three knobs as WiiCompiled's LocalBuild.ps1: a translated file takes about half a GB in
 # clang, so the compile jobs are capped by memory as well as by processors.
 $memoryGiB = [math]::Max(1, [math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB))
