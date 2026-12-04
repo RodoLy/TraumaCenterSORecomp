@@ -24,6 +24,8 @@ from pathlib import Path
 
 
 def main() -> int:
+    # The windows' text has arrows and accents; the runner's console is not UTF-8 by itself.
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
