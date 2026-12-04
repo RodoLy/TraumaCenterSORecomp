@@ -1,0 +1,117 @@
+# Updates an older release to a newer one the way the launcher's "Update to vX" does, on Windows x64
+# and on Windows on ARM, and compares the result with a fresh package of the newer release: what the
+# update left out, what it left behind, and what play.ps1 then removes.
+#
+# Actualiza un release viejo a uno más nuevo como lo hace "Actualizar a la vX" del launcher, y compara
+# lo que queda con un paquete nuevo de esa versión.
+#
+# Run by hand (Actions > Update test > Run workflow), once both releases are published.
+name: Update test
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Version installed first (without the v)
+        default: '0.1.2'
+      to:
+        description: Version its launcher updates to (without the v)
+        default: '0.1.3'
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Update on Windows ${{ matrix.processor }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: windows-latest
+          - processor: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      PROCESSOR: ${{ matrix.processor }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # As a player has it: the older package unzipped, with settings and a save in UserData.
+      - name: Install the older version
+        shell: pwsh
+        run: |
+          $zip = "TraumaCenterSO-v$env:FROM-Windows-$env:PROCESSOR.zip"
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v$env:FROM/$zip" -OutFile "$env:RUNNER_TEMP\old.zip"
+          python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$env:RUNNER_TEMP\old.zip" 'C:\installed'
+          $package = (Get-ChildItem 'C:\installed' -Directory | Select-Object -First 1).FullName
+          "INSTALLED=$package" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force -Path "$package\UserData\Saves" | Out-Null
+          Set-Content "$package\UserData\Saves\my-save.txt" 'a save'
+          Write-Host "$(Get-Content "$package\version.txt") in $package"
+
+      - name: Update it as its launcher does
+        shell: pwsh
+        run: |
+          python tools/test_update.py $env:INSTALLED $env:TO
+          if ($LASTEXITCODE -ne 0) { throw 'The update did not work.' }
+          if (-not (Test-Path "$env:INSTALLED\UserData\Saves\my-save.txt")) { throw 'The update lost UserData.' }
+
+      # What a fresh package of the newer version has that the updated folder lacks (the update left
+      # it out), and what the updated folder has that a fresh one does not (left by the older one).
+      - name: Compare with a fresh package
+        shell: pwsh
+        run: |
+          $zip = "TraumaCenterSO-v$env:TO-Windows-$env:PROCESSOR.zip"
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v$env:TO/$zip" -OutFile "$env:RUNNER_TEMP\new.zip"
+          python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$env:RUNNER_TEMP\new.zip" 'C:\fresh'
+          $fresh = (Get-ChildItem 'C:\fresh' -Directory | Select-Object -First 1).FullName
+          "FRESH=$fresh" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          function Get-Files([string]$Root) {
+            Get-ChildItem $Root -Recurse -File -Force | Where-Object { $_.FullName -notlike "$Root\UserData\*" } |
+              ForEach-Object { $_.FullName.Substring($Root.Length + 1) }
+          }
+          $a = @(Get-Files $fresh); $b = @(Get-Files $env:INSTALLED)
+          $inA = [Collections.Generic.HashSet[string]]::new([string[]]$a, [StringComparer]::OrdinalIgnoreCase)
+          $inB = [Collections.Generic.HashSet[string]]::new([string[]]$b, [StringComparer]::OrdinalIgnoreCase)
+          $missing = @($a | Where-Object { -not $inB.Contains($_) })
+          $extra = @($b | Where-Object { -not $inA.Contains($_) })
+          Write-Host "Fresh: $($a.Count) files, updated: $($b.Count) files"
+          Write-Host "Missing after the update: $($missing.Count)"; $missing | Select-Object -First 40 | ForEach-Object { Write-Host "  - $_" }
+          Write-Host "Left by the older version: $($extra.Count)"
+          $extra | ForEach-Object { ($_ -split '\\')[0..([Math]::Min(2, ($_ -split '\\').Count - 1))] -join '\' } |
+            Group-Object | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object { Write-Host ("  {0,6}  {1}" -f $_.Count, $_.Name) }
+          # Files the two have in common but that differ: the update did not copy over them.
+          $stale = foreach ($file in ($a | Where-Object { $inB.Contains($_) })) {
+            if ((Get-FileHash "$fresh\$file").Hash -ne (Get-FileHash "$env:INSTALLED\$file").Hash) { $file }
+          }
+          Write-Host "Not replaced by the update: $(@($stale).Count)"; $stale | Select-Object -First 40 | ForEach-Object { Write-Host "  ~ $_" }
+          if ($missing.Count -or @($stale).Count) { throw 'The update did not leave the newer package in place.' }
+
+      # Play with a made-up disc (it stops at the disc check): play.ps1 first removes what the older
+      # version left in the package's own folders; then the folder should match a fresh one there.
+      - name: Play once and compare again
+        shell: pwsh
+        run: |
+          $fake = 'C:\fake-disc'
+          New-Item -ItemType Directory -Force -Path "$fake\sys", "$fake\files" | Out-Null
+          [IO.File]::WriteAllBytes("$fake\sys\boot.bin", [Text.Encoding]::ASCII.GetBytes('RMCP01' + ("`0" * 26)))
+          Set-Content "$fake\sys\main.dol" 'not a game'
+          Set-Content "$fake\sys\fst.bin" 'not a game'
+          $started = Get-Date
+          $output = & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$env:INSTALLED\play.ps1" -Disc $fake -NoStart 2>&1 | Out-String
+          Write-Host $output
+          Write-Host "play.ps1 took $([int]((Get-Date) - $started).TotalSeconds) s"
+          if ($output -notmatch 'This disc is RMCP01') { throw 'play.ps1 did not get to the disc check.' }
+          foreach ($owned in 'Toolkit', 'BuildWorkspace\Dependencies', 'Launcher', 'licenses') {
+            $a = @(Get-ChildItem "$env:FRESH\$owned" -Recurse -File -Force).Count
+            $b = @(Get-ChildItem "$env:INSTALLED\$owned" -Recurse -File -Force).Count
+            Write-Host ("{0,-28} fresh {1,6}  updated {2,6}" -f $owned, $a, $b)
+            if ($a -ne $b) { throw "$owned still differs from a fresh package." }
+          }
