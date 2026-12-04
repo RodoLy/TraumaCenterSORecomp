@@ -44,6 +44,7 @@
 . trauma-center-discord-presence-off
 . trauma-center-bone-twist
 . trauma-center-pull
+. trauma-center-motion-keys
 
 aurora-main aurora-storage-buffer
 aurora-main aurora-overrun-layout

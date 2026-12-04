@@ -100,6 +100,14 @@ jobs:
             -o /tmp/discord-presence-tests
           /tmp/discord-presence-tests
 
+      # Trauma Center's motion keys (R, F, Z, X) read from Config.toml, as the launcher writes them.
+      - name: Test the motion keys
+        run: |
+          runtime="$WIICOMPILED/runtime"
+          g++ -std=c++20 -I"$runtime/include" -I"$runtime/third_party/toml11" \
+            "$runtime/tests/motion_keys_tests.cpp" -o /tmp/motion-keys-tests
+          /tmp/motion-keys-tests
+
       # The layer is written from symbols.txt and WiiCompiled's sources, so it is made here, and it
       # has to be in runtime/include before the precompiled runtime archive is built.
       - name: Place WiiCompiled's natives at this game's addresses

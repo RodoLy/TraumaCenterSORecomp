@@ -1,0 +1,121 @@
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+index 1f2e1f4..074aff3 100644
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -58,6 +58,13 @@ struct RuntimeUserConfig {
+     std::optional<std::string> controlMode;
+     // Whether a game played with the emulated Wii Remote stops while its window is in the background.
+     std::optional<bool> pauseWhenUnfocused;
++    // Trauma Center's motions on the keyboard (bluetooth/emulated_remote_host.cpp), as SDL key numbers:
++    // [controls] push_key, pull_key, turn_left_key, turn_right_key, changed in the launcher's
++    // Controls > Motions. Las teclas de los movimientos de Trauma Center.
++    std::optional<int32_t> pushKey;
++    std::optional<int32_t> pullKey;
++    std::optional<int32_t> turnLeftKey;
++    std::optional<int32_t> turnRightKey;
+     std::optional<bool> fastLoading;
+     std::optional<bool> fastForwardKey;
+     std::optional<int32_t> fastForwardScancode;
+@@ -537,6 +544,16 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+         }
+     }
+     config.pauseWhenUnfocused = FindConfigValue<bool>(document, "controls", "pause_when_unfocused");
++    // A key number SDL has (1 to 511); anything else keeps the motion's own key.
++    const auto motionKey = [&](const char* key) -> std::optional<int32_t> {
++        const auto value = FindConfigInt(document, "controls", key);
++        if (value && *value > 0 && *value < 512) return value;
++        return std::nullopt;
++    };
++    config.pushKey = motionKey("push_key");
++    config.pullKey = motionKey("pull_key");
++    config.turnLeftKey = motionKey("turn_left_key");
++    config.turnRightKey = motionKey("turn_right_key");
+     config.fastLoading = FindConfigValue<bool>(document, "speed", "fast_loading");
+     // "hold_tab_to_fast_forward" is the name older versions wrote, before the key could be changed.
+     config.fastForwardKey = FindConfigValue<bool>(document, "speed", "hold_to_fast_forward");
+@@ -1145,6 +1162,12 @@ inline bool SetControlMode(std::string value) {
+     return WriteSetting("controls", "mode", FormatString(value));
+ }
+ 
++// Trauma Center's motion keys, SDL key numbers: R, F, Z and X unless the launcher changed them.
++inline int32_t PushKey() { return Get().pushKey.value_or(21); }
++inline int32_t PullKey() { return Get().pullKey.value_or(9); }
++inline int32_t TurnLeftKey() { return Get().turnLeftKey.value_or(29); }
++inline int32_t TurnRightKey() { return Get().turnRightKey.value_or(27); }
++
+ inline bool PauseWhenUnfocused(bool fallback = false) {
+     return Get().pauseWhenUnfocused.value_or(fallback);
+ }
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+index 490d630..64ed923 100644
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -360,20 +360,28 @@ bool KeyIsFree(SDL_Scancode code) {
+     return true;
+ }
+ 
+-// R pushes toward the screen and F pulls toward the player (trauma_center_push.h): 1 R, -1 F.
++// Whether a motion key (an SDL key number from Config.toml) is held, and free for it.
++bool MotionKeyHeld(const bool* keys, int32_t code) {
++    const auto scancode = static_cast<SDL_Scancode>(code);
++    return keys[scancode] && KeyIsFree(scancode);
++}
++
++// The push toward the screen and the pull toward the player (trauma_center_push.h): 1 the push key
++// (R unless changed in the launcher), -1 the pull key (F).
+ float PushKeys() {
+     const bool* keys = SDL_GetKeyboardState(nullptr);
+     float way = 0.0f;
+-    if (keys[SDL_SCANCODE_R] && KeyIsFree(SDL_SCANCODE_R)) way += 1.0f;
+-    if (keys[SDL_SCANCODE_F] && KeyIsFree(SDL_SCANCODE_F)) way -= 1.0f;
++    if (MotionKeyHeld(keys, RuntimeConfigFile::PushKey())) way += 1.0f;
++    if (MotionKeyHeld(keys, RuntimeConfigFile::PullKey())) way -= 1.0f;
+     return way;
+ }
+ 
++// The turn (trauma_center_twist.h): -1 the turn-left key (Z unless changed), +1 the turn-right key (X).
+ float TwistKeys() {
+     const bool* keys = SDL_GetKeyboardState(nullptr);
+     float turn = 0.0f;
+-    if (keys[SDL_SCANCODE_Z] && KeyIsFree(SDL_SCANCODE_Z)) turn -= 1.0f;
+-    if (keys[SDL_SCANCODE_X] && KeyIsFree(SDL_SCANCODE_X)) turn += 1.0f;
++    if (MotionKeyHeld(keys, RuntimeConfigFile::TurnLeftKey())) turn -= 1.0f;
++    if (MotionKeyHeld(keys, RuntimeConfigFile::TurnRightKey())) turn += 1.0f;
+     return turn;
+ }
+ 
+diff --git a/runtime/tests/motion_keys_tests.cpp b/runtime/tests/motion_keys_tests.cpp
+new file mode 100644
+index 0000000..4e09c51
+--- /dev/null
++++ b/runtime/tests/motion_keys_tests.cpp
+@@ -0,0 +1,29 @@
++// Trauma Center's motion keys in Config.toml [controls] (runtime_config.h): R, F, Z and X until the
++// launcher changes them, and a number SDL does not have keeps the motion's own key.
++// Las teclas de los movimientos: las de fábrica, una cambiada y una fuera de rango.
++//
++// Linux. From the WiiCompiled folder:
++//   g++ -std=c++20 -I runtime/include -I runtime/third_party/toml11 -o motion-keys-tests
++//       runtime/tests/motion_keys_tests.cpp
++//   ./motion-keys-tests
++#include "runtime_config.h"
++#include <cstdio>
++#include <cstdlib>
++#include <fstream>
++int main() {
++    char folder[] = "/tmp/motion-keys-XXXXXX";
++    setenv("XDG_DATA_HOME", mkdtemp(folder), 1);
++    auto use = [](const char* text) {
++        const auto path = RuntimeConfigFile::ResolveConfigPath();
++        std::filesystem::create_directories(path.parent_path());
++        std::ofstream(path) << text;
++        RuntimeConfigFile::Mutable() = RuntimeConfigFile::LoadConfigFile();
++    };
++    int bad = 0;
++    use("[controls]\nmode = \"mouse_keys\"\n");
++    bad += RuntimeConfigFile::PushKey() != 21 || RuntimeConfigFile::PullKey() != 9 || RuntimeConfigFile::TurnLeftKey() != 29 || RuntimeConfigFile::TurnRightKey() != 27;
++    use("[controls]\npush_key = 23\npull_key = 999\nturn_left_key = 0\nturn_right_key = 16\n");
++    bad += RuntimeConfigFile::PushKey() != 23 || RuntimeConfigFile::PullKey() != 9 || RuntimeConfigFile::TurnLeftKey() != 29 || RuntimeConfigFile::TurnRightKey() != 16;
++    std::printf(bad ? "motion keys: FAILED\n" : "motion keys: all checks passed\n");
++    return bad;
++}
