@@ -26,7 +26,12 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > **The defibrillator with the mouse.** In episode 1-8 the game's tutorial still says to push the
 > Wii Remote and the Nunchuk toward the screen. With the mouse, **hold both buttons and move the
 > mouse forward** to place the paddles, then hold the right click when the gauge reaches the mark.
-> The tutorial's new line comes in the next version.
+>
+> **Bone fragments with the mouse or keys.** Their tutorial still says to turn the Wii Remote. Hold
+> the left click on a fragment (or Space with *Mouse and keys*) and **turn the mouse wheel, or hold Z
+> or X**. To turn it more, let go, take it again and keep turning.
+>
+> The tutorials' new lines come in a later version.
 
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
 (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
@@ -212,7 +217,13 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 > **El desfibrilador con el mouse.** En el episodio 1-8 el tutorial del juego todavía dice que
 > empujes el Wii Remote y el Nunchuk hacia la pantalla. Con el mouse, **mantén los dos botones y
 > mueve el mouse hacia adelante** para colocar las paletas; luego mantén el clic derecho cuando el
-> medidor llega a la marca. La línea nueva del tutorial llega en la próxima versión.
+> medidor llega a la marca.
+>
+> **Fragmentos de hueso con el mouse o las teclas.** Su tutorial todavía dice que gires el Wii
+> Remote. Mantén el clic izquierdo sobre un fragmento (o Espacio con *Mouse y teclas*) y **gira la
+> rueda del mouse, o mantén Z o X**. Para girarlo más, suéltalo, tómalo otra vez y sigue girando.
+>
+> Las líneas nuevas de los tutoriales llegan en una versión más adelante.
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
