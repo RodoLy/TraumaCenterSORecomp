@@ -55,6 +55,27 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$package\UserData\Saves" | Out-Null
           Set-Content "$package\UserData\Saves\my-save.txt" 'a save'
           Write-Host "$(Get-Content "$package\version.txt") in $package"
+          # A second copy, for the update done by clicking in the launcher itself.
+          python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$env:RUNNER_TEMP\old.zip" 'C:\installed-launcher'
+          $second = (Get-ChildItem 'C:\installed-launcher' -Directory | Select-Object -First 1).FullName
+          "INSTALLED_LAUNCHER=$second" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      # As a player does: the launcher offers the new version, its button is pressed, the launcher
+      # closes, update.ps1 puts the package in place and opens it again (tools/test_update_with_launcher.py).
+      # The runner may lack the WebView2 Runtime that every player's Windows has.
+      - name: Update by pressing the button in the launcher
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $runtimeKey = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          if (-not (Get-ItemProperty -Path $runtimeKey -Name pv -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\webview2-setup.exe"
+            Start-Process "$env:RUNNER_TEMP\webview2-setup.exe" -ArgumentList '/silent', '/install' -Wait
+          }
+          Write-Host "WebView2 Runtime: $((Get-ItemProperty -Path $runtimeKey -Name pv -ErrorAction SilentlyContinue).pv)"
+          python -m pip install --disable-pip-version-check pywinauto psutil
+          python tools/test_update_with_launcher.py $env:INSTALLED_LAUNCHER $env:TO
+          if ($LASTEXITCODE -ne 0) { throw 'The update from the launcher did not work.' }
 
       - name: Update it as its launcher does
         shell: pwsh
@@ -115,3 +136,5 @@ jobs:
             Write-Host ("{0,-28} fresh {1,6}  updated {2,6}" -f $owned, $a, $b)
             if ($a -ne $b) { throw "$owned still differs from a fresh package." }
           }
+          # play.ps1 stopped at the made-up disc on purpose; its exit code is not this step's.
+          exit 0
