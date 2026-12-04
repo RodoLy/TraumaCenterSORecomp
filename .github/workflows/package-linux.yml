@@ -90,6 +90,16 @@ jobs:
             /tmp/guest-region.cpp -o /tmp/emulated-remote-tests
           /tmp/emulated-remote-tests
 
+      # Discord Rich Presence is off, and never shows WiiCompiled's own application (its name and
+      # Mario Kart Wii icon): a fake Discord listens and each case checks what it hears.
+      - name: Test Discord Rich Presence
+        run: |
+          runtime="$WIICOMPILED/runtime"
+          g++ -std=c++20 -O1 -I"$runtime/include" -I"$runtime/third_party/toml11" \
+            "$runtime/tests/discord_presence_tests.cpp" "$runtime/src/discord_presence.cpp" -lpthread \
+            -o /tmp/discord-presence-tests
+          /tmp/discord-presence-tests
+
       # The layer is written from symbols.txt and WiiCompiled's sources, so it is made here, and it
       # has to be in runtime/include before the precompiled runtime archive is built.
       - name: Place WiiCompiled's natives at this game's addresses

@@ -41,6 +41,7 @@
 . trauma-center-european-start-up
 . trauma-center-click-through-text
 . trauma-center-defibrillator-push
+. trauma-center-discord-presence-off
 
 aurora-main aurora-storage-buffer
 aurora-main aurora-overrun-layout
