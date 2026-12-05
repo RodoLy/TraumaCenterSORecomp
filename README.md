@@ -33,7 +33,8 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > | Turn bone fragments, and the bomb's screws (3-6) | Hold the left click on the piece and turn the wheel | Hold Space on the piece and hold Z or X |
 > | Pull out the bomb's plugs (3-6) | Hold the left click on the plug, then the right click too, and move the mouse back (toward you) | Hold Space on the plug and press F |
 >
-> A wrist only turns so far: to turn something more, let go, take it again and keep turning. The
+> Keep holding while you turn: letting go of a bone fragment puts it back, hurts the patient and
+> counts as a miss. The remote turns up to 80° each way, enough to finish "From Overseas". The
 > tutorials' new lines come in a later version.
 
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
@@ -110,7 +111,8 @@ keys* (the pointer is still the mouse there):
 | Pull the Wii Remote toward you: the bomb's plugs (3-6) | Hold the left click on the plug, then hold the right click too and move the mouse back (toward you) | Hold Space on the plug and press F |
 | Healing Touch: hold Z and B and draw a star | Hold the right click and draw | Hold Left Shift and Q and draw with the mouse |
 
-A wrist only turns so far: to turn something more, let go, take it again and keep turning. R, F, Z
+Keep holding while you turn: letting go of a bone fragment puts it back, hurts the patient and
+counts as a miss. The remote turns up to 80° each way, enough to finish "From Overseas". R, F, Z
 and X do nothing else, and they are changed in the launcher, *Controls > Motions*; if the controller
 settings use one of them for something else, it keeps doing that. More on each control in
 [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
@@ -241,8 +243,9 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 > | Girar fragmentos de hueso, y los tornillos de la bomba (3-6) | Mantén el clic izquierdo sobre la pieza y gira la rueda | Mantén Espacio sobre la pieza y mantén Z o X |
 > | Sacar los enchufes de la bomba (3-6) | Mantén el clic izquierdo sobre el enchufe, luego también el derecho, y mueve el mouse hacia atrás (hacia ti) | Mantén Espacio sobre el enchufe y presiona F |
 >
-> Una muñeca solo gira hasta cierto punto: para girar algo más, suéltalo, tómalo otra vez y sigue
-> girando. Las líneas nuevas de los tutoriales llegan en una versión más adelante.
+> Sigue sosteniendo mientras giras: si sueltas un fragmento de hueso, regresa a su lugar, lastima al
+> paciente y cuenta como fallo. El control gira hasta 80° a cada lado, y con eso alcanza para terminar
+> "From Overseas". Las líneas nuevas de los tutoriales llegan en una versión más adelante.
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,
@@ -319,8 +322,9 @@ teclas* (ahí el puntero sigue siendo el mouse):
 | Jalar el Wii Remote hacia ti: los enchufes de la bomba (3-6) | Mantén el clic izquierdo sobre el enchufe, luego mantén también el clic derecho y mueve el mouse hacia atrás (hacia ti) | Mantén Espacio sobre el enchufe y presiona F |
 | Healing Touch: mantener Z y B y dibujar una estrella | Mantén el clic derecho y dibuja | Mantén Shift izquierdo y Q y dibuja con el mouse |
 
-Una muñeca solo gira hasta cierto punto: para girar algo más, suéltalo, tómalo otra vez y sigue
-girando. R, F, Z y X no hacen nada más, y se cambian en el launcher, *Controles > Movimientos*; si los
+Sigue sosteniendo mientras giras: si sueltas un fragmento de hueso, regresa a su lugar, lastima al
+paciente y cuenta como fallo. El control gira hasta 80° a cada lado, y con eso alcanza para terminar
+"From Overseas". R, F, Z y X no hacen nada más, y se cambian en el launcher, *Controles > Movimientos*; si los
 ajustes del control usan alguna para otra cosa, sigue haciendo eso. Más sobre cada control en
 [docs/STYLUS_MODE.md](docs/STYLUS_MODE.md).
 
