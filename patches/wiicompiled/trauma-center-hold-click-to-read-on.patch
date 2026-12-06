@@ -1,0 +1,240 @@
+diff --git a/runtime/include/trauma_center_reading.h b/runtime/include/trauma_center_reading.h
+new file mode 100644
+--- /dev/null
++++ b/runtime/include/trauma_center_reading.h
+@@ -0,0 +1,105 @@
++#pragma once
++
++// Trauma Center: Second Opinion's "Hold the click to read on" mod (off at first).
++//
++// The story's text goes on one box at a time, each with a click. With this mod, holding the click
++// over the story's text lets each line show at the game's normal speed, waits a moment once it is
++// all there (longer for a longer line, so it can be read), and clicks on by itself to the next one,
++// box after box, until the click is let go. The first press is the player's own click, as always:
++// a short click works exactly as before.
++//
++// Only in the story. In an operation the nurse talks while the player works, and the left click held
++// is the forceps or the scalpel; the mod must never click there by itself.
++//
++// What the game says about its text (whether a line is all there, how long it is, whether this is
++// the story) comes from game_mods/trauma_center_story.cpp; this file only decides when the emulated
++// Wii Remote's A goes down (bluetooth/emulated_remote_host.cpp asks it at every read of the controls).
++//
++// "Mantener el clic para leer": con el clic sostenido sobre el texto de la historia, cada línea sale a
++// la velocidad normal del juego, espera un momento al estar completa (más si es más larga) y pasa
++// sola a la siguiente, hasta soltar el clic. Solo en la historia, nunca en una operación.
++
++#include <algorithm>
++#include <cstdint>
++
++namespace TraumaCenterReading {
++
++// The wait once a line is all there: kPauseUs, and kPerCharacterUs more for each of its characters
++// (the line was read as it came out, so this is only the end of it), never more than kLongestPauseUs.
++constexpr uint64_t kPauseUs = 250000;
++constexpr uint64_t kPerCharacterUs = 20000;
++constexpr uint64_t kLongestPauseUs = 2500000;
++// How long A stays down for each click the mod makes, and how long the player's own first press is
++// let through before A goes up to wait: the same half click "Hold - for fast text" clicks with.
++constexpr uint64_t kClickUs = 45000;
++
++// How long to wait after a line of this many characters is all there.
++inline uint64_t PauseFor(uint32_t characters) {
++    return std::min(kPauseUs + kPerCharacterUs * characters, kLongestPauseUs);
++}
++
++// What the game shows, at one read of the controls.
++// "story" is only the story's own lines, one after another: not an operation's, and not one of the
++// game's questions (start the episode? skip the story?), where a click picks the answer under the
++// pointer.
++struct Text {
++    bool story = false;        // the story's text is on screen
++    bool lineDone = false;     // the line being shown is all there, waiting for a click
++    uint32_t characters = 0;   // how many characters it has
++};
++
++class Reader {
++public:
++    // One read of the controls: clickHeld is the left click (A) as the player holds it. Answers
++    // whether A is down this time.
++    bool Update(bool clickHeld, const Text& text, uint64_t nowUs) {
++        if (!clickHeld) {
++            m_held = false;
++            m_reading = false;
++            return false;
++        }
++        // A click that goes down over the story's text starts the reading. One held from before (from
++        // an operation, or from before the text came up) is left alone: the mod never clicks by
++        // itself where the player is holding something.
++        if (!m_held) {
++            m_held = true;
++            m_reading = text.story;
++            m_clickEndsUs = nowUs + kClickUs;
++            m_doneSinceUs = 0;
++        }
++        if (!m_reading) {
++            return true;
++        }
++        if (nowUs < m_clickEndsUs) {
++            return true;
++        }
++        // The text is gone (the story is over, or a question came up): A stays up until the click is
++        // let go, so whatever comes next does not take the held click for a new one.
++        if (!text.story) {
++            return false;
++        }
++        if (!text.lineDone) {
++            m_doneSinceUs = 0;
++            return false;
++        }
++        // The line is all there: from when it was first seen so (or from the end of the last click,
++        // while the game has not yet started the next line), wait, then click.
++        if (m_doneSinceUs == 0) {
++            m_doneSinceUs = nowUs;
++        }
++        if (nowUs - m_doneSinceUs >= PauseFor(text.characters)) {
++            m_clickEndsUs = nowUs + kClickUs;
++            m_doneSinceUs = 0;
++            return true;
++        }
++        return false;
++    }
++
++private:
++    bool m_held = false;     // the click was already held at the last read
++    bool m_reading = false;  // this hold is the mod's: it clicks on by itself
++    uint64_t m_clickEndsUs = 0;
++    uint64_t m_doneSinceUs = 0;
++};
++
++} // namespace TraumaCenterReading
+diff --git a/runtime/tests/reading_tests.cpp b/runtime/tests/reading_tests.cpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/tests/reading_tests.cpp
+@@ -0,0 +1,125 @@
++// Tests for "Hold the click to read on" (include/trauma_center_reading.h): when the emulated Wii
++// Remote's A goes down while the click is held over the story's text.
++// Pruebas de "Mantener el clic para leer".
++
++#include "trauma_center_reading.h"
++
++#include <cstdio>
++#include <cstdlib>
++
++namespace {
++
++using TraumaCenterReading::kClickUs;
++using TraumaCenterReading::kLongestPauseUs;
++using TraumaCenterReading::PauseFor;
++using TraumaCenterReading::Reader;
++using TraumaCenterReading::Text;
++
++int g_failures = 0;
++
++void Check(bool ok, const char* what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++g_failures;
++    }
++}
++
++constexpr uint64_t kFrameUs = 16667;
++
++Text Story(bool lineDone, uint32_t characters = 40) {
++    return Text{true, lineDone, characters};
++}
++
++// A short click over the text is the player's own click, as always.
++void TestAShortClickIsAClick() {
++    Reader reader;
++    uint64_t now = 1000000;
++    Check(!reader.Update(false, Story(false), now), "nothing held, A is up");
++    Check(reader.Update(true, Story(false), now += kFrameUs), "the click goes down: A goes down");
++    Check(reader.Update(true, Story(false), now += kFrameUs), "and stays down for the click");
++    Check(!reader.Update(false, Story(false), now += kFrameUs), "let go: A is up");
++}
++
++// Held: the first press, then A up while the line comes out, then a click once it has been there for
++// its pause, box after box.
++void TestHoldingReadsOn() {
++    Reader reader;
++    uint64_t now = 1000000;
++    reader.Update(true, Story(false), now);
++    now += kClickUs;
++    Check(!reader.Update(true, Story(false), now), "after the first press, A goes up while the line comes out");
++    for (int i = 0; i < 60; ++i) {
++        Check(!reader.Update(true, Story(false), now += kFrameUs), "no click while the line comes out");
++    }
++    const uint64_t doneAt = now += kFrameUs;
++    Check(!reader.Update(true, Story(true, 40), doneAt), "the line is all there: wait first");
++    bool clicked = false;
++    while (now < doneAt + PauseFor(40) + 2 * kFrameUs) {
++        if (reader.Update(true, Story(true, 40), now += kFrameUs)) {
++            clicked = true;
++            Check(now >= doneAt + PauseFor(40), "the click comes only after the pause");
++            break;
++        }
++    }
++    Check(clicked, "after the pause, A goes down by itself");
++    Check(reader.Update(true, Story(true, 40), now + kFrameUs), "for a click");
++    Check(!reader.Update(true, Story(false), now + kClickUs + kFrameUs), "then up again for the next line");
++}
++
++// A longer line waits longer, up to a limit.
++void TestLongerLinesWaitLonger() {
++    Check(PauseFor(80) > PauseFor(20), "a longer line waits longer");
++    Check(PauseFor(100000) == kLongestPauseUs, "never more than the longest pause");
++    Check(PauseFor(0) > 0, "even an empty line waits a moment");
++}
++
++// A click held from before the text (an operation's forceps) is left alone: A stays down, no clicks.
++void TestAHoldFromBeforeIsLeftAlone() {
++    Reader reader;
++    uint64_t now = 1000000;
++    Check(reader.Update(true, Text{}, now), "held in an operation: A is down");
++    for (int i = 0; i < 300; ++i) {
++        Check(reader.Update(true, Story(true, 10), now += kFrameUs), "text comes up: A stays down, no clicks");
++    }
++}
++
++// In an operation, a click over the nurse's text is never read on.
++void TestOperationsAreLeftAlone() {
++    Reader reader;
++    uint64_t now = 1000000;
++    const Text nurse{false, true, 10};
++    for (int i = 0; i < 300; ++i) {
++        Check(reader.Update(true, nurse, now += kFrameUs), "the click held in an operation stays A");
++    }
++}
++
++// When the text is gone while the click is still held, A stays up until it is let go, so what comes
++// next does not take it for a new click.
++void TestTheEndOfTheTextIsNotAClick() {
++    Reader reader;
++    uint64_t now = 1000000;
++    reader.Update(true, Story(true), now);
++    now += kClickUs;
++    for (int i = 0; i < 30; ++i) {
++        Check(!reader.Update(true, Text{}, now += kFrameUs), "the text is gone: A stays up");
++    }
++    Check(!reader.Update(false, Text{}, now += kFrameUs), "let go");
++    Check(reader.Update(true, Text{}, now += kFrameUs), "a new click after it is a click again");
++}
++
++} // namespace
++
++int main() {
++    TestAShortClickIsAClick();
++    TestHoldingReadsOn();
++    TestLongerLinesWaitLonger();
++    TestAHoldFromBeforeIsLeftAlone();
++    TestOperationsAreLeftAlone();
++    TestTheEndOfTheTextIsNotAClick();
++    if (g_failures != 0) {
++        std::printf("%d failures\n", g_failures);
++        return EXIT_FAILURE;
++    }
++    std::printf("reading tests passed\n");
++    return EXIT_SUCCESS;
++}
