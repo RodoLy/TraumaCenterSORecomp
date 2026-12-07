@@ -66,7 +66,7 @@ trauma_center_opening_seen = true         # lo escribe el juego / written by the
 
 ## La historia / The story
 
-**Español.** Dos casillas más en F10 > Mods > Trauma Center (y en la pantalla Mods del launcher),
+**Español.** Tres casillas más en F10 > Mods > Trauma Center (y en la pantalla Mods del launcher),
 apagadas al principio, para los dos discos:
 
 - "Ask to skip the story always" ("Pregunta de saltar historia" en el launcher): el juego ya pregunta si saltar la historia e ir directo
@@ -79,8 +79,15 @@ apagadas al principio, para los dos discos:
   como en las entregas posteriores, y además A se aprieta sola, así que los cuadros de texto pasan
   uno tras otro (con un Wii Remote de verdad solo queda el texto rápido). La tecla o el botón de − se cambian en Controles, donde − dice
   "Texto rápido".
+- "Hold the click to read on" ("Mantener el clic para leer"): con el clic sostenido sobre el texto de
+  la historia, cada línea sale a la velocidad normal del juego, espera un momento al estar completa
+  (un cuarto de segundo y un poco más por cada letra, hasta 2.5 segundos) y pasa sola a la
+  siguiente, hasta soltar el clic. Un clic corto funciona igual que siempre. Ahí el botón central es −
+  en vez de Z, para el texto rápido. Nunca hace clic solo en una operación, en las preguntas del
+  juego ni con un clic que ya venía sostenido de antes, y al acabarse el texto el clic sostenido no
+  cuenta como uno nuevo. Lo pidió RedDude en el issue #12.
 
-**English.** Two more checkboxes in F10 > Mods > Trauma Center (and on the launcher's Mods screen),
+**English.** Three more checkboxes in F10 > Mods > Trauma Center (and on the launcher's Mods screen),
 off at first, for both discs:
 
 - "Ask to skip the story always": the game already asks whether to skip the story and go
@@ -91,11 +98,19 @@ off at first, for both discs:
   follows by itself), turned on and off by each press of −. With this it works while − is held, as in
   the later games, and A also clicks by itself, so the text boxes go by one after another (with a
   real Wii Remote only the fast text is left). The key or button of − is changed in Controls, where − now says "Fast text".
+- "Hold the click to read on": with the click held over the story's text, each line comes out at the
+  game's normal speed, waits a moment once it is all there (a quarter of a second and a little more
+  for each letter, up to 2.5 seconds) and goes on to the next by itself, until the click is let go.
+  A short click works as always. There the middle button is − instead of Z, for the fast text. It
+  never clicks by itself in an operation, on the game's questions or with a click held from before,
+  and when the text is over the held click does not count as a new one. Asked for by RedDude in
+  issue #12.
 
 | Parche / Patch | Qué cambia / What it changes |
 |---|---|
 | `trauma-center-story.patch` | Nuevo `trauma_center_story.cpp`. La pantalla de episodios es una lista de pasos (tabla en 0x80249F98): el paso 0xA lee la respuesta a "¿empezar este episodio?" y con "sí" va al paso 0x11, que lo empieza; con el mod va al paso 0xF, el mismo que pregunta por la historia al elegir un episodio ya jugado (y que pone la bandera 0x90B del juego). El texto: después de cada cuadro de MsgCalc (0x80027DE4), el texto rápido del juego (0x803A753C) sigue a − (0x1000 en los botones de 0x80281578), salvo donde el juego no lo permite (bit 0 de 0x803A7538). En el disco europeo: 0x800DD514, 0x800D1930, 0x8046093C, 0x80460938 y 0x8038B368. / New `trauma_center_story.cpp`. The episode screen is a list of steps (table at 0x80249F98): step 0xA reads the answer to whether to start the episode and on yes goes to step 0x11, which starts it; with the mod it goes to step 0xF, the one that asks about the story for an episode played before (and sets the game's flag 0x90B). The text: after each frame of MsgCalc (0x80027DE4), the game's fast text (0x803A753C) follows − (0x1000 in the buttons at 0x80281578), except where the game does not allow it (bit 0 of 0x803A7538). On the European disc: 0x800DD514, 0x800D1930, 0x8046093C, 0x80460938 and 0x8038B368. |
 | `trauma-center-click-through-text.patch` | Mientras se mantiene − sobre el texto (hay mensajes en 0x802983A8), el Wii Remote emulado aprieta y suelta A cada 45 ms, como al hacer clic en cada cuadro; el texto rápido sigue tanto al − del juego como al del Wii Remote emulado. / While − is held over the text (there are messages at 0x802983A8), the emulated Wii Remote presses and lets go of A every 45 ms, like clicking each box; the fast text follows both the game's − and the emulated Wii Remote's. |
+| `trauma-center-hold-click-to-read-on.patch` | Nuevo `trauma_center_reading.h` (cuándo baja A, con sus pruebas en `runtime/tests/reading_tests.cpp`). La charla de la historia (0x8011792C; r4 + 4 es su ventana de mensaje) corre una vez por cuadro mientras los personajes hablan; las ventanas siguen a la cuenta de 0x802983A8, 0x64 bytes cada una, y MsgCalc pone +0x60 en 1 cuando la página está completa (estado 3 en +8). Las letras se cuentan en las listas de +0x48. En el disco europeo: 0x8009EB4C y 0x80382F30. / New `trauma_center_reading.h` (when A goes down, tested in `runtime/tests/reading_tests.cpp`). The story's talk (0x8011792C; r4 + 4 is its message window) runs once a frame while the characters talk; the windows follow the count at 0x802983A8, 0x64 bytes each, and MsgCalc sets +0x60 to 1 once the page is all there (state 3 at +8). The letters are counted in the lists at +0x48. On the European disc: 0x8009EB4C and 0x80382F30. |
 | `trauma-center-defibrillator-push.patch` | El desfibrilador con el mouse: con los dos botones apretados y el mouse movido hacia adelante, el Wii Remote y el Nunchuk emulados leen un empujón hacia la pantalla (acelerómetros y cámara), en los dos discos (`docs/STYLUS_MODE.md`). / The defibrillator with the mouse: with both buttons held and the mouse moved forward, the emulated Wii Remote and Nunchuk read a push toward the screen (accelerometers and camera), on both discs (`docs/STYLUS_MODE.md`). |
 | `trauma-center-discord-presence-off.patch` | Discord ya no muestra el juego por su cuenta: Rich Presence viene apagado, como en la consola, y ya no usa la aplicación de Discord de WiiCompiled, que salía como "Wiicompiled" con el icono de Mario Kart Wii. Solo se enciende con `[discord] enabled = true` y el `client_id` de una aplicación de Discord con el nombre del juego; entonces dice "Trauma Center: Second Opinion". / Discord no longer shows the game on its own: Rich Presence is off, as on the console, and WiiCompiled's Discord application, which showed as "Wiicompiled" with the Mario Kart Wii icon, is no longer used. It only turns on with `[discord] enabled = true` and the `client_id` of a Discord application named after the game; then it says "Trauma Center: Second Opinion". |
 | `trauma-center-bone-twist.patch` | Los fragmentos de hueso se giran con la rueda del mouse (o con Z y X, si los ajustes del control no las usan) mientras se sostienen: el Wii Remote emulado se gira en la mano (la cámara y el acelerómetro), hasta 80° a cada lado, y vuelve a quedar derecho al soltar. / Bone fragments turn with the mouse wheel (or Z and X, unless the controller settings use them) while they are held: the emulated Wii Remote turns in the hand (its camera and accelerometer), up to 80° each way, and is straight again when let go. |
@@ -106,6 +121,7 @@ off at first, for both discs:
 [mods]
 trauma_center_skip_story_first_time = true   # para encenderlo / to turn it on
 trauma_center_hold_to_skip_text = true       # para encenderlo / to turn it on
+trauma_center_hold_click_to_read_on = true   # para encenderlo / to turn it on
 ```
 
 ## Reintentar / Retrying

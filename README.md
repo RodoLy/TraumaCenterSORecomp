@@ -59,8 +59,8 @@ your computer from it.
   Remote before playing.
 - **Comfort options**, all off at first so the game starts like the original: skip the start-up
   screens, skip the opening once seen, pause in the background, the game's own skip-the-story question
-  also for new episodes, and fast text while − is held
-  ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Inside the game, F10 opens the menu.
+  also for new episodes, fast text while − is held, and the story going on by itself while the click
+  is held ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Inside the game, F10 opens the menu.
 
 ### Playing with the mouse only
 
@@ -269,8 +269,9 @@ tu computadora a partir de él.
   Remote antes de jugar.
 - **Opciones de comodidad**, todas apagadas al principio para que el juego arranque como el
   original: saltar las pantallas del inicio, saltar la apertura ya vista, pausar en segundo plano,
-  la pregunta del propio juego para saltar la historia también en episodios nuevos, y texto rápido
-  mientras se mantiene − ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Dentro del juego, F10 abre el menú.
+  la pregunta del propio juego para saltar la historia también en episodios nuevos, texto rápido
+  mientras se mantiene −, y la historia que sigue sola mientras se mantiene el clic
+  ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Dentro del juego, F10 abre el menú.
 
 ### Jugar solo con el mouse
 
