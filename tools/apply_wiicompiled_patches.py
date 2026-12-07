@@ -4,18 +4,24 @@
 
 The patches are in patches/wiicompiled, and patches/wiicompiled/series.txt says the order and the
 folder each one applies in (the checkout's root, or the aurora-main submodule). Each is applied with
-`git apply`, and the first one that does not apply stops everything with its name. The package
-workflows of every system run this, so they always build the same runtime.
+`git apply`, and the first one that does not apply stops everything with its name. Then the game's
+icon (packaging/windows/TraumaCenterSO.ico) takes the place of WiiCompiled's, which is Mario Kart
+Wii's, in the game's .exe and its window. The package workflows of every system run this, so they
+always build the same runtime.
 
-Aplica los parches de este proyecto a WiiCompiled, en el orden de patches/wiicompiled/series.txt.
+Aplica los parches de este proyecto a WiiCompiled, en el orden de patches/wiicompiled/series.txt, y
+pone el icono del juego en lugar del de WiiCompiled.
 """
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-PATCHES = Path(__file__).resolve().parent.parent / 'patches' / 'wiicompiled'
+ROOT = Path(__file__).resolve().parent.parent
+PATCHES = ROOT / 'patches' / 'wiicompiled'
+GAME_ICON = ROOT / 'packaging' / 'windows' / 'TraumaCenterSO.ico'
 
 
 def read_series():
@@ -52,6 +58,10 @@ def main():
         if result.returncode != 0:
             sys.exit(f'{name}.patch does not apply in {target}')
     print(f'{len(series)} patches applied')
+
+    # runtime/resources/WiiCompiled.rc puts this file in the .exe as its icon.
+    shutil.copyfile(GAME_ICON, arguments.wiicompiled / 'runtime' / 'resources' / 'WiiCompiled.ico')
+    print('the game\'s icon is in place')
 
 
 if __name__ == '__main__':
