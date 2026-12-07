@@ -108,6 +108,13 @@ jobs:
             "$runtime/tests/motion_keys_tests.cpp" -o /tmp/motion-keys-tests
           /tmp/motion-keys-tests
 
+      # "Hold the click to read on": when the emulated A goes down while the click is held over text.
+      - name: Test holding the click to read on
+        run: |
+          runtime="$WIICOMPILED/runtime"
+          g++ -std=c++20 -O1 -I"$runtime/include" "$runtime/tests/reading_tests.cpp" -o /tmp/reading-tests
+          /tmp/reading-tests
+
       # The layer is written from symbols.txt and WiiCompiled's sources, so it is made here, and it
       # has to be in runtime/include before the precompiled runtime archive is built.
       - name: Place WiiCompiled's natives at this game's addresses

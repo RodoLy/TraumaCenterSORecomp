@@ -1,0 +1,521 @@
+diff --git a/runtime/include/trauma_center_reading.h b/runtime/include/trauma_center_reading.h
+new file mode 100644
+--- /dev/null
++++ b/runtime/include/trauma_center_reading.h
+@@ -0,0 +1,110 @@
++#pragma once
++
++// Trauma Center: Second Opinion's "Hold the click to read on" mod (off at first).
++//
++// The story's text goes on one box at a time, each with a click. With this mod, holding the click
++// over the story's text lets each line show at the game's normal speed, waits a moment once it is
++// all there (longer for a longer line, so it can be read), and clicks on by itself to the next one,
++// box after box, until the click is let go. The first press is the player's own click, as always:
++// a short click works exactly as before.
++//
++// Only in the story. In an operation the nurse talks while the player works, and the left click held
++// is the forceps or the scalpel; the mod must never click there by itself.
++//
++// What the game says about its text (whether a line is all there, how long it is, whether this is
++// the story) comes from game_mods/trauma_center_story.cpp; this file only decides when the emulated
++// Wii Remote's A goes down (bluetooth/emulated_remote_host.cpp asks it at every read of the controls).
++//
++// "Mantener el clic para leer": con el clic sostenido sobre el texto de la historia, cada línea sale a
++// la velocidad normal del juego, espera un momento al estar completa (más si es más larga) y pasa
++// sola a la siguiente, hasta soltar el clic. Solo en la historia, nunca en una operación.
++
++#include <algorithm>
++#include <cstdint>
++
++namespace TraumaCenterReading {
++
++// The wait once a line is all there: kPauseUs, and kPerCharacterUs more for each of its characters
++// (the line was read as it came out, so this is only the end of it), never more than kLongestPauseUs.
++constexpr uint64_t kPauseUs = 250000;
++constexpr uint64_t kPerCharacterUs = 20000;
++constexpr uint64_t kLongestPauseUs = 2500000;
++// How long A stays down for each click the mod makes, and how long the player's own first press is
++// let through before A goes up to wait: the same half click "Hold - for fast text" clicks with.
++constexpr uint64_t kClickUs = 45000;
++
++// How long to wait after a line of this many characters is all there.
++inline uint64_t PauseFor(uint32_t characters) {
++    return std::min(kPauseUs + kPerCharacterUs * characters, kLongestPauseUs);
++}
++
++// What the game shows, at one read of the controls.
++// "story" is only the story's own lines, one after another: not an operation's, and not one of the
++// game's questions (start the episode? skip the story?), where a click picks the answer under the
++// pointer.
++struct Text {
++    bool story = false;        // the story's text is on screen
++    bool lineDone = false;     // the line being shown is all there, waiting for a click
++    uint32_t characters = 0;   // how many characters it has
++};
++
++class Reader {
++public:
++    // One read of the controls: clickHeld is the left click (A) as the player holds it. Answers
++    // whether A is down this time.
++    bool Update(bool clickHeld, const Text& text, uint64_t nowUs) {
++        if (!clickHeld) {
++            m_held = false;
++            m_reading = false;
++            return false;
++        }
++        // A click that goes down over the story's text starts the reading. One held from before (from
++        // an operation, or from before the text came up) is left alone: the mod never clicks by
++        // itself where the player is holding something.
++        if (!m_held) {
++            m_held = true;
++            m_reading = text.story;
++            m_clickEndsUs = nowUs + kClickUs;
++            m_doneSinceUs = 0;
++        }
++        if (!m_reading) {
++            return true;
++        }
++        if (nowUs < m_clickEndsUs) {
++            return true;
++        }
++        // The text is gone (the story is over, or a question came up): A stays up until the click is
++        // let go, so whatever comes next does not take the held click for a new one.
++        if (!text.story) {
++            return false;
++        }
++        if (!text.lineDone) {
++            m_doneSinceUs = 0;
++            return false;
++        }
++        // The line is all there: from when it was first seen so (or from the end of the last click,
++        // while the game has not yet started the next line), wait, then click.
++        if (m_doneSinceUs == 0) {
++            m_doneSinceUs = nowUs;
++        }
++        if (nowUs - m_doneSinceUs >= PauseFor(text.characters)) {
++            m_clickEndsUs = nowUs + kClickUs;
++            m_doneSinceUs = 0;
++            return true;
++        }
++        return false;
++    }
++
++    // Whether the click held now is the mod's reading (not a click held from before, or elsewhere).
++    bool Reading() const {
++        return m_held && m_reading;
++    }
++
++private:
++    bool m_held = false;     // the click was already held at the last read
++    bool m_reading = false;  // this hold is the mod's: it clicks on by itself
++    uint64_t m_clickEndsUs = 0;
++    uint64_t m_doneSinceUs = 0;
++};
++
++} // namespace TraumaCenterReading
+diff --git a/runtime/include/trauma_center_story.h b/runtime/include/trauma_center_story.h
+--- a/runtime/include/trauma_center_story.h
++++ b/runtime/include/trauma_center_story.h
+@@ -4,6 +4,8 @@
+ // the emulated Wii Remote needs them.
+ // Los mods de la historia, en lo que necesita el Wii Remote emulado.
+ 
++#include "trauma_center_reading.h"
++
+ namespace TraumaCenterStory {
+ 
+ // True while "Hold - for fast text" is on and the game shows text: then − held also clicks A by
+@@ -14,4 +16,11 @@ bool ClickingThroughText();
+ // text follows it even before the game's own buttons do.
+ void NoteRemoteMinus(bool held);
+ 
++// True while "Hold the click to read on" is on and the game runs.
++bool ReadingOn();
++
++// What the story's text shows now, for "Hold the click to read on" (trauma_center_reading.h): read
++// from the game once a frame, so the input thread can ask at any time.
++TraumaCenterReading::Text StoryText();
++
+ } // namespace TraumaCenterStory
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -340,6 +340,31 @@ void ClickThroughText(EmulatedInput& input) {
+     }
+ }
+ 
++// "Hold the click to read on" (game_mods/trauma_center_story.cpp): while the story's characters talk,
++// A held reads on by itself (trauma_center_reading.h decides when A goes down), and the middle
++// button is − instead of Z, for the game's fast text. The pinch a held click adds (B) is left out
++// meanwhile: there is nothing to grab in the story, and the game reads B too.
++void ReadOn(EmulatedInput& input, SDL_MouseButtonFlags mouse) {
++    static TraumaCenterReading::Reader s_reader;
++    if (!TraumaCenterStory::ReadingOn()) {
++        return;
++    }
++    const TraumaCenterReading::Text text = TraumaCenterStory::StoryText();
++    if (text.story && (mouse & SDL_BUTTON_MMASK) != 0) {
++        input.z = false;
++        input.buttons |= RemoteButton::kMinus;
++    }
++    const bool held = (input.buttons & RemoteButton::kA) != 0;
++    if (s_reader.Update(held, text, NowUs())) {
++        input.buttons |= RemoteButton::kA;
++    } else {
++        input.buttons &= static_cast<uint16_t>(~RemoteButton::kA);
++    }
++    if (s_reader.Reading() && (mouse & SDL_BUTTON_RMASK) == 0) {
++        input.buttons &= static_cast<uint16_t>(~RemoteButton::kB);
++    }
++}
++
+ // Z and X turn a held bone fragment from the keyboard (trauma_center_twist.h): -1 Z, +1 X. A key
+ // the controller settings use for anything, on any port, is left out, so the keys play as before.
+ bool KeyIsFree(SDL_Scancode code) {
+@@ -483,6 +508,7 @@ EmulatedInput ReadControls() {
+         if (keys[SDL_SCANCODE_SPACE]) input.buttons |= RemoteButton::kA | RemoteButton::kB;
+     }
+     if (TraumaCenterMouse::IsRunning()) {
++        TraumaCenterMouse::ReadOn(input, mouse);
+         TraumaCenterMouse::ClickThroughText(input);
+     }
+     return input;
+diff --git a/runtime/src/hle/game_mods/trauma_center_story.cpp b/runtime/src/hle/game_mods/trauma_center_story.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_story.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_story.cpp
+@@ -5,6 +5,9 @@
+ //                                                straight to the briefing also comes the first time
+ //                                                an episode is played
+ //   trauma_center_hold_to_skip_text = true       the text goes by fast while − is held
++//   trauma_center_hold_click_to_read_on = true   with the click held over the story's text, each line
++//                                                comes out at normal speed and the next one follows
++//                                                by itself after a moment; the middle button is −
+ //
+ // How the game does both (the USA disc's addresses; the European disc's are in kEurope below):
+ //
+@@ -31,12 +34,27 @@
+ // emulated Wii Remote also clicks A by itself (ClickingThroughText below, and ClickThroughText in
+ // bluetooth/emulated_remote_host.cpp), the way clicking through the text does, box after box.
+ //
++// "Hold the click to read on" needs three things from the game, read here once a frame (StoryText;
++// when to click is trauma_center_reading.h, and the emulated Wii Remote does it):
++//   - Whether the story's characters are talking. Their talk (0x8011792C) runs once a frame while they
++//     do; r4 is its state, whose +4 is the message window it writes in. The operations show their
++//     text from other code (0x80106E24, 0x80110510), so it is never read on. Neither is a part where
++//     the game itself does not allow its fast text (bit 0 of 0x803A7538), which it sets where a
++//     question comes.
++//   - Whether the line is all there. The message windows follow the count at 0x802983A8, 0x64 bytes
++//     each, 32 of them; MsgCalc keeps a window's state at +8 (3: showing) and, once the page it shows
++//     has come out (0x800276F8, every letter faded in), sets +0x60 to 1 and waits for A.
++//   - How long it is: the page's lines are a list at +0x48 (each node: +8 the line, +0x18 the next),
++//     and each line's letters a list at its +0x1C (each node: +8 the letter, +0x18 the next).
++//
+ // Dos cambios a cómo se cuenta la historia, en los dos discos, apagados al principio:
+ //   - la pregunta del propio juego para saltar la historia e ir directo a la explicación de la
+ //     operación sale también la primera vez que se juega un episodio (el juego solo la hace al elegir
+ //     un episodio ya jugado; para el más nuevo solo pregunta si empezar);
+ //   - el texto pasa rápido mientras se mantiene − (el juego ya tiene ese texto rápido, pero se prende
+ //     y se apaga con cada toque de −).
++// Y "Mantener el clic para leer": con el clic sostenido sobre el texto de la historia, cada línea sale
++// a la velocidad normal y la siguiente pasa sola después de un momento; el botón central es −.
+ 
+ #include "game_mods.h"
+ #include "guest_abi/cpu_context.h"
+@@ -51,6 +69,7 @@
+ 
+ #include <imgui.h>
+ 
++#include <algorithm>
+ #include <atomic>
+ #include <cstdint>
+ 
+@@ -59,9 +78,11 @@ namespace {
+ 
+ constexpr const char* kSkipStoryFirstTimeKey = "trauma_center_skip_story_first_time";
+ constexpr const char* kHoldToSkipTextKey = "trauma_center_hold_to_skip_text";
++constexpr const char* kReadOnKey = "trauma_center_hold_click_to_read_on";
+ 
+ std::atomic_bool g_skipStoryFirstTime{RuntimeConfigFile::ModSetting(kSkipStoryFirstTimeKey, false)};
+ std::atomic_bool g_holdToSkipText{RuntimeConfigFile::ModSetting(kHoldToSkipTextKey, false)};
++std::atomic_bool g_readOn{RuntimeConfigFile::ModSetting(kReadOnKey, false)};
+ // − on the emulated Wii Remote (NoteRemoteMinus), from the input thread.
+ std::atomic_bool g_remoteMinus{false};
+ 
+@@ -95,6 +116,75 @@ constexpr uint32_t kStepStartEpisode = 0x11u;
+ // The game's own button for its fast text (entry 8 of its button table, the same on both discs).
+ constexpr uint32_t kMinusButton = 0x1000u;
+ 
++// A message window (the same on both discs): the first one comes right after the count.
++constexpr uint32_t kFirstWindow = 4;
++constexpr uint32_t kWindowSize = 0x64;
++constexpr uint32_t kWindowCount = 32;
++constexpr uint32_t kWindowState = 0x08;     // 3: showing a page
++constexpr uint32_t kWindowText = 0x54;      // the text it was opened with; 0: not in use
++constexpr uint32_t kWindowWaiting = 0x60;   // 1: the page is all there, waiting for A
++constexpr uint32_t kWindowLines = 0x48;     // the page's lines
++constexpr uint32_t kStateShowing = 3;
++constexpr uint32_t kLineLetters = 0x1C;     // in a line: its letters
++constexpr uint32_t kNodeItem = 0x08;        // in a node of those lists: the line or the letter
++constexpr uint32_t kNodeNext = 0x18;        // and the next node
++// Far more than a page holds, so a list read wrong cannot loop forever.
++constexpr int kMostLines = 32;
++constexpr int kMostLetters = 512;
++
++// The story's talk ran within this many message frames: it runs once a frame while they talk.
++constexpr uint32_t kTalkFrames = 2;
++
++bool IsGuestAddress(uint32_t address) {
++    return address >= 0x80000000u && address < 0x81800000u;
++}
++
++// Game thread only: the talk's window and when it last ran, counted in MsgCalc's frames.
++uint32_t s_messageFrames = 0;
++uint32_t s_talkFrame = 0;
++uint32_t s_talkWindow = kWindowCount;
++// What StoryText answers, packed for the input thread: the low 16 bits are the letters.
++constexpr uint32_t kStoryBit = 1u << 31;
++constexpr uint32_t kLineDoneBit = 1u << 30;
++std::atomic<uint32_t> g_storyText{0};
++
++// How many letters the page a window shows has.
++uint32_t LettersOnPage(uint32_t window) {
++    uint32_t letters = 0;
++    uint32_t line = Memory::Read32(window + kWindowLines);
++    for (int lines = 0; IsGuestAddress(line) && lines < kMostLines; ++lines) {
++        const uint32_t text = Memory::Read32(line + kNodeItem);
++        if (IsGuestAddress(text)) {
++            uint32_t letter = Memory::Read32(text + kLineLetters);
++            for (int count = 0; IsGuestAddress(letter) && count < kMostLetters; ++count) {
++                if (IsGuestAddress(Memory::Read32(letter + kNodeItem))) {
++                    ++letters;
++                }
++                letter = Memory::Read32(letter + kNodeNext);
++            }
++        }
++        line = Memory::Read32(line + kNodeNext);
++    }
++    return letters;
++}
++
++// Once a frame, after MsgCalc: what the story's text shows, for the emulated Wii Remote.
++void UpdateStoryText() {
++    ++s_messageFrames;
++    uint32_t packed = 0;
++    const Addresses& at = Here();
++    const bool talking = s_messageFrames - s_talkFrame <= kTalkFrames && s_talkWindow < kWindowCount;
++    if (talking && (Memory::Read32(at.noFastText) & 1u) == 0) {
++        packed |= kStoryBit;
++        const uint32_t window = at.messages + kFirstWindow + s_talkWindow * kWindowSize;
++        if (Memory::Read32(window + kWindowText) != 0 && Memory::Read32(window + kWindowState) == kStateShowing &&
++            Memory::Read32(window + kWindowWaiting) == 1) {
++            packed |= kLineDoneBit | std::min<uint32_t>(LettersOnPage(window), 0xFFFFu);
++        }
++    }
++    g_storyText.store(packed, std::memory_order_relaxed);
++}
++
+ // Whether the game asks about skipping the story for the episode chosen on the episode screen: the
+ // same test step 0xF makes.
+ bool AsksAboutStory(uint32_t screen) {
+@@ -128,6 +218,14 @@ void DrawSettings() {
+     ImGui::Indent();
+     ImGui::TextDisabled("The game's fast text works while - is held. Its key or button is in Controls.");
+     ImGui::Unindent();
++    bool readOn = g_readOn.load(std::memory_order_relaxed);
++    if (ImGui::Checkbox("Hold the click to read on", &readOn)) {
++        Save(kReadOnKey, g_readOn, readOn);
++    }
++    ImGui::Indent();
++    ImGui::TextDisabled("In the story, each line comes out and the next one follows by itself.");
++    ImGui::TextDisabled("The middle button is - there, for the fast text.");
++    ImGui::Unindent();
+ }
+ 
+ // Step 0xA of the episode screen (r3: its work area): the answer to whether to start the newest
+@@ -151,6 +249,9 @@ int32_t MessagesOnScreen() {
+ // the emulated Wii Remote's.
+ void RunMessages(uint32_t function, CpuContext* ctx) {
+     GuestFunctions::BaseTranslation(function)(ctx);
++    if (g_readOn.load(std::memory_order_relaxed)) {
++        UpdateStoryText();
++    }
+     if (!g_holdToSkipText.load(std::memory_order_relaxed)) {
+         return;
+     }
+@@ -172,6 +273,29 @@ void NoteRemoteMinus(bool held) {
+     g_remoteMinus.store(held, std::memory_order_relaxed);
+ }
+ 
++// The story's talk, once a frame while the characters talk (r4: its state, +4 its message window).
++void RunTalk(uint32_t function, CpuContext* ctx) {
++    const uint32_t talk = ctx->gpr[4];
++    GuestFunctions::BaseTranslation(function)(ctx);
++    if (IsGuestAddress(talk)) {
++        s_talkWindow = Memory::Read32(talk + 4);
++        s_talkFrame = s_messageFrames;
++    }
++}
++
++bool ReadingOn() {
++    return g_readOn.load(std::memory_order_relaxed) && TraumaCenterDisc::Running();
++}
++
++TraumaCenterReading::Text StoryText() {
++    const uint32_t packed = g_storyText.load(std::memory_order_relaxed);
++    TraumaCenterReading::Text text;
++    text.story = (packed & kStoryBit) != 0;
++    text.lineDone = (packed & kLineDoneBit) != 0;
++    text.characters = packed & 0xFFFFu;
++    return text;
++}
++
+ } // namespace TraumaCenterStory
+ 
+ extern "C" void TraumaCenterStartEpisodeAnswer(CpuContext* ctx) {
+@@ -193,3 +317,13 @@ extern "C" void TraumaCenterEuropeMessages(CpuContext* ctx) {
+     TraumaCenterStory::RunMessages(0x800D1930u, ctx);
+ }
+ FOREIGN_GAME_WRAPPER(RKDP01, 800D1930, TraumaCenterEuropeMessages);
++
++extern "C" void TraumaCenterTalk(CpuContext* ctx) {
++    TraumaCenterStory::RunTalk(0x8011792Cu, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 8011792C, TraumaCenterTalk);
++
++extern "C" void TraumaCenterEuropeTalk(CpuContext* ctx) {
++    TraumaCenterStory::RunTalk(0x8009EB4Cu, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 8009EB4C, TraumaCenterEuropeTalk);
+diff --git a/runtime/tests/reading_tests.cpp b/runtime/tests/reading_tests.cpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/tests/reading_tests.cpp
+@@ -0,0 +1,128 @@
++// Tests for "Hold the click to read on" (include/trauma_center_reading.h): when the emulated Wii
++// Remote's A goes down while the click is held over the story's text.
++// Pruebas de "Mantener el clic para leer".
++
++#include "trauma_center_reading.h"
++
++#include <cstdio>
++#include <cstdlib>
++
++namespace {
++
++using TraumaCenterReading::kClickUs;
++using TraumaCenterReading::kLongestPauseUs;
++using TraumaCenterReading::PauseFor;
++using TraumaCenterReading::Reader;
++using TraumaCenterReading::Text;
++
++int g_failures = 0;
++
++void Check(bool ok, const char* what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++g_failures;
++    }
++}
++
++constexpr uint64_t kFrameUs = 16667;
++
++Text Story(bool lineDone, uint32_t characters = 40) {
++    return Text{true, lineDone, characters};
++}
++
++// A short click over the text is the player's own click, as always.
++void TestAShortClickIsAClick() {
++    Reader reader;
++    uint64_t now = 1000000;
++    Check(!reader.Update(false, Story(false), now), "nothing held, A is up");
++    Check(reader.Update(true, Story(false), now += kFrameUs), "the click goes down: A goes down");
++    Check(reader.Update(true, Story(false), now += kFrameUs), "and stays down for the click");
++    Check(!reader.Update(false, Story(false), now += kFrameUs), "let go: A is up");
++    Check(!reader.Reading(), "and the reading is over");
++}
++
++// Held: the first press, then A up while the line comes out, then a click once it has been there for
++// its pause, box after box.
++void TestHoldingReadsOn() {
++    Reader reader;
++    uint64_t now = 1000000;
++    reader.Update(true, Story(false), now);
++    Check(reader.Reading(), "a click over the story's text is the mod's reading");
++    now += kClickUs;
++    Check(!reader.Update(true, Story(false), now), "after the first press, A goes up while the line comes out");
++    for (int i = 0; i < 60; ++i) {
++        Check(!reader.Update(true, Story(false), now += kFrameUs), "no click while the line comes out");
++    }
++    const uint64_t doneAt = now += kFrameUs;
++    Check(!reader.Update(true, Story(true, 40), doneAt), "the line is all there: wait first");
++    bool clicked = false;
++    while (now < doneAt + PauseFor(40) + 2 * kFrameUs) {
++        if (reader.Update(true, Story(true, 40), now += kFrameUs)) {
++            clicked = true;
++            Check(now >= doneAt + PauseFor(40), "the click comes only after the pause");
++            break;
++        }
++    }
++    Check(clicked, "after the pause, A goes down by itself");
++    Check(reader.Update(true, Story(true, 40), now + kFrameUs), "for a click");
++    Check(!reader.Update(true, Story(false), now + kClickUs + kFrameUs), "then up again for the next line");
++}
++
++// A longer line waits longer, up to a limit.
++void TestLongerLinesWaitLonger() {
++    Check(PauseFor(80) > PauseFor(20), "a longer line waits longer");
++    Check(PauseFor(100000) == kLongestPauseUs, "never more than the longest pause");
++    Check(PauseFor(0) > 0, "even an empty line waits a moment");
++}
++
++// A click held from before the text (an operation's forceps) is left alone: A stays down, no clicks.
++void TestAHoldFromBeforeIsLeftAlone() {
++    Reader reader;
++    uint64_t now = 1000000;
++    Check(reader.Update(true, Text{}, now), "held in an operation: A is down");
++    for (int i = 0; i < 300; ++i) {
++        Check(reader.Update(true, Story(true, 10), now += kFrameUs), "text comes up: A stays down, no clicks");
++    }
++    Check(!reader.Reading(), "a hold from before is not the mod's");
++}
++
++// In an operation, a click over the nurse's text is never read on.
++void TestOperationsAreLeftAlone() {
++    Reader reader;
++    uint64_t now = 1000000;
++    const Text nurse{false, true, 10};
++    for (int i = 0; i < 300; ++i) {
++        Check(reader.Update(true, nurse, now += kFrameUs), "the click held in an operation stays A");
++    }
++}
++
++// When the text is gone while the click is still held, A stays up until it is let go, so what comes
++// next does not take it for a new click.
++void TestTheEndOfTheTextIsNotAClick() {
++    Reader reader;
++    uint64_t now = 1000000;
++    reader.Update(true, Story(true), now);
++    now += kClickUs;
++    for (int i = 0; i < 30; ++i) {
++        Check(!reader.Update(true, Text{}, now += kFrameUs), "the text is gone: A stays up");
++    }
++    Check(!reader.Update(false, Text{}, now += kFrameUs), "let go");
++    Check(reader.Update(true, Text{}, now += kFrameUs), "a new click after it is a click again");
++}
++
++} // namespace
++
++int main() {
++    TestAShortClickIsAClick();
++    TestHoldingReadsOn();
++    TestLongerLinesWaitLonger();
++    TestAHoldFromBeforeIsLeftAlone();
++    TestOperationsAreLeftAlone();
++    TestTheEndOfTheTextIsNotAClick();
++    if (g_failures != 0) {
++        std::printf("%d failures\n", g_failures);
++        return EXIT_FAILURE;
++    }
++    std::printf("reading tests passed\n");
++    return EXIT_SUCCESS;
++}
