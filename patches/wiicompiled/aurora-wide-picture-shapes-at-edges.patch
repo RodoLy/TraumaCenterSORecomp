@@ -1,0 +1,20 @@
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -638,7 +638,15 @@ static bool ortho_draw_fills_width(const u8* vertices, u16 vtxCount, u32 vtxStri
+     coversPicture = false;
+     return fills && fillsHeight && g_gxState.texCopiesThisFrame > 0;
+   }
+-  if (keepShapes && !fills) {
++  // A band's end piece is long and thin. Something that only touches the edge - the big hexagon with
++  // the chosen tool, at the left of Trauma Center's tool ring - is a shape, and stretched toward the
++  // frame's edge it came out several times as wide as tall on an ultrawide screen; it keeps its shape
++  // in the middle like any other. Measured in the 640x480 picture's pixels, so wide and tall compare.
++  constexpr float kBandLength = 3.f;
++  const float widthInPixels = (rightmost - leftmost) * 320.f;
++  const float heightInPixels = (highest - lowest) * 240.f;
++  const bool longAndThin = widthInPixels >= kBandLength * heightInPixels;
++  if (keepShapes && !fills && longAndThin) {
+     if (leftmost <= -kOnEdge && leftmost >= -kPastEdge) {
+       edge = -1;
+       inner = rightmost;

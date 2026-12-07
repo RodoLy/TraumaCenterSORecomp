@@ -33,6 +33,11 @@ Parches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) y
 - **Las franjas hechas de varios pedazos** (las rayas de arriba: extremo izquierdo, centro, extremo
   derecho): cada extremo se jala hasta la orilla de la pantalla y su otro lado se queda pegado al
   centro. Parche: `aurora-wide-picture-band-ends.patch`.
+- **Lo que solo toca la orilla no es un extremo de franja.** Un extremo de franja es largo y delgado
+  (al menos tres veces más ancho que alto). Una figura que solo toca la orilla, como el hexágono grande
+  con la herramienta elegida a la izquierda del anillo de herramientas, se queda con su forma en medio
+  como lo demás. Antes se estiraba hacia la orilla, mucho más en pantallas ultra anchas.
+  Parche: `aurora-wide-picture-shapes-at-edges.patch`.
 - **La escena copiada para un efecto.** El juego copia la escena completa en un solo lugar (el efecto
   que ondula la imagen) y la vuelve a dibujar encima. Esa copia ya es tan ancha como la pantalla, así
   que se pone encima tal cual, sin encogerla al centro ni ampliarla, y lo que se dibuja antes de
@@ -98,6 +103,11 @@ Patches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) and
 - **Bands built from several pieces** (the stripes at the top: left end, middle, right end): each end
   is pulled out to the frame's edge while its other side stays against the middle.
   Patch: `aurora-wide-picture-band-ends.patch`.
+- **What only touches the edge is not a band's end.** A band's end piece is long and thin (at least
+  three times as wide as tall). A shape that only touches the edge, such as the big hexagon with the
+  chosen tool at the left of the tool ring, keeps its shape in the middle like everything else. It
+  used to be stretched toward the edge, much more on ultrawide screens.
+  Patch: `aurora-wide-picture-shapes-at-edges.patch`.
 - **The scene copied for an effect.** The game copies the whole scene in one place (the effect that
   waves the picture) and draws it again over the frame. That copy is already as wide as the frame, so
   it is laid over it as it is, neither shrunk to the middle nor enlarged, and what is drawn before the
