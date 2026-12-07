@@ -207,7 +207,7 @@ const GAME_LANGUAGES = [
 // What every option is when the game is as the original (host/launcher.cpp kOptions has the same).
 const ORIGINAL = {
   controlMode: 'mouse', pause: false, fastForward: false,
-  skipScreens: false, skipOpening: false, skipLauncher: false, skipStory: false, holdText: false,
+  skipScreens: false, skipOpening: false, skipLauncher: false, skipStory: false, holdText: false, readOn: false,
   operations: 'original', scenes: 'bars', resolution: '1', display: 'window', showFps: false,
   gameLanguage: 'english', wiiAutoPair: true, sensorBar: 'below', irSensitivity: '3',
   // Not a change to the game: the launcher asking GitHub for a newer version, on unless turned off.
@@ -293,7 +293,12 @@ const MODS = [
     en: 'Hold \u2212 for fast text', es: 'Mantener \u2212 para texto rápido',
     summary: { en: 'The text boxes fly by while \u2212 is held.', es: 'Los textos pasan solos mientras mantienes \u2212.' },
     hint: { en: 'While \u2212 is held over the text, each box shows whole and goes on to the next by itself, one after another, and it stops when you let go, as in the later games. It uses the game\u2019s own fast text, which in the original each press of \u2212 turns on or off. The key or button of \u2212 is changed in Controls.',
-      es: 'Mientras mantienes \u2212 sobre el texto, cada cuadro sale completo y pasa solo al siguiente, uno tras otro, y se detiene al soltarlo, como en las entregas posteriores. Usa el texto rápido del propio juego, que en el original cada toque de \u2212 prende o apaga. La tecla o el botón de \u2212 se cambian en Controles.' } }
+      es: 'Mientras mantienes \u2212 sobre el texto, cada cuadro sale completo y pasa solo al siguiente, uno tras otro, y se detiene al soltarlo, como en las entregas posteriores. Usa el texto rápido del propio juego, que en el original cada toque de \u2212 prende o apaga. La tecla o el botón de \u2212 se cambian en Controles.' } },
+  { key: 'readOn', group: 'story',
+    en: 'Hold the click to read on', es: 'Mantener el clic para leer',
+    summary: { en: 'The story goes on by itself at reading speed.', es: 'La historia sigue sola, a ritmo de lectura.' },
+    hint: { en: 'With the click held over the story\u2019s text, each line comes out at the game\u2019s normal speed, waits a moment once it is all there (longer for a longer line) and goes on to the next by itself, until you let go. A short click works as always. The middle button is \u2212 there, for the fast text. It never clicks by itself in an operation or on one of the game\u2019s questions.',
+      es: 'Con el clic sostenido sobre el texto de la historia, cada línea sale a la velocidad normal del juego, espera un momento al estar completa (más si es más larga) y pasa sola a la siguiente, hasta que sueltas. Un clic corto funciona como siempre. Ahí el botón central es \u2212, para el texto rápido. Nunca hace clic solo en una operación ni en las preguntas del juego.' } }
 ];
 
 // ---------------------------------------------------------------------------------------------
