@@ -81,7 +81,7 @@ apagadas al principio, para los dos discos:
   "Texto rápido".
 - "Hold the click to read on" ("Mantener el clic para leer"): con el clic sostenido sobre el texto de
   la historia, cada línea sale a la velocidad normal del juego, espera un momento al estar completa
-  (un cuarto de segundo y un poco más por cada letra, hasta 2.5 segundos) y pasa sola a la
+  (un poco más de una décima de segundo y algo más por cada letra, hasta 1.2 segundos) y pasa sola a la
   siguiente, hasta soltar el clic. Un clic corto funciona igual que siempre. Ahí el botón central es −
   en vez de Z, para el texto rápido. Nunca hace clic solo en una operación, en las preguntas del
   juego ni con un clic que ya venía sostenido de antes, y al acabarse el texto el clic sostenido no
@@ -99,8 +99,8 @@ off at first, for both discs:
   the later games, and A also clicks by itself, so the text boxes go by one after another (with a
   real Wii Remote only the fast text is left). The key or button of − is changed in Controls, where − now says "Fast text".
 - "Hold the click to read on": with the click held over the story's text, each line comes out at the
-  game's normal speed, waits a moment once it is all there (a quarter of a second and a little more
-  for each letter, up to 2.5 seconds) and goes on to the next by itself, until the click is let go.
+  game's normal speed, waits a moment once it is all there (a little over a tenth of a second and a
+  little more for each letter, up to 1.2 seconds) and goes on to the next by itself, until the click is let go.
   A short click works as always. There the middle button is − instead of Z, for the fast text. It
   never clicks by itself in an operation, on the game's questions or with a click held from before,
   and when the text is over the held click does not count as a new one. Asked for by RedDude in

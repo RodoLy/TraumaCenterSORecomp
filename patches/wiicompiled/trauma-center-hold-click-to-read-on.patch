@@ -2,7 +2,7 @@ diff --git a/runtime/include/trauma_center_reading.h b/runtime/include/trauma_ce
 new file mode 100644
 --- /dev/null
 +++ b/runtime/include/trauma_center_reading.h
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,111 @@
 +#pragma once
 +
 +// Trauma Center: Second Opinion's "Hold the click to read on" mod (off at first).
@@ -31,9 +31,10 @@ new file mode 100644
 +
 +// The wait once a line is all there: kPauseUs, and kPerCharacterUs more for each of its characters
 +// (the line was read as it came out, so this is only the end of it), never more than kLongestPauseUs.
-+constexpr uint64_t kPauseUs = 250000;
-+constexpr uint64_t kPerCharacterUs = 20000;
-+constexpr uint64_t kLongestPauseUs = 2500000;
++// Short on purpose: the line was read while it came out, so a long wait only felt slow.
++constexpr uint64_t kPauseUs = 150000;
++constexpr uint64_t kPerCharacterUs = 8000;
++constexpr uint64_t kLongestPauseUs = 1200000;
 +// How long A stays down for each click the mod makes, and how long the player's own first press is
 +// let through before A goes up to wait: the same half click "Hold - for fast text" clicks with.
 +constexpr uint64_t kClickUs = 45000;
