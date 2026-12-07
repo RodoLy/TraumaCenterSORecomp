@@ -291,12 +291,12 @@ const MODS = [
       es: 'Con un episodio ya jugado, el juego pregunta si saltar su historia e ir directo a la explicación de la operación; con uno nuevo solo pregunta si empezar. Con este mod esa pregunta también sigue al empezar un episodio nuevo, y con un sí su historia se salta como al repetirlo. Donde el original nunca pregunta, sigue sin preguntar.' } },
   { key: 'holdText', group: 'story',
     en: 'Hold \u2212 for fast text', es: 'Mantener \u2212 para texto rápido',
-    summary: { en: 'The text boxes fly by while \u2212 is held.', es: 'Los textos pasan solos mientras mantienes \u2212.' },
+    summary: { en: 'Hold \u2212 to skip: each box shows at once and flies by.', es: 'Mantén \u2212 para saltar: cada cuadro sale de golpe y pasa volando.' },
     hint: { en: 'While \u2212 is held over the text, each box shows whole and goes on to the next by itself, one after another, and it stops when you let go, as in the later games. It uses the game\u2019s own fast text, which in the original each press of \u2212 turns on or off. The key or button of \u2212 is changed in Controls.',
       es: 'Mientras mantienes \u2212 sobre el texto, cada cuadro sale completo y pasa solo al siguiente, uno tras otro, y se detiene al soltarlo, como en las entregas posteriores. Usa el texto rápido del propio juego, que en el original cada toque de \u2212 prende o apaga. La tecla o el botón de \u2212 se cambian en Controles.' } },
   { key: 'readOn', group: 'story',
     en: 'Hold the click to read on', es: 'Mantener el clic para leer',
-    summary: { en: 'The story goes on by itself at reading speed.', es: 'La historia sigue sola, a ritmo de lectura.' },
+    summary: { en: 'Hold the click to read: normal speed, and it goes on by itself.', es: 'Mantén el clic para leer: velocidad normal, y pasa solo al siguiente.' },
     hint: { en: 'With the click held over the story\u2019s text, each line comes out at the game\u2019s normal speed, waits a moment once it is all there (longer for a longer line) and goes on to the next by itself, until you let go. A short click works as always. The middle button is \u2212 there, for the fast text. It never clicks by itself in an operation or on one of the game\u2019s questions.',
       es: 'Con el clic sostenido sobre el texto de la historia, cada línea sale a la velocidad normal del juego, espera un momento al estar completa (más si es más larga) y pasa sola a la siguiente, hasta que sueltas. Un clic corto funciona como siempre. Ahí el botón central es \u2212, para el texto rápido. Nunca hace clic solo en una operación ni en las preguntas del juego.' } }
 ];
