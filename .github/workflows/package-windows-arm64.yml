@@ -115,7 +115,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\wc\Launcher\artifacts
-          key: wiicompiled-artifacts-arm64-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'config/RKDEEB/symbols.txt', 'config/RKDP01/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt', 'wiicompiled/RKDP01-*-addresses.txt') }}
+          key: wiicompiled-artifacts-arm64-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'third_party/RecompAchievements/**', 'config/RKDEEB/symbols.txt', 'config/RKDP01/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt', 'wiicompiled/RKDP01-*-addresses.txt') }}
           # A partial match still saves the downloads; the precompiled archives are rebuilt below.
           restore-keys: |
             wiicompiled-artifacts-arm64-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-
@@ -225,6 +225,10 @@ jobs:
           Copy-Item LICENSE (Join-Path $env:PACKAGE 'licenses\trauma-center-so-recomp.txt')
           Copy-Item (Join-Path $wc 'LICENSE') (Join-Path $env:PACKAGE 'licenses\wiicompiled.txt')
           Copy-Item (Join-Path $wc 'THIRD-PARTY-NOTICES.md') (Join-Path $env:PACKAGE 'licenses\wiicompiled-third-party.md')
+          # Recomp Achievements' library in the game, with the two it carries (rcheevos, cJSON).
+          Copy-Item third_party\RecompAchievements\LICENSE (Join-Path $env:PACKAGE 'licenses\recomp-achievements.txt')
+          Copy-Item third_party\RecompAchievements\sdk\third_party\rcheevos\LICENSE (Join-Path $env:PACKAGE 'licenses\rcheevos.txt')
+          Copy-Item third_party\RecompAchievements\sdk\third_party\cjson\LICENSE (Join-Path $env:PACKAGE 'licenses\cjson.txt')
           # Every file of the folders that hold nothing but the package: unzipped over an older
           # version, play.ps1 removes from those folders whatever is not on this list.
           $base = (Resolve-Path $env:PACKAGE).ProviderPath.TrimEnd('\')

@@ -35,6 +35,11 @@ What it says:
   changed. They all start as the original game.
 - **Saves:** both discs', `UserData/NAND/title/00010000/524b4445/data` (USA, RKDE) and
   `.../524b4450/data` (Europe, RKDP). Logs: `UserData/Logs`, with a button to open them.
+- **Achievements:** the game reports to RecompLauncher's achievements (Recomp Achievements, not
+  RetroAchievements) when RecompLauncher starts it (`RL_SESSION`, which `Launcher.exe --play` and
+  `play.sh --play` pass on to the game); the list is written on recomplauncher.com. The game has no
+  cheats, so every unlock is Ranked: no option (picture, controls, the comfort mods, fast-forward)
+  makes one Casual. See `docs/NATIVE_RUNTIME.md` (`runtime-recomp-achievements.patch`).
 - **System:** Windows 10, glibc 2.35 on Linux (the precompiled archives come from Ubuntu 22.04),
   macOS 12.
 
@@ -85,6 +90,12 @@ Lo que dice:
   juego original.
 - **Partidas:** las de los dos discos, `UserData/NAND/title/00010000/524b4445/data` (EE. UU., RKDE)
   y `.../524b4450/data` (Europa, RKDP). Registros: `UserData/Logs`, con un botón para abrirlos.
+- **Logros:** el juego le avisa a los logros de RecompLauncher (Recomp Achievements, no
+  RetroAchievements) cuando RecompLauncher lo abre (`RL_SESSION`, que `Launcher.exe --play` y
+  `play.sh --play` le pasan al juego); la lista se escribe en recomplauncher.com. El juego no tiene
+  trucos, así que todo logro cuenta como Ranked: ninguna opción (imagen, controles, los mods de
+  comodidad, el avance rápido) lo hace Casual. Ver `docs/NATIVE_RUNTIME.md`
+  (`runtime-recomp-achievements.patch`).
 - **Sistema:** Windows 10, glibc 2.35 en Linux (los archivos precompilados salen de Ubuntu 22.04),
   macOS 12.
 

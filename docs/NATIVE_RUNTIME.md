@@ -90,6 +90,29 @@ bandera. `patches/wiicompiled/trauma-center-waits.patch` reemplaza esas dos
 funciones por nativas que hacen lo mismo y esperan el siguiente retrace donde
 el juego daba vueltas.
 
+### Logros
+
+`patches/wiicompiled/runtime-recomp-achievements.patch` añade los logros de
+RecompLauncher ([Recomp Achievements](https://github.com/elripalda/RecompAchievements),
+no RetroAchievements) con su biblioteca, copiada en
+`third_party/RecompAchievements` (`sdk/` sin sus pruebas, y su LICENSE; el
+commit está en `VERSION.txt`). `tools/apply_wiicompiled_patches.py` la copia a
+`runtime/third_party/RecompAchievements` antes de los parches, y el parche la
+compila desde su código en cada computadora, fuera del archivo precompilado del
+runtime, sin la parte de RetroAchievements. `runtime/src/recomp_achievements.cpp`
+llama a `rl_ach_init("wii", …)` al arrancar (`main.cpp`), a `rl_ach_frame()` en
+cada retrazo de VI (`vi.cpp`, `AdvanceRetrace`) y a `rl_ach_save_loaded()`
+cuando el juego lee su partida (`title/00010000/524b4445/data/save.dat`, o
+`524b4450` con el disco europeo, en `nand_isfs.cpp` y `nand_api.cpp`). La
+memoria se lee como la ordena rcheevos para Wii: MEM1 en
+`0x00000000`–`0x017FFFFF` (`0x80000000` en la consola) y los primeros 64 MB de
+MEM2 en `0x10000000`–`0x13FFFFFF` (`0x90000000`), en big-endian. Este juego no
+tiene trucos, así que nada llama hoy a `rl_ach_casual()`; un truco futuro
+llamaría a `RecompAchievements::NoteCheat("cheats")`. Solo funciona si
+RecompLauncher abrió el juego (`RL_SESSION`); para probarlo sin él,
+`RL_ACH_TEST=1` (o la ruta de una lista) escribe cada mensaje en
+`rl_achievements_test.log`.
+
 ---
 
 ## English
@@ -177,3 +200,25 @@ waits, so that thread kept everything. Loading a file (0x8000BCDC) waits the
 same way, spinning on a flag. `patches/wiicompiled/trauma-center-waits.patch`
 replaces both with natives that do the same and wait for the next retrace
 where the game spun.
+
+### Achievements
+
+`patches/wiicompiled/runtime-recomp-achievements.patch` adds RecompLauncher's
+achievements ([Recomp Achievements](https://github.com/elripalda/RecompAchievements),
+not RetroAchievements) with its library, vendored in
+`third_party/RecompAchievements` (`sdk/` without its tests, and its LICENSE;
+the commit is in `VERSION.txt`). `tools/apply_wiicompiled_patches.py` copies it
+to `runtime/third_party/RecompAchievements` before the patches, and the patch
+compiles it from source on every computer, outside the precompiled runtime
+archive, without the RetroAchievements part. `runtime/src/recomp_achievements.cpp`
+calls `rl_ach_init("wii", …)` at start (`main.cpp`), `rl_ach_frame()` on every
+VI retrace (`vi.cpp`, `AdvanceRetrace`) and `rl_ach_save_loaded()` when the
+game reads its save (`title/00010000/524b4445/data/save.dat`, or `524b4450`
+with the European disc, in `nand_isfs.cpp` and `nand_api.cpp`). Memory is read
+the way rcheevos lays out a Wii: MEM1 at `0x00000000`–`0x017FFFFF`
+(`0x80000000` on the console) and MEM2's first 64 MB at
+`0x10000000`–`0x13FFFFFF` (`0x90000000`), big-endian. This game has no cheats,
+so nothing calls `rl_ach_casual()` today; a future cheat would call
+`RecompAchievements::NoteCheat("cheats")`. It only works when RecompLauncher
+started the game (`RL_SESSION`); to test it without, `RL_ACH_TEST=1` (or the
+path of a list) writes every message to `rl_achievements_test.log`.

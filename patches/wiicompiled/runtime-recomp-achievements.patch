@@ -1,0 +1,560 @@
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+index 466fb7c..1aca858 100644
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -121,6 +121,20 @@ add_library(mkw::toml11 ALIAS mkw_toml11)
+ target_include_directories(mkw_toml11 SYSTEM INTERFACE third_party/toml11)
+ target_compile_features(mkw_toml11 INTERFACE cxx_std_17)
+ 
++# Recomp Achievements, RecompLauncher's achievements (src/recomp_achievements.cpp): its library
++# rl-achievements, which the game's repository vendors (third_party/RecompAchievements, Recomp
++# Achievements License 1.0, with rcheevos and cJSON under MIT) and its package workflows copy
++# here. It is compiled from source on every computer, like pugixml, and outside the precompiled
++# runtime archive. Its RetroAchievements part (RL_ACH_RETROACHIEVEMENTS) stays off.
++set(MKW_RL_ACHIEVEMENTS_SDK_DIR "${CMAKE_CURRENT_LIST_DIR}/third_party/RecompAchievements/sdk")
++if(NOT EXISTS "${MKW_RL_ACHIEVEMENTS_SDK_DIR}/CMakeLists.txt")
++    message(FATAL_ERROR
++        "Recomp Achievements is missing: copy the game repository's third_party/RecompAchievements "
++        "to ${CMAKE_CURRENT_LIST_DIR}/third_party/RecompAchievements")
++endif()
++add_subdirectory("${MKW_RL_ACHIEVEMENTS_SDK_DIR}" "${CMAKE_BINARY_DIR}/rl_achievements" EXCLUDE_FROM_ALL)
++set_target_properties(rl_achievements PROPERTIES UNITY_BUILD OFF)
++
+ # Wii ES signatures use the standard binary-field sect233r1 curve. Crypto++
+ # supplies that curve, SHA-1, ECDSA and an OS-seeded CSPRNG. The complete 8.9.0
+ # source distribution is vendored. Assembly and algorithm-specific SIMD units
+@@ -422,7 +436,7 @@ else()
+         target_compile_definitions(mkw_macos_native_compile PRIVATE SDL_MAIN_HANDLED TARGET_PC)
+         target_link_libraries(mkw_macos_native_compile PRIVATE
+             aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx
+-            mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls)
++            mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls rl_achievements)
+         if(MKW_PLATFORM_MACOS_X86_64)
+             target_link_libraries(mkw_macos_native_compile PRIVATE mkw::libco)
+             target_compile_options(mkw_macos_native_compile PRIVATE
+diff --git a/runtime/cmake/PublicProducts.cmake b/runtime/cmake/PublicProducts.cmake
+index 809f22e..e029d07 100644
+--- a/runtime/cmake/PublicProducts.cmake
++++ b/runtime/cmake/PublicProducts.cmake
+@@ -187,7 +187,10 @@ function(mkw_configure_product target)
+     target_compile_features(${target} PRIVATE cxx_std_20)
+     mkw_apply_common_compile_options(${target})
+     target_link_libraries(${target} PRIVATE
+-        mkw_platform mkw_base_shared mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls)
++        mkw_platform mkw_base_shared mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls
++        # Recomp Achievements (recomp_achievements.cpp): like libco below, the runtime's objects come
++        # in as objects, without their own link libraries.
++        rl_achievements)
+ 
+     target_link_libraries(${target} PRIVATE
+         aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx)
+diff --git a/runtime/cmake/RuntimeLibrary.cmake b/runtime/cmake/RuntimeLibrary.cmake
+index 8d6160a..fc86bbe 100644
+--- a/runtime/cmake/RuntimeLibrary.cmake
++++ b/runtime/cmake/RuntimeLibrary.cmake
+@@ -64,7 +64,8 @@ endfunction()
+ function(mkw_runtime_link_dependencies target scope)
+     target_link_libraries(${target} ${scope}
+         aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx)
+-    target_link_libraries(${target} ${scope} mkw_platform mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls)
++    target_link_libraries(${target} ${scope} mkw_platform mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls
++        rl_achievements)
+     if(MKW_PLATFORM_WINDOWS)
+         target_link_libraries(${target} ${scope} shell32 windowsapp bthprops)
+     elseif(MKW_PLATFORM_LINUX OR MKW_PLATFORM_MACOS_X86_64)
+diff --git a/runtime/include/recomp_achievements.h b/runtime/include/recomp_achievements.h
+new file mode 100644
+index 0000000..77b3b32
+--- /dev/null
++++ b/runtime/include/recomp_achievements.h
+@@ -0,0 +1,41 @@
++#pragma once
++
++// Recomp Achievements: RecompLauncher's achievements (recomplauncher.com/achievements), through its
++// library rl-achievements (third_party/RecompAchievements, Recomp Achievements License 1.0, with
++// rcheevos and cJSON under MIT). Not RetroAchievements: that part of the library stays off.
++//
++// The achievement list is written on recomplauncher.com, as rules on the console's memory checked
++// once a frame, and RecompLauncher sends it to the game when it starts the game. Started any other
++// way (play.ps1, play.sh, the game's own launcher, a shortcut), the library does nothing.
++//
++// Fair play: unlocks count on the leaderboards (Ranked) unless a real cheat was used in the session,
++// which makes them Casual. Trauma Center: Second Opinion has no cheat today: the picture options,
++// the controls and control modes, the comfort mods (skipping the start-up screens and the opening,
++// the game's own skip-the-story question, fast text, holding the click to read on, pausing in the
++// background), fast loading and fast-forward never make an unlock Casual. A cheat added later (one
++// that makes an operation easier or skips it, or hands out progress) calls NoteCheat("cheats").
++//
++// Logros de Recomp Achievements (los de RecompLauncher, no RetroAchievements). La lista se escribe
++// en recomplauncher.com y solo funcionan cuando el juego se abre desde RecompLauncher. Un truco de
++// verdad haría que los logros cuenten como Casual en lugar de Ranked; este juego no tiene ninguno.
++
++#include <filesystem>
++
++namespace RecompAchievements {
++
++// Once, at start, after Config.toml is read: connects to RecompLauncher when it started the game
++// (RL_SESSION).
++void Start();
++
++// Once per VI retrace (the console's frame), on the game's thread (vi.cpp, AdvanceRetrace): checks
++// the list's memory rules and sends what the calls below noted.
++void Frame();
++
++// A real cheat was used ("cheats", "debug"). Any thread; sent at the next frame.
++void NoteCheat(const char* reason);
++
++// The game read from its save file (NAND, title/00010000/524b4445/data/save.dat for the USA disc,
++// 524b4450 for the European one). Any thread; reported to the launcher at the next frame.
++void NoteSaveRead(const std::filesystem::path& hostPath);
++
++} // namespace RecompAchievements
+diff --git a/runtime/src/hle/storage/nand_api.cpp b/runtime/src/hle/storage/nand_api.cpp
+index 39963ce..cde8d34 100644
+--- a/runtime/src/hle/storage/nand_api.cpp
++++ b/runtime/src/hle/storage/nand_api.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "nand_internal.h"
+ 
++#include "recomp_achievements.h"
++
+ #include <atomic>
+ #include <cerrno>
+ 
+@@ -254,6 +256,10 @@ extern "C" int32_t NANDRead_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32
+     }
+ 
+     size_t bytesRead = std::fread(buffer, 1, length, handle->file);
++    if (bytesRead > 0) {
++        // A save being loaded, for RecompLauncher's achievements (recomp_achievements.h).
++        RecompAchievements::NoteSaveRead(handle->path);
++    }
+     return static_cast<int32_t>(bytesRead);
+ }
+ PPC_NATIVE_OVERRIDE(8019B7A4, NANDRead_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length), (fileInfoPtr, bufferPtr, length));
+diff --git a/runtime/src/hle/storage/nand_isfs.cpp b/runtime/src/hle/storage/nand_isfs.cpp
+index aa7c406..d39111a 100644
+--- a/runtime/src/hle/storage/nand_isfs.cpp
++++ b/runtime/src/hle/storage/nand_isfs.cpp
+@@ -5,6 +5,7 @@
+ #include "nand_internal.h"
+ 
+ #include "discord_presence.h"
++#include "recomp_achievements.h"
+ #include "runtime_log.h"
+ 
+ extern "C" void OSSleepThread_HLE_801aa9b8(CpuContext* ctx);
+@@ -492,7 +493,11 @@ extern "C" int32_t NAND_IOS_Read_HLE(uint32_t fd, uint32_t bufferPtr, uint32_t l
+     
+     size_t bytesRead = std::fread(buffer, 1, length, handle->file);
+     handle->position += static_cast<uint32_t>(bytesRead);
+-    
++    if (bytesRead > 0) {
++        // A save being loaded, for RecompLauncher's achievements (recomp_achievements.h).
++        RecompAchievements::NoteSaveRead(handle->path);
++    }
++
+     return static_cast<int32_t>(bytesRead);
+ }
+ PPC_NATIVE_OVERRIDE(80193C80, NAND_IOS_Read_HLE, int32_t, (uint32_t fd, uint32_t bufferPtr, uint32_t length), (fd, bufferPtr, length));
+diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
+index 5831036..6e48271 100644
+--- a/runtime/src/hle/vi.cpp
++++ b/runtime/src/hle/vi.cpp
+@@ -10,6 +10,7 @@
+ #include "runtime_log.h"
+ #include "perf_stats.h"
+ #include "runtime_config.h"
++#include "recomp_achievements.h"
+ 
+ #include <SDL3/SDL_gamepad.h>
+ #include <SDL3/SDL_keyboard.h>
+@@ -503,6 +504,11 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
+         }
+     }
+ 
++    // RecompLauncher's achievements check their memory rules once per retrace, the console's frame,
++    // after the game's retrace callbacks (recomp_achievements.h). Frame interpolation adds
++    // presented frames only, not retraces.
++    RecompAchievements::Frame();
++
+     // Clear re-entry guard
+     s_inAdvanceRetrace.store(false);
+ }
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+index c7aabd2..7ea55c4 100644
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -130,6 +130,7 @@ static bool HasQualcommGpu() {
+ #include "aurora_events.h"
+ #include "wiimote_host.h"
+ #include "discord_presence.h"
++#include "recomp_achievements.h"
+ #include "steam_input_layout.h"
+ #include "fiber_manager.h"
+ #include "gx_worker.h"
+@@ -1457,6 +1458,11 @@ int RuntimeMain(int argc, char** argv) {
+         if (!g_headless && RuntimeConfigFile::DiscordPresenceEnabled()) {
+             DiscordPresence::Initialize(RuntimeConfigFile::DiscordClientId(), "Trauma Center: Second Opinion");
+         }
++        // RecompLauncher's achievements (recomp_achievements.h): they do nothing unless
++        // RecompLauncher started the game.
++        if (!g_headless) {
++            RecompAchievements::Start();
++        }
+         SystemBridge::Initialize();
+         TranslatedFunctionRegistry::Finalize();
+ 
+diff --git a/runtime/src/recomp_achievements.cpp b/runtime/src/recomp_achievements.cpp
+new file mode 100644
+index 0000000..28841fa
+--- /dev/null
++++ b/runtime/src/recomp_achievements.cpp
+@@ -0,0 +1,346 @@
++// Recomp Achievements (recomp_achievements.h): the game's side of RecompLauncher's achievements.
++
++#include "recomp_achievements.h"
++
++#include "guest_abi/cpu_context.h"
++#include "guest_function_imports.h"
++#include "hle_stubs.h"
++#include "memory.h"
++#include "runtime_config.h"
++#include "runtime_log.h"
++#include "trauma_center_disc.h"
++
++#include <rl_achievements.h>
++
++#include <atomic>
++#include <cstdint>
++#include <cstring>
++#include <fstream>
++#include <string>
++
++// Its own namespace: the runtime is built in unity batches, where another file's names can share
++// this file's translation unit.
++namespace RecompAchievements {
++namespace {
++
++// Console memory as RetroAchievements' rcheevos lays out a Wii (rc_consoleinfo.c,
++// _rc_memory_regions_wii), the addresses the lists' rules use:
++//   0x00000000 to 0x017FFFFF   MEM1, the 24 MB at 0x80000000
++//   0x10000000 to 0x13FFFFFF   MEM2's first 64 MB, at 0x90000000
++// Everything else reads as nothing. The bytes go as the console keeps them: big-endian.
++constexpr uint32_t kMem1End = 0x01800000u;
++constexpr uint32_t kMem2Start = 0x10000000u;
++constexpr uint32_t kMem2End = 0x14000000u;
++constexpr uint32_t kCachedMemoryBase = 0x80000000u;  // MEM1 at 0x80000000, MEM2 at 0x90000000
++
++uint32_t ReadConsoleMemory(uint32_t address, uint8_t* buffer, uint32_t count, void*) {
++    if (count == 0) {
++        return 0;
++    }
++    const bool inMem1 = address < kMem1End && count <= kMem1End - address;
++    const bool inMem2 = address >= kMem2Start && address < kMem2End && count <= kMem2End - address;
++    if (!inMem1 && !inMem2) {
++        return 0;
++    }
++    const uint32_t guestAddress = kCachedMemoryBase + address;
++    if (!Memory::Contains(guestAddress, count)) {
++        return 0;
++    }
++    std::memcpy(buffer, Memory::GetPointer(guestAddress, count), count);
++    return count;
++}
++
++// The release's version: version.txt ("v0.1.7") beside portable.txt in every package. Empty when
++// there is none, as in a build made by hand.
++std::string PackageVersion() {
++    const auto& root = RuntimeConfigFile::PortableRootDirectory();
++    if (!root) {
++        return {};
++    }
++    std::ifstream file(*root / "version.txt");
++    std::string version;
++    std::getline(file, version);
++    version = RuntimeConfigFile::Trim(version);
++    if (!version.empty() && (version[0] == 'v' || version[0] == 'V')) {
++        version.erase(0, 1);
++    }
++    return version;
++}
++
++// The reasons a session's unlocks became Casual, each sent once.
++enum CheatReason : uint32_t { kCheats = 1u, kDebug = 2u };
++constexpr struct {
++    CheatReason bit;
++    const char* name;
++} kReasons[] = {{kCheats, "cheats"}, {kDebug, "debug"}};
++
++std::atomic<bool> g_started{false};
++std::atomic<uint32_t> g_pendingCheats{0};
++uint32_t g_sentCheats = 0;  // the game's thread only
++
++// A save read waits for the next frame, and a save is reported once for every read that comes
++// within kSaveReadFrames of the one before (the game reads its file in several pieces).
++constexpr uint64_t kSaveReadFrames = 300;  // 5 s of retraces
++std::atomic<bool> g_pendingSaveRead{false};
++uint64_t g_frame = 0;                       // the game's thread only
++uint64_t g_lastSaveReport = 0;              // the game's thread only
++bool g_reportedASave = false;               // the game's thread only
++
++uint32_t ReasonBit(const char* reason) {
++    for (const auto& known : kReasons) {
++        if (std::strcmp(known.name, reason) == 0) {
++            return known.bit;
++        }
++    }
++    return kCheats;
++}
++
++// The save file: save.dat in the data folder of the game's NAND title, 524b4445 ("RKDE", the USA
++// disc) or 524b4450 ("RKDP", the European one). banner.bin, beside it, is not a save.
++bool IsSaveFile(const std::filesystem::path& hostPath) {
++    if (hostPath.filename() != "save.dat") {
++        return false;
++    }
++    const std::filesystem::path data = hostPath.parent_path();
++    if (data.filename() != "data") {
++        return false;
++    }
++    const std::string title = data.parent_path().filename().string();
++    return title == "524b4445" || title == "524b4450" || title == "524B4445" || title == "524B4450";
++}
++
++void SendCheats() {
++    const uint32_t pending = g_pendingCheats.exchange(0, std::memory_order_acq_rel) & ~g_sentCheats;
++    for (const auto& known : kReasons) {
++        if (pending & known.bit) {
++            g_sentCheats |= known.bit;
++            rl_ach_casual(known.name);
++            RT_LOG(RT_TAG_RUNTIME) << "[achievements] unlocks are Casual from now on: " << known.name
++                                   << std::endl;
++        }
++    }
++}
++
++
++// ---- The story's progress and the operations' results: the list's code events ---------------
++//
++// The game keeps its progress in its game data, which save.dat is a copy of (so a loaded save
++// brings all of it): the data's address is at 0x803A7488 on the USA disc (0x80460A00 on the
++// European one).
++//   - Flags at +0x40, one bit each: flag n is bit n % 32 of the word at +0x40 + (n / 32) * 4 (the
++//     game's own SetFlag, 0x80015D1C, reads the data's address from r13 - 0x7238).
++//   - Each episode has a number: 0 for the prologue, 1 for the ending, then the chapters' episodes
++//     in order from 2 (0x80096B38, with the chapter table at 0x80253360: chapters 1 to 9 have 8,
++//     11, 10, 11, 9, 8, 5, 7 and 7 episodes). Flag 80 + that number is set when the episode is
++//     cleared, by step 0x15 of the episode screen (0x80059AC4), so a chapter is cleared when the
++//     flag of its last episode is set.
++//   - The best result of each episode at each difficulty, 16 bytes at +0x4050 + episode * 0x40 +
++//     difficulty * 0x10 (0x80015E4C reads one, 0x80015ED0 writes one): a halfword whose bit 0 says
++//     there is one, the rank as a halfword (1 C, 2 B, 3 A, 4 S, 5 XS: 0x8008627C picks 0 to 4 from
++//     the operation's five score limits at 0x8024D818 and the result screen, 0x80085478, adds 1),
++//     the score as a word, then the time left (a float) and a count. Step 0x15 keeps the new result
++//     when its rank is higher, or the same rank with a higher score (0x80055B24).
++//
++// An event is sent as it happens only when step 0x15 makes it true, so it needs live play; what was
++// already true or what a loaded save brings is sent as earlier. Leaderboards get a chapter's total
++// (its episodes' best scores, the best difficulty of each) when step 0x15 clears the chapter or
++// raises the total of a chapter already cleared.
++constexpr uint32_t kChapterCount = 9;
++constexpr uint32_t kChapterEpisodes[kChapterCount] = {8, 11, 10, 11, 9, 8, 5, 7, 7};
++constexpr uint32_t kFirstChapterEpisode = 2;
++constexpr uint32_t kEpisodeCount = 78;
++constexpr uint32_t kClearedFlags = 80;
++constexpr uint32_t kFlagWords = 0x40u;
++constexpr uint32_t kResults = 0x4050u;
++constexpr uint32_t kRankS = 4;
++constexpr uint32_t kRankXs = 5;
++constexpr uint32_t kTotalScoreGoal = 200000;
++
++// The events, in the order of their bits in a state.
++constexpr const char* kProgressEvents[] = {
++    "chapter1_clear", "chapter2_clear", "chapter3_clear", "chapter4_clear", "chapter5_clear",
++    "chapter6_clear", "chapter7_clear", "chapter8_clear", "chapter9_clear",
++    "rank_s",            // an S or better on any operation
++    "rank_xs",           // an XS on any operation
++    "total_score_200k",  // the best scores of every episode add up to 200,000
++};
++constexpr uint32_t kRankSBit = 1u << 9;
++constexpr uint32_t kRankXsBit = 1u << 10;
++constexpr uint32_t kTotalScoreBit = 1u << 11;
++
++struct ProgressState {
++    uint32_t events = 0;                    // bit i: kProgressEvents[i] is true
++    uint32_t totals[kChapterCount] = {};    // each chapter's total of best scores
++};
++
++uint32_t GameDataAddress() {
++    const uint32_t where = TraumaCenterDisc::Address(0x803A7488u, 0x80460A00u);
++    uint32_t data = 0;
++    if (!TraumaCenterDisc::Running() || !Memory::TryRead32(where, data)) {
++        return 0;
++    }
++    return Memory::Contains(data, kResults + kEpisodeCount * 0x40u) ? data : 0;
++}
++
++bool Flag(uint32_t data, uint32_t flag) {
++    uint32_t word = 0;
++    return Memory::TryRead32(data + kFlagWords + (flag / 32u) * 4u, word) && ((word >> (flag % 32u)) & 1u);
++}
++
++ProgressState ReadProgress() {
++    ProgressState state;
++    const uint32_t data = GameDataAddress();
++    if (data == 0) {
++        return state;
++    }
++    uint32_t episode = kFirstChapterEpisode;
++    uint64_t total = 0;
++    for (uint32_t chapter = 0; chapter < kChapterCount; ++chapter) {
++        for (uint32_t i = 0; i < kChapterEpisodes[chapter]; ++i, ++episode) {
++            uint32_t best = 0;
++            for (uint32_t difficulty = 0; difficulty < 4; ++difficulty) {
++                uint32_t head = 0, score = 0;
++                const uint32_t result = data + kResults + episode * 0x40u + difficulty * 0x10u;
++                if (!Memory::TryRead32(result, head) || !(head & 0x00010000u) || !Memory::TryRead32(result + 4, score)) {
++                    continue;
++                }
++                const uint32_t rank = head & 0xFFFFu;
++                if (rank >= kRankS && rank <= kRankXs) {
++                    state.events |= kRankSBit;
++                }
++                if (rank == kRankXs) {
++                    state.events |= kRankXsBit;
++                }
++                best = score > best ? score : best;
++            }
++            state.totals[chapter] += best;
++        }
++        total += state.totals[chapter];
++        if (Flag(data, kClearedFlags + episode - 1)) {
++            state.events |= 1u << chapter;
++        }
++    }
++    if (total >= kTotalScoreGoal) {
++        state.events |= kTotalScoreBit;
++    }
++    return state;
++}
++
++std::atomic<uint32_t> g_progressLive{0};  // made true by the game's own step since the last frame
++std::atomic<uint32_t> g_boardsLive{0};    // chapters whose total goes to their leaderboard
++uint32_t g_progressSent = 0;               // the game's thread only: sent this session
++
++// Each frame: what the step made true goes as it happens, anything else already true as earlier,
++// then the leaderboards.
++void SendProgress() {
++    const uint32_t live = g_progressLive.exchange(0, std::memory_order_acq_rel);
++    const uint32_t boards = g_boardsLive.exchange(0, std::memory_order_acq_rel);
++    const ProgressState state = ReadProgress();
++    const uint32_t fresh = (state.events | live) & ~g_progressSent;
++    for (uint32_t i = 0; i < sizeof(kProgressEvents) / sizeof(kProgressEvents[0]); ++i) {
++        const uint32_t bit = 1u << i;
++        if (!(fresh & bit)) {
++            continue;
++        }
++        g_progressSent |= bit;
++        if (live & bit) {
++            rl_ach_event(kProgressEvents[i]);
++        } else {
++            rl_ach_event_earlier(kProgressEvents[i]);
++        }
++        RT_LOG(RT_TAG_RUNTIME) << "[achievements] " << kProgressEvents[i]
++                               << ((live & bit) ? " (just now)" : " (earlier)") << std::endl;
++    }
++    for (uint32_t chapter = 0; chapter < kChapterCount; ++chapter) {
++        if ((boards >> chapter) & 1u) {
++            rl_ach_lboard(chapter + 1, static_cast<int32_t>(state.totals[chapter]));
++            RT_LOG(RT_TAG_RUNTIME) << "[achievements] chapter " << chapter + 1 << " score "
++                                   << state.totals[chapter] << std::endl;
++        }
++    }
++}
++
++// Around step 0x15 of the episode screen: what it makes true is live.
++void RunProgressStep(uint32_t function, CpuContext* ctx) {
++    const ProgressState before = ReadProgress();
++    GuestFunctions::BaseTranslation(function)(ctx);
++    const ProgressState after = ReadProgress();
++    const uint32_t now = after.events & ~before.events;
++    if (now != 0) {
++        g_progressLive.fetch_or(now, std::memory_order_acq_rel);
++    }
++    uint32_t boards = 0;
++    for (uint32_t chapter = 0; chapter < kChapterCount; ++chapter) {
++        const bool cleared = (after.events >> chapter) & 1u;
++        const bool justCleared = (now >> chapter) & 1u;
++        if (cleared && (justCleared || after.totals[chapter] > before.totals[chapter])) {
++            boards |= 1u << chapter;
++        }
++    }
++    if (boards != 0) {
++        g_boardsLive.fetch_or(boards, std::memory_order_acq_rel);
++    }
++}
++} // namespace
++
++void Start() {
++    if (g_started.exchange(true)) {
++        return;
++    }
++    const std::string version = PackageVersion();
++    // RecompLauncher's catalog id is not known to this project yet: the launcher then goes by the
++    // build it started.
++    rl_ach_set_info(nullptr, version.empty() ? nullptr : version.c_str());
++    const int connected = rl_ach_init("wii", ReadConsoleMemory, nullptr);
++    RT_LOG(RT_TAG_RUNTIME) << "[achievements] Recomp Achievements: "
++                           << (connected ? "connected to RecompLauncher" : "not started by RecompLauncher")
++                           << " (version " << (version.empty() ? "unknown" : version) << ")" << std::endl;
++    // No option of this game is a cheat (recomp_achievements.h), so nothing is Casual from the start.
++    SendCheats();
++}
++
++void Frame() {
++    if (!g_started.load(std::memory_order_acquire)) {
++        return;
++    }
++    ++g_frame;
++    SendCheats();
++    if (g_pendingSaveRead.exchange(false, std::memory_order_acq_rel)) {
++        if (!g_reportedASave || g_frame - g_lastSaveReport >= kSaveReadFrames) {
++            rl_ach_save_loaded();
++            static int s_logged = 0;
++            if (s_logged < 20) {
++                ++s_logged;
++                RT_LOG(RT_TAG_RUNTIME) << "[achievements] a save was loaded" << std::endl;
++            }
++        }
++        g_reportedASave = true;
++        g_lastSaveReport = g_frame;
++    }
++    SendProgress();
++    rl_ach_frame();
++}
++
++void NoteCheat(const char* reason) {
++    g_pendingCheats.fetch_or(ReasonBit(reason ? reason : ""), std::memory_order_acq_rel);
++}
++
++void NoteSaveRead(const std::filesystem::path& hostPath) {
++    if (IsSaveFile(hostPath)) {
++        g_pendingSaveRead.store(true, std::memory_order_release);
++    }
++}
++
++} // namespace RecompAchievements
++
++// Step 0x15 of the episode screen, after an episode: its clear flag and its best result (see
++// RunProgressStep).
++extern "C" void TraumaCenterAchievementsEpisodeCleared(CpuContext* ctx) {
++    RecompAchievements::RunProgressStep(0x80059AC4u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80059AC4, TraumaCenterAchievementsEpisodeCleared);
++
++extern "C" void TraumaCenterEuropeAchievementsEpisodeCleared(CpuContext* ctx) {
++    RecompAchievements::RunProgressStep(0x800DE7B0u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800DE7B0, TraumaCenterEuropeAchievementsEpisodeCleared);

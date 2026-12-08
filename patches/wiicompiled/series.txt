@@ -46,6 +46,7 @@
 . trauma-center-pull
 . trauma-center-motion-keys
 . trauma-center-hold-click-to-read-on
+. runtime-recomp-achievements
 
 aurora-main aurora-storage-buffer
 aurora-main aurora-overrun-layout

@@ -141,7 +141,7 @@ jobs:
           path: |
             /tmp/wc/Launcher/artifacts/portable-tools/toolchain-${{ matrix.arch }}
             /tmp/wc/Launcher/artifacts/native-prebuilt-${{ matrix.arch }}
-          key: wiicompiled-linux-${{ matrix.arch }}-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'config/RKDEEB/symbols.txt', 'config/RKDP01/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt', 'wiicompiled/RKDP01-*-addresses.txt') }}
+          key: wiicompiled-linux-${{ matrix.arch }}-${{ env.PREPARATION_VERSION }}-${{ env.WIICOMPILED_COMMIT }}-${{ hashFiles('patches/wiicompiled/*.patch', 'third_party/RecompAchievements/**', 'config/RKDEEB/symbols.txt', 'config/RKDP01/symbols.txt', 'tools/export_wiicompiled_layer.py', 'tools/wiicompiled_coverage.py', 'wiicompiled/RKDEEB-*-addresses.txt', 'wiicompiled/RKDP01-*-addresses.txt') }}
 
       # What aurora's SDL3 needs to be built with X11, Wayland, audio and controller support (the same
       # list as WiiCompiled's own package.yml). Players only need the libraries, which SDL loads when
@@ -213,6 +213,10 @@ jobs:
           cp LICENSE "$PACKAGE/licenses/trauma-center-so-recomp.txt"
           cp "$wc/LICENSE" "$PACKAGE/licenses/wiicompiled.txt"
           cp "$wc/THIRD-PARTY-NOTICES.md" "$PACKAGE/licenses/wiicompiled-third-party.md"
+          # Recomp Achievements' library in the game, with the two it carries (rcheevos, cJSON).
+          cp third_party/RecompAchievements/LICENSE "$PACKAGE/licenses/recomp-achievements.txt"
+          cp third_party/RecompAchievements/sdk/third_party/rcheevos/LICENSE "$PACKAGE/licenses/rcheevos.txt"
+          cp third_party/RecompAchievements/sdk/third_party/cjson/LICENSE "$PACKAGE/licenses/cjson.txt"
           cp "$toolkit/toolchain/LICENSE.txt" "$PACKAGE/licenses/toolchain.txt"
           du -sh "$PACKAGE"
 

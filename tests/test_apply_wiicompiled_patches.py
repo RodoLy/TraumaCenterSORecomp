@@ -23,3 +23,10 @@ def test_aurora_patches_apply_in_the_aurora_submodule():
     for folder, name in apply.read_series():
         assert folder in ('.', 'aurora-main')
         assert (folder == 'aurora-main') == name.startswith('aurora-')
+
+
+def test_the_achievements_library_the_runtime_patch_builds_is_vendored():
+    # runtime-recomp-achievements.patch builds it from what apply_wiicompiled_patches.py copies.
+    assert (apply.ACHIEVEMENTS / 'sdk' / 'CMakeLists.txt').is_file()
+    assert (apply.ACHIEVEMENTS / 'LICENSE').is_file()
+    assert 'runtime-recomp-achievements' in [name for _, name in apply.read_series()]

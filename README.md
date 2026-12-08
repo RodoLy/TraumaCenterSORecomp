@@ -61,6 +61,8 @@ your computer from it.
   screens, skip the opening once seen, pause in the background, the game's own skip-the-story question
   also for new episodes, fast text while − is held, and the story going on by itself while the click
   is held ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Inside the game, F10 opens the menu.
+- **Achievements**: Recomp Achievements, when the game is started from
+  [RecompLauncher](https://recomplauncher.com) ([see below](#achievements)).
 
 ### Playing with the mouse only
 
@@ -171,6 +173,30 @@ builds the game and plays it, with the options on the game's page
 Settings, saves and logs are in `UserData`. If the game stops, the window says why; please report
 that message with the newest file in `UserData/Logs` (the launcher's *Open the newest log*).
 
+### Achievements
+
+The game has [Recomp Achievements](https://recomplauncher.com/achievements), RecompLauncher's
+achievements (not RetroAchievements). They work when the game is started from
+[RecompLauncher](https://recomplauncher.com): RecompLauncher shows each unlock, keeps it with your
+profile and puts it on its leaderboards. Started any other way (the game's own launcher,
+`play.cmd`, `play.sh`, a shortcut), the game plays as always and nothing is unlocked.
+
+The first list is in this repository, [achievements/traumacenter-usa.json](achievements/traumacenter-usa.json)
+(USA disc): one achievement for each chapter cleared, 1 to 6 for the story (6 beats the game), 7
+(Nozomi Weaver's chapter) and the X chapter's two sets of operations, plus a first S rank, a
+first XS rank and 200,000 points of best scores added up, and a leaderboard per chapter (its best
+scores added up). The game itself tells RecompLauncher when a chapter is cleared or a result is
+kept (code events, from the flag and the best result the game saves when it clears an episode), so
+they only unlock as it happens while playing; what a loaded save already has is sent as "had it
+before" and never counts as Ranked. RecompLauncher hosts the list, so it can grow or be fixed
+without a new version of the port.
+
+**Only real cheats would make unlocks Casual**, and this port has none, so every unlock counts on
+the leaderboards (Ranked). The picture options (widescreen, drawn scenes, resolution), the ways to
+play (mouse, keys, controller, a real Wii Remote), the comfort options (skipping the start-up and
+the opening, the skip-the-story question, fast text, holding the click to read on, pausing in the
+background) and fast-forward never make an unlock Casual.
+
 ### How it is made
 
 - **The function map** ([docs/FUNCTION_MAP.md](docs/FUNCTION_MAP.md)): `config/RKDEEB/symbols.txt`
@@ -217,6 +243,11 @@ when `TC_SO_DOL` (and `TC_SO_EUROPE_DOL`) point at it, and against a WiiCompiled
 GPL-3.0 (see [LICENSE](LICENSE)). The license covers this repository's code only; it grants
 nothing for the game. The screenshots show the game running on this port, from the author's own
 disc.
+
+The achievements library in `third_party/RecompAchievements` is under its own Recomp Achievements
+License 1.0 ([its LICENSE](third_party/RecompAchievements/LICENSE)), which lets an open-source game
+use it under the game's own license, and carries rcheevos and cJSON under the MIT license. The
+packages include all three in `licenses/`.
 
 ---
 
@@ -272,6 +303,8 @@ tu computadora a partir de él.
   la pregunta del propio juego para saltar la historia también en episodios nuevos, texto rápido
   mientras se mantiene −, y la historia que sigue sola mientras se mantiene el clic
   ([docs/QUALITY_OF_LIFE.md](docs/QUALITY_OF_LIFE.md)). Dentro del juego, F10 abre el menú.
+- **Logros**: Recomp Achievements, cuando el juego se abre desde
+  [RecompLauncher](https://recomplauncher.com) ([ver abajo](#logros)).
 
 ### Jugar solo con el mouse
 
@@ -387,6 +420,33 @@ La configuración, las partidas y los registros están en `UserData`. Si el jueg
 ventana dice por qué; reporta ese mensaje con el archivo más nuevo de `UserData/Logs` (*Abrir el
 registro más nuevo* en el launcher).
 
+### Logros
+
+El juego tiene [Recomp Achievements](https://recomplauncher.com/achievements), los logros de
+RecompLauncher (no RetroAchievements). Funcionan cuando el juego se abre desde
+[RecompLauncher](https://recomplauncher.com): RecompLauncher muestra cada logro, lo guarda en tu
+perfil y lo pone en sus tablas de clasificación. Abierto de cualquier otra forma (el launcher del
+juego, `play.cmd`, `play.sh`, un acceso directo), el juego se juega igual que siempre y no se
+desbloquea nada.
+
+La primera lista está en este repositorio, [achievements/traumacenter-usa.json](achievements/traumacenter-usa.json)
+(disco de EE. UU.): un logro por cada capítulo terminado, del 1 al 6 de la historia (el 6 es ganar
+el juego), el 7 (el capítulo de Nozomi Weaver) y los dos grupos de operaciones del capítulo X, más
+un primer rango S, un primer rango XS y 200.000 puntos sumando los mejores puntajes, y una tabla
+por capítulo (sus mejores puntajes sumados). El propio juego le avisa a RecompLauncher cuando se
+termina un capítulo o se guarda un resultado (eventos de código, a partir de la bandera y el mejor
+resultado que el juego guarda al terminar un episodio), así que un logro solo se desbloquea en el
+momento en que se juega; lo que una partida cargada ya tiene se envía como "ya lo tenía" y nunca
+cuenta como Ranked. RecompLauncher hospeda la lista, así que puede crecer o
+corregirse sin una versión nueva del port.
+
+**Solo los trucos de verdad harían que un logro cuente como Casual**, y este port no tiene
+ninguno, así que todos los logros cuentan en las tablas (Ranked). Las opciones de imagen (pantalla
+ancha, escenas dibujadas, resolución), las formas de jugar (mouse, teclas, control, un Wii Remote
+real), las opciones de comodidad (saltar el inicio y la apertura, la pregunta para saltar la
+historia, el texto rápido, mantener el clic para leer, pausar en segundo plano) y el avance rápido
+nunca lo hacen.
+
 ### Cómo está hecho
 
 - **El mapa de funciones** ([docs/FUNCTION_MAP.md](docs/FUNCTION_MAP.md)):
@@ -434,3 +494,8 @@ con `TC_SO_WIICOMPILED`.
 GPL-3.0 (ver [LICENSE](LICENSE)). La licencia cubre solo el código de este repositorio; no otorga
 nada sobre el juego. Las capturas muestran el juego corriendo en este port, desde el disco propio
 del autor.
+
+La biblioteca de logros de `third_party/RecompAchievements` tiene su propia licencia, la Recomp
+Achievements License 1.0 ([su LICENSE](third_party/RecompAchievements/LICENSE)), que deja a un
+juego de código abierto usarla con la licencia del propio juego, y trae rcheevos y cJSON con la
+licencia MIT. Los paquetes traen las tres en `licenses/`.

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "game": "traumacentersorecomp",
+  "source": "events",
+  "console": "wii",
+  "copies": ["RKDEEB"],
+  "versions": ">=0.1.8",
+  "achievements": [
+    {"id": 1, "title": "Scrubbed In", "description": "Clear Chapter 1 (episode 1-8)", "points": 5, "type": "progression", "event": "chapter1_clear"},
+    {"id": 2, "title": "A Disease Made by Man", "description": "Clear Chapter 2 (episode 2-11)", "points": 10, "type": "progression", "event": "chapter2_clear"},
+    {"id": 3, "title": "Deeper Into GUILT", "description": "Clear Chapter 3 (episode 3-10)", "points": 10, "type": "progression", "event": "chapter3_clear"},
+    {"id": 4, "title": "Delphi Exposed", "description": "Clear Chapter 4 (episode 4-11)", "points": 10, "type": "progression", "event": "chapter4_clear"},
+    {"id": 5, "title": "Steady Hands", "description": "Clear Chapter 5 (episode 5-9)", "points": 25, "type": "progression", "event": "chapter5_clear"},
+    {"id": 6, "title": "Two Healing Touches", "description": "Clear Chapter 6, the last chapter of the story (episode 6-8)", "points": 50, "type": "win", "event": "chapter6_clear"},
+    {"id": 7, "title": "Dr. Weaver's Story", "description": "Clear Chapter 7, Nozomi Weaver's chapter (episode 7-5)", "points": 25, "event": "chapter7_clear"},
+    {"id": 8, "title": "Adam's Ordeals", "description": "Clear the X Chapter (episode X-7)", "points": 50, "event": "chapter8_clear"},
+    {"id": 9, "title": "A Second Opinion on Adam", "description": "Clear the X Chapter's other set of operations (its episode X-7)", "points": 50, "event": "chapter9_clear"},
+    {"id": 10, "title": "Grade's Anatomy", "description": "Earn an S rank or better on any operation: top of the class, scalpel in hand", "points": 10, "event": "rank_s"},
+    {"id": 11, "title": "Extra Special", "description": "Earn an XS rank on any operation", "points": 25, "event": "rank_xs"},
+    {"id": 12, "title": "Chief of Surgery", "description": "Reach 200,000 points adding up the best score of every episode", "points": 25, "event": "total_score_200k"}
+  ],
+  "leaderboards": [
+    {"id": 1, "title": "Chapter 1 Score", "description": "Chapter 1's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 2, "title": "Chapter 2 Score", "description": "Chapter 2's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 3, "title": "Chapter 3 Score", "description": "Chapter 3's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 4, "title": "Chapter 4 Score", "description": "Chapter 4's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 5, "title": "Chapter 5 Score", "description": "Chapter 5's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 6, "title": "Chapter 6 Score", "description": "Chapter 6's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 7, "title": "Chapter 7 Score", "description": "Chapter 7's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 8, "title": "X Chapter Score", "description": "The X Chapter's best scores added up, sent when it is cleared or improved", "format": "score"},
+    {"id": 9, "title": "X Chapter (Other Set) Score", "description": "The other X set's best scores added up, sent when it is cleared or improved", "format": "score"}
+  ]
+}

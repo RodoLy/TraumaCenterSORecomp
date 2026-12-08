@@ -161,6 +161,10 @@ jobs:
           cp LICENSE "$PACKAGE/licenses/trauma-center-so-recomp.txt"
           cp "$wc/LICENSE" "$PACKAGE/licenses/wiicompiled.txt"
           cp "$wc/THIRD-PARTY-NOTICES.md" "$PACKAGE/licenses/wiicompiled-third-party.md"
+          # Recomp Achievements' library in the game, with the two it carries (rcheevos, cJSON).
+          cp third_party/RecompAchievements/LICENSE "$PACKAGE/licenses/recomp-achievements.txt"
+          cp third_party/RecompAchievements/sdk/third_party/rcheevos/LICENSE "$PACKAGE/licenses/rcheevos.txt"
+          cp third_party/RecompAchievements/sdk/third_party/cjson/LICENSE "$PACKAGE/licenses/cjson.txt"
           du -sh "$PACKAGE" "$workspace/Dependencies"
 
       # As a player's Mac runs it: CMake configures from the package alone, without the network, and
