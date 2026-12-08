@@ -339,6 +339,29 @@
       }
     },
     {
+      "id": "hold_click_to_read_on",
+      "label": "Hold the click to read on",
+      "help": "With the click held over the story's text, each line comes out at the game's normal speed, waits a moment once it is all there and goes on to the next by itself, until you let go. A short click works as always. It never clicks by itself in an operation or on one of the game's questions.",
+      "group": "Story",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods/trauma_center_hold_click_to_read_on": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods/trauma_center_hold_click_to_read_on": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mods/trauma_center_hold_click_to_read_on": "false"
+      }
+    },
+    {
       "id": "widescreen",
       "label": "Wide operations",
       "help": "The operations fill a wide screen, ultrawide ones too, showing more at the sides. Off is the console's 4:3.",
