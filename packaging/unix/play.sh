@@ -596,10 +596,26 @@ else
             rm -f "$cache"
         fi
     fi
+    # A configuration that stopped part way wrote CMakeCache.txt but not build.ninja: it is not one,
+    # and building on it can only fail on every retry, so it configures again.
+    if [ -f "$cache" ] && [ ! -f "$build/build.ninja" ]; then
+        echo "The last configuration did not finish; configuring again / La configuración anterior no terminó; se configura otra vez"
+        rm -f "$cache"
+    fi
     if [ ! -f "$build/CMakeCache.txt" ]; then
         step 'Configuring the build' 'Configurando la compilación'
         progress 0.2 'Compiling the game'
-        run_configure "$build" || fail "the build could not be configured"
+        # A configuration that fails leaves no cache behind, so the next try starts clean; a passing
+        # hiccup (a test program still held by another process) gets two more tries.
+        for try in 1 2 3; do
+            if run_configure "$build"; then
+                break
+            fi
+            rm -rf "$cache" "$build/CMakeFiles/CMakeScratch"
+            [ "$try" -eq 3 ] && fail "the build could not be configured"
+            echo "Configuring stopped; trying again in a moment / La configuración se detuvo; se intenta otra vez en un momento"
+            sleep 5
+        done
     fi
 
     step 'Compiling (the first time takes a while)' 'Compilando (la primera vez tarda un rato)'
