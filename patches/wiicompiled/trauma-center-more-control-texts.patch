@@ -42,10 +42,10 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime
      {"msg_ope.pak", 54626, 43, 0x2215F6AFu, {"You can activate the ultrasound with the", "You can activate the ultrasound with", nullptr}}, // MSG_OPE102_SELECT_ULTRASOUND line 0
      {"msg_ope.pak", 54670, 13, 0x2B3FA558u, {"right button.", "Left Shift.", nullptr}}, // MSG_OPE102_SELECT_ULTRASOUND line 1
      {"msg_ope.pak", 67151, 34, 0x7B5D3A7Bu, {"click to activate it.", "click to activate it.", nullptr}}, // MSG_OPE105_SELECT_MAGNIFICATION line 1
-+    {"msg_ope.pak", 76791, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and move the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and move the mouse"}}, // MSG_OPE108_START_OPE line 5
-+    {"msg_ope.pak", 76834, 28, 0xBC694447u, {"forward onto his chest.", "the patient, onto his chest.", "forward onto his chest."}}, // MSG_OPE108_START_OPE line 6
-+    {"msg_ope.pak", 76965, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and move the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and move the mouse"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 2
-+    {"msg_ope.pak", 77008, 28, 0xBC694447u, {"forward onto his chest.", "the patient, onto his chest.", "forward onto his chest."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 3
++    {"msg_ope.pak", 76791, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and push the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and push the mouse"}}, // MSG_OPE108_START_OPE line 5
++    {"msg_ope.pak", 76834, 28, 0xBC694447u, {"away from you, to his chest.", "the patient, onto his chest.", "away from you, to his chest."}}, // MSG_OPE108_START_OPE line 6
++    {"msg_ope.pak", 76965, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and push the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and push the mouse"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 2
++    {"msg_ope.pak", 77008, 28, 0xBC694447u, {"away from you, to his chest.", "the patient, onto his chest.", "away from you, to his chest."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 3
      {"msg_ope.pak", 77600, 41, 0x90A8BDA3u, {"and hold the right mouse button down.", "Left Shift and Q at the same time.", "the B Button and LT (L2) together."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 17
 +    {"msg_ope.pak", 77671, 44, 0xD95401EBu, {"You apply the shock with the right button", "You apply the shock with Left Shift and Q", "You apply the shock with B and LT (L2)"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 19
      {"msg_ope.pak", 86561, 32, 0x8939946Au, {"Let's see... I think I held down", nullptr, nullptr}}, // MSG_OPE203_START_OPE line 4
@@ -54,13 +54,13 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime
      {"msg_ope.pak", 86836, 10, 0xC389EC58u, {"(hold it)", "(Q key)", "(LT / L2)"}}, // MSG_OPE203_CAUTION_Z_RELEASE line 1
      {"msg_ope.pak", 86891, 10, 0xC389EC58u, {"(hold it)", "(Q key)", "(LT / L2)"}}, // MSG_OPE203_CAUTION_Z_RELEASE line 3
      {"msg_ope.pak", 87134, 10, 0x441CBD00u, {"(hold it)", "(L. Shift)", nullptr}}, // MSG_OPE203_CAUTION_B_RELEASE line 2
-+    {"msg_ope.pak", 122002, 41, 0xC7B7DE44u, {"Hold the scalpel on a screw and turn the", "Scalpel on a screw: hold Space, and turn", "Hold the scalpel on a screw and turn the"}}, // MSG_OPE306_START_OPE line 6
-+    {"msg_ope.pak", 122044, 11, 0x605515ADu, {"wheel.", "with Z/X.", "wheel."}}, // MSG_OPE306_START_OPE line 7
-+    {"msg_ope.pak", 124703, 35, 0xB7DAE94Fu, {"Grab a plug, hold the right button", "Hold Space on a plug and press F.", "Grab a plug, hold the right button"}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 0
-+    {"msg_ope.pak", 124739, 27, 0xC8CE5DEDu, {"too, pull the mouse back.", nullptr, "too, pull the mouse back."}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 1
-+    {"msg_ope.pak", 124815, 42, 0x8C542E89u, {"...then plug it elsewhere: both buttons", "...then hold it over a socket and press R.", "...then plug it elsewhere: both buttons"}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 0
-+    {"msg_ope.pak", 124858, 27, 0xEFA4FEB3u, {"and push the mouse forward.", "It isn't complicated.", "and push the mouse forward."}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 1
-+    {"msg_ope.pak", 243198, 30, 0x40883D7Bu, {"(keep holding, turn the wheel)", "(hold Space, turn with Z/X)", "(keep holding, turn the wheel)"}}, // MSG_OPEs01_STEP_BONE_FORCEPS_EN line 3
++    {"msg_ope.pak", 122002, 41, 0xC7B7DE44u, {"Hold left click on a screw, then turn the", "Scalpel on a screw: hold Space, and turn", "Hold left click on a screw, then turn the"}}, // MSG_OPE306_START_OPE line 6
++    {"msg_ope.pak", 122044, 11, 0x605515ADu, {"mouse wheel", "with Z/X.", "mouse wheel"}}, // MSG_OPE306_START_OPE line 7
++    {"msg_ope.pak", 124703, 35, 0xB7DAE94Fu, {"Hold left click on a plug, then the", "Hold Space on a plug and press F.", "Hold left click on a plug, then the"}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 0
++    {"msg_ope.pak", 124739, 27, 0xC8CE5DEDu, {"right too, pull mouse back.", nullptr, "right too, pull mouse back."}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 1
++    {"msg_ope.pak", 124815, 42, 0x8C542E89u, {"...then over another socket, hold both", "...then hold it over a socket and press R.", "...then over another socket, hold both"}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 0
++    {"msg_ope.pak", 124858, 27, 0xEFA4FEB3u, {"buttons and push the mouse.", "It isn't complicated.", "buttons and push the mouse."}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 1
++    {"msg_ope.pak", 243198, 30, 0x40883D7Bu, {"(hold click, turn mouse wheel)", "(hold Space, turn with Z/X)", "(hold click, turn mouse wheel)"}}, // MSG_OPEs01_STEP_BONE_FORCEPS_EN line 3
      {"explanation_eng.bm2", 378, 35, 0x4B053E4Fu, {"Middle or side mouse button changes", nullptr, nullptr}}, // LABEL01 line 2
      {"explanation_eng.bm2", 414, 29, 0x13EEDF86u, {"the difficulty mode.", "mode with the Q or E keys.", "mode with LT or RT (L2/R2)."}}, // LABEL01 line 3
 +    // The European disc (RKDP01), in Windows-1252:
@@ -69,10 +69,10 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime
 +    {"msg_ope_en.pak", 54626, 43, 0x2215F6AFu, {"You can activate the ultrasound with a", "You can activate the ultrasound with a", nullptr}}, // MSG_OPE102_SELECT_ULTRASOUND line 0
 +    {"msg_ope_en.pak", 54670, 13, 0xB1D105E5u, {"click.", "click.", nullptr}}, // MSG_OPE102_SELECT_ULTRASOUND line 1
 +    {"msg_ope_en.pak", 67151, 34, 0x7B5D3A7Bu, {"click to activate it.", "click to activate it.", nullptr}}, // MSG_OPE105_SELECT_MAGNIFICATION line 1
-+    {"msg_ope_en.pak", 76791, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and move the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and move the mouse"}}, // MSG_OPE108_START_OPE line 5
-+    {"msg_ope_en.pak", 76834, 28, 0xBC694447u, {"forward onto his chest.", "the patient, onto his chest.", "forward onto his chest."}}, // MSG_OPE108_START_OPE line 6
-+    {"msg_ope_en.pak", 76965, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and move the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and move the mouse"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 2
-+    {"msg_ope_en.pak", 77008, 28, 0xBC694447u, {"forward onto his chest.", "the patient, onto his chest.", "forward onto his chest."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 3
++    {"msg_ope_en.pak", 76791, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and push the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and push the mouse"}}, // MSG_OPE108_START_OPE line 5
++    {"msg_ope_en.pak", 76834, 28, 0xBC694447u, {"away from you, to his chest.", "the patient, onto his chest.", "away from you, to his chest."}}, // MSG_OPE108_START_OPE line 6
++    {"msg_ope_en.pak", 76965, 42, 0x4FD78F3Bu, {"Hold both mouse buttons and push the mouse", "First, press R to move the paddles toward", "Hold both mouse buttons and push the mouse"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 2
++    {"msg_ope_en.pak", 77008, 28, 0xBC694447u, {"away from you, to his chest.", "the patient, onto his chest.", "away from you, to his chest."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 3
 +    {"msg_ope_en.pak", 77600, 41, 0x90A8BDA3u, {"and hold the right mouse button down.", "Left Shift and Q at the same time.", "the B Button and LT (L2) together."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 17
 +    {"msg_ope_en.pak", 77671, 44, 0xD95401EBu, {"You apply the shock with the right button", "You apply the shock with Left Shift and Q", "You apply the shock with B and LT (L2)"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 19
 +    {"msg_ope_en.pak", 86561, 32, 0x8939946Au, {"Let's see... I think I held down", nullptr, nullptr}}, // MSG_OPE203_START_OPE line 4
@@ -81,13 +81,13 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime
 +    {"msg_ope_en.pak", 86836, 10, 0xC389EC58u, {"(hold it)", "(Q key)", "(LT / L2)"}}, // MSG_OPE203_CAUTION_Z_RELEASE line 1
 +    {"msg_ope_en.pak", 86891, 10, 0xC389EC58u, {"(hold it)", "(Q key)", "(LT / L2)"}}, // MSG_OPE203_CAUTION_Z_RELEASE line 3
 +    {"msg_ope_en.pak", 87134, 10, 0x441CBD00u, {"(hold it)", "(L. Shift)", nullptr}}, // MSG_OPE203_CAUTION_B_RELEASE line 2
-+    {"msg_ope_en.pak", 121938, 41, 0xC7B7DE44u, {"Hold the scalpel on a screw and turn the", "Scalpel on a screw: hold Space, and turn", "Hold the scalpel on a screw and turn the"}}, // MSG_OPE306_START_OPE line 6
-+    {"msg_ope_en.pak", 121980, 11, 0x605515ADu, {"wheel.", "with Z/X.", "wheel."}}, // MSG_OPE306_START_OPE line 7
-+    {"msg_ope_en.pak", 124639, 35, 0xB7DAE94Fu, {"Grab a plug, hold the right button", "Hold Space on a plug and press F.", "Grab a plug, hold the right button"}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 0
-+    {"msg_ope_en.pak", 124675, 27, 0xC8CE5DEDu, {"too, pull the mouse back.", nullptr, "too, pull the mouse back."}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 1
-+    {"msg_ope_en.pak", 124751, 42, 0x8C542E89u, {"...then plug it elsewhere: both buttons", "...then hold it over a socket and press R.", "...then plug it elsewhere: both buttons"}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 0
-+    {"msg_ope_en.pak", 124794, 27, 0xEFA4FEB3u, {"and push the mouse forward.", "It isn't complicated.", "and push the mouse forward."}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 1
-+    {"msg_ope_en.pak", 243077, 30, 0x40883D7Bu, {"(keep holding, turn the wheel)", "(hold Space, turn with Z/X)", "(keep holding, turn the wheel)"}}, // MSG_OPEs01_STEP_BONE_FORCEPS_EN line 3
++    {"msg_ope_en.pak", 121938, 41, 0xC7B7DE44u, {"Hold left click on a screw, then turn the", "Scalpel on a screw: hold Space, and turn", "Hold left click on a screw, then turn the"}}, // MSG_OPE306_START_OPE line 6
++    {"msg_ope_en.pak", 121980, 11, 0x605515ADu, {"mouse wheel", "with Z/X.", "mouse wheel"}}, // MSG_OPE306_START_OPE line 7
++    {"msg_ope_en.pak", 124639, 35, 0xB7DAE94Fu, {"Hold left click on a plug, then the", "Hold Space on a plug and press F.", "Hold left click on a plug, then the"}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 0
++    {"msg_ope_en.pak", 124675, 27, 0xC8CE5DEDu, {"right too, pull mouse back.", nullptr, "right too, pull mouse back."}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 1
++    {"msg_ope_en.pak", 124751, 42, 0x8C542E89u, {"...then over another socket, hold both", "...then hold it over a socket and press R.", "...then over another socket, hold both"}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 0
++    {"msg_ope_en.pak", 124794, 27, 0xEFA4FEB3u, {"buttons and push the mouse.", "It isn't complicated.", "buttons and push the mouse."}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 1
++    {"msg_ope_en.pak", 243077, 30, 0x40883D7Bu, {"(hold click, turn mouse wheel)", "(hold Space, turn with Z/X)", "(hold click, turn mouse wheel)"}}, // MSG_OPEs01_STEP_BONE_FORCEPS_EN line 3
 +    {"explanation_en.bm2", 378, 35, 0x4B053E4Fu, {"Middle or side mouse button changes", nullptr, nullptr}}, // LABEL01 line 2
 +    {"explanation_en.bm2", 414, 29, 0x13EEDF86u, {"the difficulty mode.", "mode with the Q or E keys.", "mode with LT or RT (L2/R2)."}}, // LABEL01 line 3
 +    {"msg_ope_sp.pak", 46440, 38, 0x413CE89Au, {"Coja los trozos manteniendo pulsado", "Coja los trozos manteniendo pulsado", nullptr}}, // MSG_OPE101_SELECT_FORCEPS line 0
@@ -96,9 +96,9 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime
 +    {"msg_ope_sp.pak", 55637, 11, 0xB38EDB1Fu, {"un clic.", "un clic.", nullptr}}, // MSG_OPE102_SELECT_ULTRASOUND line 1
 +    {"msg_ope_sp.pak", 68460, 39, 0xDCE45E2Du, {"haga clic para activar la lente.", "haga clic para activar la lente.", nullptr}}, // MSG_OPE105_SELECT_MAGNIFICATION line 1
 +    {"msg_ope_sp.pak", 78059, 39, 0xD1C01F1Eu, {"Mant\351n los dos botones del rat\363n y", "Primero, pulsa R para mover las placas", "Mant\351n los dos botones del rat\363n y"}}, // MSG_OPE108_START_OPE line 3
-+    {"msg_ope_sp.pak", 78099, 40, 0xFFB4F2AEu, {"mu\351velo hacia delante, hasta el pecho.", "hacia el pecho del paciente.", "mu\351velo hacia delante, hasta el pecho."}}, // MSG_OPE108_START_OPE line 4
++    {"msg_ope_sp.pak", 78099, 40, 0xFFB4F2AEu, {"emp\372jalo lejos de ti, hasta el pecho.", "hacia el pecho del paciente.", "emp\372jalo lejos de ti, hasta el pecho."}}, // MSG_OPE108_START_OPE line 4
 +    {"msg_ope_sp.pak", 78233, 39, 0xD1C01F1Eu, {"Mant\351n los dos botones del rat\363n y", "Primero, pulsa R para mover las placas", "Mant\351n los dos botones del rat\363n y"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 1
-+    {"msg_ope_sp.pak", 78273, 40, 0xFFB4F2AEu, {"mu\351velo hacia delante, hasta el pecho.", "hacia el pecho del paciente.", "mu\351velo hacia delante, hasta el pecho."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 2
++    {"msg_ope_sp.pak", 78273, 40, 0xFFB4F2AEu, {"emp\372jalo lejos de ti, hasta el pecho.", "hacia el pecho del paciente.", "emp\372jalo lejos de ti, hasta el pecho."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 2
 +    {"msg_ope_sp.pak", 78900, 33, 0x82F8A792u, {"mant\351n pulsado el bot\363n derecho.", "pulsa a la vez May\372s izq. y Q.", "pulsa a la vez B y LT (L2)."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 16
 +    {"msg_ope_sp.pak", 78953, 38, 0x58855E06u, {"La descarga se aplica con el bot\363n", "La descarga se aplica pulsando May\372s", "La descarga se aplica pulsando B y LT"}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 18
 +    {"msg_ope_sp.pak", 78992, 42, 0xECFBA38Bu, {"derecho cuando las placas est\341n colocadas.", "izq. y Q con las placas colocadas.", "(L2) cuando las placas est\341n colocadas."}}, // MSG_OPE108_STEP_1ST_DEFIBRILLAT line 19
@@ -108,13 +108,13 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_control_texts.cpp b/runtime
 +    {"msg_ope_sp.pak", 88235, 9, 0x032AE19Eu, {"(mant\351n)", "(tecla Q)", "(LT / L2)"}}, // MSG_OPE203_CAUTION_Z_RELEASE line 1
 +    {"msg_ope_sp.pak", 88278, 9, 0x032AE19Eu, {"(mant\351n)", "(tecla Q)", "(LT / L2)"}}, // MSG_OPE203_CAUTION_Z_RELEASE line 3
 +    {"msg_ope_sp.pak", 88496, 9, 0x83169066u, {"(mant\351n)", "(May\372s)", nullptr}}, // MSG_OPE203_CAUTION_B_RELEASE line 3
-+    {"msg_ope_sp.pak", 123130, 37, 0xEE8F22C8u, {"Con el bistur\355 en un tornillo, mant\351n", "Con el bistur\355 en un tornillo, mant\351n", "Con el bistur\355 en un tornillo, mant\351n"}}, // MSG_OPE306_START_OPE line 6
-+    {"msg_ope_sp.pak", 123168, 22, 0xEE36ECA0u, {"clic y gira la rueda.", "Espacio, gira con Z/X.", "clic y gira la rueda."}}, // MSG_OPE306_START_OPE line 7
-+    {"msg_ope_sp.pak", 125767, 28, 0x61EEC436u, {"Coge una clavija, pulsa el", "Con Espacio en una clavija,", "Coge una clavija, pulsa el"}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 0
-+    {"msg_ope_sp.pak", 125796, 27, 0x444C5461u, {"derecho y tira hacia atr\341s.", "pulsa F para sacarla.", "derecho y tira hacia atr\341s."}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 1
-+    {"msg_ope_sp.pak", 125872, 43, 0x7A22766Eu, {"Ahora m\351tela en otro orificio: pulsa el", "Ahora ponla sobre otro orificio y pulsa R.", "Ahora m\351tela en otro orificio: pulsa el"}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 0
-+    {"msg_ope_sp.pak", 125916, 27, 0xE5C06F8Cu, {"derecho y empuja adelante.", nullptr, "derecho y empuja adelante."}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 1
-+    {"msg_ope_sp.pak", 245374, 44, 0x11CBF596u, {"que girarlos: sin soltar, gira la rueda.", "que girarlos: sin soltar Espacio, Z o X.", "que girarlos: sin soltar, gira la rueda."}}, // MSG_OPEs01_STEP_BONE_FORCEPS_EN line 3
++    {"msg_ope_sp.pak", 123130, 37, 0xEE8F22C8u, {"Mant\351n clic izq. en un tornillo, gira", "Mant\351n clic izq. en un tornillo, gira", "Mant\351n clic izq. en un tornillo, gira"}}, // MSG_OPE306_START_OPE line 6
++    {"msg_ope_sp.pak", 123168, 22, 0xEE36ECA0u, {"la rueda del rat\363n.", "Espacio, gira con Z/X.", "la rueda del rat\363n."}}, // MSG_OPE306_START_OPE line 7
++    {"msg_ope_sp.pak", 125767, 28, 0x61EEC436u, {"Clic izq. sostenido en una,", "Con Espacio en una clavija,", "Clic izq. sostenido en una,"}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 0
++    {"msg_ope_sp.pak", 125796, 27, 0x444C5461u, {"y el derecho; rat\363n atr\341s.", "pulsa F para sacarla.", "y el derecho; rat\363n atr\341s."}}, // MSG_OPE306_STAGE2_PLUG_GRIP line 1
++    {"msg_ope_sp.pak", 125872, 43, 0x7A22766Eu, {"Luego, sobre otro orificio, mant\351n los dos", "Ahora ponla sobre otro orificio y pulsa R.", "Luego, sobre otro orificio, mant\351n los dos"}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 0
++    {"msg_ope_sp.pak", 125916, 27, 0xE5C06F8Cu, {"botones y empuja el rat\363n.", nullptr, "botones y empuja el rat\363n."}}, // MSG_OPE306_STAGE2_PLUG_UNPLUG line 1
++    {"msg_ope_sp.pak", 245374, 44, 0x11CBF596u, {"que girarlos (sin soltar, rueda del rat\363n).", "que girarlos: sin soltar Espacio, Z o X.", "que girarlos (sin soltar, rueda del rat\363n)."}}, // MSG_OPEs01_STEP_BONE_FORCEPS_EN line 3
 +    {"explanation_sp.bm2", 387, 34, 0x245E66B2u, {"Bot\363n central o lateral del rat\363n:", nullptr, nullptr}}, // LABEL01 line 2
 +    {"explanation_sp.bm2", 422, 33, 0x0B0579E8u, {"cambia el nivel de dificultad.", "dificultad con las teclas Q o E.", "dificultad con LT o RT (L2/R2)."}}, // LABEL01 line 3
 +    {"msg_ope_fr.pak", 48028, 42, 0xCE7C6EA0u, {"Attrapez les morceaux de verre en gardant", "Attrapez les morceaux de verre en gardant", nullptr}}, // MSG_OPE101_SELECT_FORCEPS line 0
