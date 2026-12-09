@@ -146,10 +146,10 @@ Un solo paquete compila los dos discos. `play.ps1` lee el código del disco y us
 
 ### Qué falta
 
-Los mods del port todavía no corren con el disco europeo: saltar las pantallas del inicio, pausar en
-segundo plano y los textos de controles revisan que el juego sea `RKDEEB`. Para pasarlos hacen falta los
-números de paso del título (34 en vez de 32) y los textos de controles en español, en los archivos y
-posiciones del disco europeo. La primera prueba es que el disco europeo llegue al título sin ellos.
+Los textos de controles ya corren con el disco europeo, en sus cinco idiomas: las líneas de los
+tutoriales que nombran botones del Wii Remote o piden moverlo se cambian por las del mouse, el teclado
+o el control en `msg_ope_xx.pak` y `explanation_xx.bm2` (ver `STYLUS_MODE.md`). En este disco el
+ultrasonido se activa con A, así que ahí la línea dice "clic".
 
 `GXInitTexObjWrapMode` no está en el disco europeo (el compilador lo metió dentro de quien lo llama), así
 que esa función nativa no lo cubre; si alguna textura se ve estirada en vez de repetida, es por eso.
@@ -235,10 +235,10 @@ One package builds both discs. `play.ps1` reads the disc's code and uses its pro
 
 ### What is left
 
-The port's mods do not run with the European disc yet: skipping the start screens, pausing in the
-background and the control texts check that the game is `RKDEEB`. Carrying them over needs the title's
-step numbers (34 instead of 32) and the control texts in Spanish, in the European disc's files and
-positions. The first test is the European disc reaching the title without them.
+The control texts now run with the European disc, in its five languages: the tutorial lines that name
+the Wii Remote's buttons or ask to move it are swapped for the mouse's, the keyboard's or the
+controller's in `msg_ope_xx.pak` and `explanation_xx.bm2` (see `STYLUS_MODE.md`). On this disc the
+ultrasound is switched on with A, so there its line says "click".
 
 `GXInitTexObjWrapMode` is not on the European disc (the compiler put it inside its callers), so that
 native does not cover it; if a texture looks stretched instead of repeated, that is why.

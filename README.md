@@ -23,8 +23,8 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > yet. Expect rough edges; reports with the newest log are welcome.
 
 > [!IMPORTANT]
-> **The Wii's motions, with the mouse or the keyboard.** The game's tutorials still say to push, turn
-> or pull the Wii Remote. Here they are done this way:
+> **The Wii's motions, with the mouse or the keyboard.** On the Wii you push, turn or pull the Wii
+> Remote. Here they are done this way, and the game's tutorials say so too:
 >
 > | On the Wii | Mouse only | Mouse and keys |
 > |---|---|---|
@@ -34,8 +34,7 @@ PowerPC code is translated to C++ and compiled for your computer, with no emulat
 > | Pull out the bomb's plugs (3-6) | Hold the left click on the plug, then the right click too, and move the mouse back (toward you) | Hold Space on the plug and press F |
 >
 > Keep holding while you turn: letting go of a bone fragment puts it back, hurts the patient and
-> counts as a miss. The remote turns up to 80° each way, enough to finish "From Overseas". The
-> tutorials' new lines come in a later version.
+> counts as a miss. The remote turns up to 80° each way, enough to finish "From Overseas".
 
 **This repository contains no game data.** You need your own disc: `Trauma Center: Second Opinion
 (USA)`, ID `RKDEEB`, or the European one, `RKDP01`, which also has the game in Spanish, French,
@@ -264,8 +263,8 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 > nuevo son bienvenidos.
 
 > [!IMPORTANT]
-> **Los movimientos del Wii, con el mouse o el teclado.** Los tutoriales del juego todavía dicen que
-> empujes, gires o jales el Wii Remote. Aquí se hacen así:
+> **Los movimientos del Wii, con el mouse o el teclado.** En el Wii se empuja, se gira o se jala el
+> Wii Remote. Aquí se hacen así, y los tutoriales del juego también lo dicen:
 >
 > | En el Wii | Solo mouse | Mouse y teclas |
 > |---|---|---|
@@ -276,7 +275,7 @@ runtime de [WiiCompiled](https://github.com/patchzyy/wiicompiled). Sigue el mism
 >
 > Sigue sosteniendo mientras giras: si sueltas un fragmento de hueso, regresa a su lugar, lastima al
 > paciente y cuenta como fallo. El control gira hasta 80° a cada lado, y con eso alcanza para terminar
-> "From Overseas". Las líneas nuevas de los tutoriales llegan en una versión más adelante.
+> "From Overseas".
 
 **Este repositorio no contiene datos del juego.** Necesitas tu propio disco: `Trauma Center: Second
 Opinion (USA)`, ID `RKDEEB`, o el europeo, `RKDP01`, que también trae el juego en español, francés,

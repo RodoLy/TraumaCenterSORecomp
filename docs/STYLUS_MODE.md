@@ -72,9 +72,10 @@ a un Wii Remote con Nunchuk. El modo stylus solo cambia **qué** le manda al jue
 
 ### Los textos
 
-Las líneas de los tutoriales que nombran botones del Wii Remote se cambian según el modo elegido,
-cuando el juego las lee del disco (`trauma-center-control-texts.patch`,
-`runtime/src/hle/game_mods/trauma_center_control_texts.cpp`). Son 14 líneas:
+Las líneas de los tutoriales que nombran botones del Wii Remote, o que piden moverlo, se cambian
+según el modo elegido cuando el juego las lee del disco (`trauma-center-control-texts.patch`,
+`trauma-center-more-control-texts.patch`,
+`runtime/src/hle/game_mods/trauma_center_control_texts.cpp`). Los botones:
 
 | Dónde | Qué dice el juego | Solo mouse | Mouse y teclado | Mouse y control |
 |---|---|---|---|---|
@@ -84,6 +85,22 @@ cuando el juego las lee del disco (`trauma-center-control-texts.patch`,
 | Desfibrilador (1-8) | B y Z juntos | mantener el clic derecho | Shift izquierdo y Q | B y LT (L2) |
 | Healing Touch (2-3) | Z, luego B | mantener el clic derecho | Q, luego Shift izquierdo | LT (L2), luego B |
 | Menú de episodios | Z o C para la dificultad | botón de en medio o lateral | Q o E | LT o RT (L2/R2) |
+
+Los movimientos del Wii (con el control, el mouse los sigue haciendo, así que dice lo mismo que con el
+mouse):
+
+| Dónde | Qué dice el juego | Solo mouse y mouse y control | Mouse y teclado |
+|---|---|---|---|
+| Desfibrilador (1-8), las paletas | moverlas hacia el paciente | los dos botones y el mouse hacia adelante | R |
+| Desfibrilador, la descarga | los dos botones | el botón derecho | Shift izquierdo y Q (con control: B y LT) |
+| Tornillos de la bomba (3-6) | girarlos con el bisturí | clic sostenido y la rueda | Espacio, y Z o X |
+| Enchufes de la bomba (3-6) | jalarlos hacia ti y meterlos en otro lado | agarrar, sumar el botón derecho y el mouse hacia atrás; meterlo con el mouse hacia adelante | Espacio y F; R para meterlo |
+| Fragmentos de hueso ("From Overseas") | girarlos | sin soltar, la rueda | Espacio, y Z o X |
+
+Con los dos discos: el de EE. UU. (inglés) y el europeo, en sus cinco idiomas (inglés, francés,
+alemán, italiano y español, en `msg_ope_xx.pak` y `explanation_xx.bm2`, escritos en Windows-1252 como
+su texto). En el disco europeo el ultrasonido se activa con A, así que ahí la línea dice "clic".
+La herramienta lee los dos discos: `python tools/control_texts.py <EE. UU.>/files <Europa>/files`.
 
 Cada línea nueva es igual o más corta que la original (se rellena con espacios), así que los archivos
 no cambian de tamaño. El texto del juego no está en el repositorio: la tabla guarda la posición, el
@@ -184,9 +201,10 @@ the mouse into a Wii Remote with a Nunchuk. Stylus mode only changes **what** it
 
 ### The text
 
-The tutorial lines that name the Wii Remote's buttons are swapped for the chosen mode as the game
-reads them from the disc (`trauma-center-control-texts.patch`,
-`runtime/src/hle/game_mods/trauma_center_control_texts.cpp`). There are 14 lines:
+The tutorial lines that name the Wii Remote's buttons, or ask to move it, are swapped for the chosen
+mode as the game reads them from the disc (`trauma-center-control-texts.patch`,
+`trauma-center-more-control-texts.patch`,
+`runtime/src/hle/game_mods/trauma_center_control_texts.cpp`). The buttons:
 
 | Where | What the game says | Mouse only | Mouse and keyboard | Mouse and controller |
 |---|---|---|---|---|
@@ -196,6 +214,21 @@ reads them from the disc (`trauma-center-control-texts.patch`,
 | Defibrillator (1-8) | B and Z together | hold the right button | Left Shift and Q | B and LT (L2) |
 | Healing Touch (2-3) | Z, then B | hold the right button | Q, then Left Shift | LT (L2), then B |
 | Episode menu | Z or C for the difficulty | middle or side button | Q or E | LT or RT (L2/R2) |
+
+The Wii's motions (with the controller the mouse still does them, so it says the same as the mouse):
+
+| Where | What the game says | Mouse only, and mouse and controller | Mouse and keyboard |
+|---|---|---|---|
+| Defibrillator (1-8), the paddles | move them toward the patient | both buttons and the mouse forward | R |
+| Defibrillator, the shock | both buttons | the right button | Left Shift and Q (with a controller: B and LT) |
+| The bomb's screws (3-6) | turn them with the scalpel | hold the click and turn the wheel | Space, and Z or X |
+| The bomb's plugs (3-6) | pull them toward you, push them in elsewhere | grab, add the right button and move the mouse back; forward to push it in | Space and F; R to push it in |
+| Bone fragments ("From Overseas") | turn them | keep holding, turn the wheel | Space, and Z or X |
+
+On both discs: the USA one (English) and the European one, in its five languages (English, French,
+German, Italian and Spanish, in `msg_ope_xx.pak` and `explanation_xx.bm2`, written in Windows-1252
+like its text). On the European disc the ultrasound is switched on with A, so there its line says
+"click". The tool reads both discs: `python tools/control_texts.py <USA>/files <Europe>/files`.
 
 Every new line is as long as the original or shorter (padded with spaces), so the files keep their
 size. The game's text is not in the repository: the table keeps each line's position, length and a
