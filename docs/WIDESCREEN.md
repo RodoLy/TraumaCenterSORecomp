@@ -38,6 +38,18 @@ Parches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) y
   con la herramienta elegida a la izquierda del anillo de herramientas, se queda con su forma en medio
   como lo demás. Antes se estiraba hacia la orilla, mucho más en pantallas ultra anchas.
   Parche: `aurora-wide-picture-shapes-at-edges.patch`.
+- **Las franjas que se reconocen enteras, de orilla a orilla.** Unos dibujos planos seguidos, a la
+  misma altura, cada uno empezando donde acaba el anterior y que juntos van de la orilla izquierda de
+  la imagen a la derecha, son una franja. Si una de sus piezas ya cruza casi toda la imagen (cada raya
+  de la pantalla de "Begin Operation": un pedacito en la orilla izquierda y uno largo hasta más allá
+  de la derecha), toda la franja se estira hasta los lados. Si no (el panel de arriba en una
+  operación), sus extremos se jalan a las orillas aunque no sean largos y delgados, y el centro se
+  queda con su forma. La franja se aprende en un cuadro y se usa desde el siguiente. Antes, esas
+  piezas se quedaban en 4:3 y se veía una orilla recta donde termina la imagen 4:3. Las filas de una
+  imagen hecha de mosaicos, una pegada encima de otra, siguen siendo imagen. Un panel que cubre la
+  imagen de arriba abajo en un lado (el panel oscuro detrás de "Begin Operation") también se jala a
+  la orilla: una figura como el hexágono nunca cubre toda la altura.
+  Parche: `aurora-wide-picture-band-pieces.patch`.
 - **La escena copiada para un efecto.** El juego copia la escena completa en un solo lugar (el efecto
   que ondula la imagen) y la vuelve a dibujar encima. Esa copia ya es tan ancha como la pantalla, así
   que se pone encima tal cual, sin encogerla al centro ni ampliarla, y lo que se dibuja antes de
@@ -108,6 +120,18 @@ Patches: `aurora-wide-picture-shapes.patch` (AuroraSetWidePictureShapes) and
   chosen tool at the left of the tool ring, keeps its shape in the middle like everything else. It
   used to be stretched toward the edge, much more on ultrawide screens.
   Patch: `aurora-wide-picture-shapes-at-edges.patch`.
+- **Bands seen whole, from edge to edge.** Flat draws made one right after another, at the same
+  height, each starting where the one before ends and together going from the picture's left edge to
+  its right one, are a band. When one of its pieces already crosses nearly the whole picture (each
+  scan line of the "Begin Operation" screen: a small piece at the left edge and a long one to past the
+  right edge), the whole band is stretched to the sides. Otherwise (the panel at the top of an
+  operation), its end pieces are pulled out to the edges even when they are not long and thin, and
+  the middle keeps its shape. A band is learnt in one frame and used from the next. Before, those
+  pieces stayed 4:3 and a straight edge showed where the 4:3 picture ends. The rows of a picture made
+  of tiles, one right on top of the next, are still a picture. A panel that covers the picture from
+  top to bottom at one side (the dark panel behind "Begin Operation") is pulled out to the edge too:
+  a shape like the hexagon never covers the whole height.
+  Patch: `aurora-wide-picture-band-pieces.patch`.
 - **The scene copied for an effect.** The game copies the whole scene in one place (the effect that
   waves the picture) and draws it again over the frame. That copy is already as wide as the frame, so
   it is laid over it as it is, neither shrunk to the middle nor enlarged, and what is drawn before the

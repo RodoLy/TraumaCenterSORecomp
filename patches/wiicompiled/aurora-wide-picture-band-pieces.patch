@@ -1,0 +1,217 @@
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -523,6 +523,144 @@ static std::atomic_int s_nextFrameShape{AURORA_WIDE_SHAPE_BARS};
+ // instead of infinity.
+ constexpr float kFarOutside = 1.0e30f;
+ 
++// A band built from pieces. Trauma Center draws each scan line of the screen that begins an operation
++// as a short piece at the picture's left edge and a long one from there to past its right edge, and
++// the panel at the top of an operation as three pieces side by side. No piece spans the picture by
++// itself, so each one was kept in the middle and the band stopped short of the window's sides, with a
++// straight edge where the 4:3 picture ends. A run of flat draws, one right after another, at the same
++// height, each starting where the one before ends and together going from the picture's left edge to
++// its right one, is such a band. When one of its pieces already crosses nearly the whole picture (a
++// scan line), all of them are stretched to the sides like a band drawn in one piece. Otherwise (the
++// panel) its end pieces are pulled out to the edges, as any band's end pieces are, whatever their
++// shape, and the middle keeps its shape. A band is learnt in one frame and used from the next on (the
++// game draws them the same way frame after frame), so a run seen only once changes nothing. Rows of
++// tiles that make up a whole picture, each row right on top of the next, are a picture and keep their
++// shape.
++namespace {
++enum class BandRole : u8 {
++  None,    // not a piece of a known band, or its middle
++  Stretch, // stretched to the sides with the rest of its band
++  End,     // a band's end piece, pulled out to the edge
++};
++struct BandPiece {
++  float left;
++  float right;
++  float bottom;
++  float top;
++  BandRole role = BandRole::None;
++};
++struct Band {
++  float bottom;
++  float top;
++  u32 first; // index of its first piece
++  u32 count;
++};
++struct BandFrame {
++  std::vector<BandPiece> pieces;
++  std::vector<Band> bands;
++};
++// Where two pieces meet, and how far the heights of two pieces of one band may differ.
++constexpr float kBandSeam = 0.003f;
++// A band's first piece starts on the picture's left edge, and its last one ends on or past the right one.
++constexpr float kBandOnEdge = 0.985f;
++constexpr float kBandPastEdge = 1.03f;
++constexpr u32 kBandMaxPieces = 8;
++constexpr size_t kBandsPerFrame = 256;
++BandFrame s_bandsThisFrame;
++BandFrame s_bandsLastFrame;
++// The run of pieces being followed in this frame.
++struct BandRun {
++  bool active = false;
++  float bottom = 0.f;
++  float top = 0.f;
++  float end = 0.f;
++  u32 count = 0;
++  BandPiece pieces[kBandMaxPieces];
++};
++BandRun s_bandRun;
++// Whether the flat draw being classified was followed as a possible piece.
++bool s_bandPieceFollowed = false;
++
++bool band_near(float a, float b) noexcept { return std::abs(a - b) <= kBandSeam; }
++
++void follow_band_piece(const BandPiece& piece) noexcept {
++  s_bandPieceFollowed = true;
++  auto& run = s_bandRun;
++  const bool continues = run.active && run.count < kBandMaxPieces && band_near(piece.left, run.end) &&
++                         band_near(piece.bottom, run.bottom) && band_near(piece.top, run.top);
++  if (continues) {
++    run.pieces[run.count++] = piece;
++    run.end = piece.right;
++  } else if (piece.left <= -kBandOnEdge && piece.left >= -kBandPastEdge && piece.right < kBandOnEdge) {
++    run.active = true;
++    run.bottom = piece.bottom;
++    run.top = piece.top;
++    run.end = piece.right;
++    run.count = 1;
++    run.pieces[0] = piece;
++    return;
++  } else {
++    run.active = false;
++    return;
++  }
++  if (run.end >= kBandOnEdge) {
++    // A piece this long is the band itself, with a short piece to close the gap at one end.
++    constexpr float kCrossesPicture = 1.9f;
++    bool stretchAll = false;
++    for (u32 i = 0; i < run.count; ++i) {
++      stretchAll = stretchAll || run.pieces[i].right - run.pieces[i].left >= kCrossesPicture;
++    }
++    for (u32 i = 0; i < run.count; ++i) {
++      const bool end = i == 0 || i + 1 == run.count;
++      run.pieces[i].role = stretchAll ? BandRole::Stretch : end ? BandRole::End : BandRole::None;
++    }
++    auto& frame = s_bandsThisFrame;
++    if (frame.bands.size() < kBandsPerFrame) {
++      frame.bands.push_back(
++          Band{run.bottom, run.top, static_cast<u32>(frame.pieces.size()), static_cast<u32>(run.count)});
++      frame.pieces.insert(frame.pieces.end(), run.pieces, run.pieces + run.count);
++    }
++    run.active = false;
++  }
++}
++
++BandRole known_band_role(const BandPiece& piece) noexcept {
++  for (const auto& known : s_bandsLastFrame.pieces) {
++    if (band_near(piece.left, known.left) && band_near(piece.right, known.right) &&
++        band_near(piece.bottom, known.bottom) && band_near(piece.top, known.top)) {
++      return known.role;
++    }
++  }
++  return BandRole::None;
++}
++} // namespace
++
++// Called when a frame is shown: the bands found in it are the ones the next frame uses.
++void band_pieces_frame_shown() noexcept {
++  auto& last = s_bandsLastFrame;
++  last.pieces.clear();
++  last.bands.clear();
++  const auto& found = s_bandsThisFrame;
++  for (const auto& band : found.bands) {
++    bool rowOfPicture = false;
++    for (const auto& other : found.bands) {
++      if (&other != &band && (band_near(band.top, other.bottom) || band_near(band.bottom, other.top))) {
++        rowOfPicture = true;
++        break;
++      }
++    }
++    if (rowOfPicture) {
++      continue;
++    }
++    last.bands.push_back(Band{band.bottom, band.top, static_cast<u32>(last.pieces.size()), band.count});
++    last.pieces.insert(last.pieces.end(), found.pieces.begin() + band.first,
++                       found.pieces.begin() + band.first + band.count);
++  }
++  s_bandsThisFrame.pieces.clear();
++  s_bandsThisFrame.bands.clear();
++  s_bandRun.active = false;
++}
++
+ // coversPicture is set when the draw also covers the picture from top to bottom. When pictures keep
+ // their shape, edge is set to -1 or 1 for a draw that starts at the picture's left or right edge
+ // without spanning it - the end piece of a band built from several pieces - and inner to where it
+@@ -629,6 +767,10 @@ static bool ortho_draw_fills_width(const u8* vertices, u16 vtxCount, u32 vtxStri
+   const bool fillsHeight = lowest <= -WidePictureFullWidth && highest >= WidePictureFullWidth;
+   const bool fills = leftmost <= -WidePictureFullWidth && rightmost >= WidePictureFullWidth;
+   coversPicture = fills && fillsHeight;
++  const BandPiece piece{leftmost, rightmost, lowest, highest};
++  if (keepShapes) {
++    follow_band_piece(piece);
++  }
+   // Right on the edge, not past it: a character or a line that runs on past the edge is not a band's
+   // end piece.
+   constexpr float kOnEdge = 0.985f;
+@@ -640,15 +782,23 @@ static bool ortho_draw_fills_width(const u8* vertices, u16 vtxCount, u32 vtxStri
+     coversPicture = false;
+     return fills && fillsHeight && g_gxState.texCopiesThisFrame > 0;
+   }
++  // A piece of a band made of several pieces (see follow_band_piece).
++  const BandRole bandRole = keepShapes && !fills ? known_band_role(piece) : BandRole::None;
++  if (bandRole == BandRole::Stretch) {
++    return true;
++  }
+   // A band's end piece is long and thin. Something that only touches the edge - the big hexagon with
+   // the chosen tool, at the left of Trauma Center's tool ring - is a shape, and stretched toward the
+   // frame's edge it came out several times as wide as tall on an ultrawide screen; it keeps its shape
+   // in the middle like any other. Measured in the 640x480 picture's pixels, so wide and tall compare.
++  // The end piece of a band seen whole, from edge to edge (follow_band_piece), is pulled out whatever
++  // its shape, and so is a panel that covers the picture from top to bottom at one side (the dark
++  // panel behind "Begin Operation"): a shape like the hexagon never covers the whole height.
+   constexpr float kBandLength = 3.f;
+   const float widthInPixels = (rightmost - leftmost) * 320.f;
+   const float heightInPixels = (highest - lowest) * 240.f;
+   const bool longAndThin = widthInPixels >= kBandLength * heightInPixels;
+-  if (keepShapes && !fills && longAndThin) {
++  if (keepShapes && !fills && (longAndThin || bandRole == BandRole::End || fillsHeight)) {
+     if (leftmost <= -kOnEdge && leftmost >= -kPastEdge) {
+       edge = -1;
+       inner = rightmost;
+@@ -778,7 +928,12 @@ static void classify_ortho_draw(const u8* vertices, u16 vtxCount, u32 vtxStride,
+     bool coversPicture = false;
+     int edge = 0;
+     float inner = 0.f;
++    s_bandPieceFollowed = false;
+     const bool fillsWidth = ortho_draw_fills_width(vertices, vtxCount, vtxStride, fmt, coversPicture, edge, inner);
++    // A flat draw that could not be a piece (one read outside the frame, say) ends the run of pieces.
++    if (!s_bandPieceFollowed) {
++      s_bandRun.active = false;
++    }
+     if (fillsWidth != g_gxState.orthoDrawFillsWidth || coversPicture != g_gxState.orthoDrawCoversPicture ||
+         edge != g_gxState.orthoDrawEdge || inner != g_gxState.orthoDrawInner) {
+       g_gxState.orthoDrawFillsWidth = fillsWidth;
+diff --git a/lib/gx/regs.cpp b/lib/gx/regs.cpp
+--- a/lib/gx/regs.cpp
++++ b/lib/gx/regs.cpp
+@@ -9,6 +9,8 @@
+ namespace aurora::gx::fifo {
+ // Defined in command_processor.cpp (AuroraLogDrawExtents).
+ void draw_extents_frame_shown() noexcept;
++// Defined in command_processor.cpp (bands built from pieces, with wide picture).
++void band_pieces_frame_shown() noexcept;
+ void remember_frame_shape() noexcept;
+ 
+ namespace {
+@@ -293,6 +295,7 @@ void bp_efb_copy(u8, u32 value) noexcept {
+   if (reg_get(value, 1, 14) != 0) {
+     copy_disp(clear, value);
+     draw_extents_frame_shown();
++    band_pieces_frame_shown();
+     g_gxState.meshDrawsLastFrame = g_gxState.meshDrawsThisFrame;
+     g_gxState.meshDrawsThisFrame = 0;
+     remember_frame_shape();
