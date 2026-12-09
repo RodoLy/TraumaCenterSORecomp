@@ -1,4 +1,5 @@
 diff --git a/runtime/include/guest_abi/guest_region.h b/runtime/include/guest_abi/guest_region.h
+index 1eb7b40..a5f2dd1 100644
 --- a/runtime/include/guest_abi/guest_region.h
 +++ b/runtime/include/guest_abi/guest_region.h
 @@ -14,6 +14,10 @@
@@ -186,9 +187,10 @@ diff --git a/runtime/include/guest_abi/guest_region.h b/runtime/include/guest_ab
  // For FOREIGN_GAME_NATIVE: address while the foreign game gameId is running, otherwise 0, which the
  // registry skips.
 diff --git a/runtime/src/system_bridge.cpp b/runtime/src/system_bridge.cpp
+index d009d3e..d2c8002 100644
 --- a/runtime/src/system_bridge.cpp
 +++ b/runtime/src/system_bridge.cpp
-@@ -612,11 +612,11 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
+@@ -622,11 +622,11 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
      entries.push_back({0x800000FCu, kCpuClockHz, "__OSClock"});
      // A foreign game boots under the IOS its disc asks for. Newer SDKs check in OSInit that the IOS in
      // 0x80003140 is the one the apploader left in 0x80003188, and stop with ERROR #002 otherwise.
@@ -204,9 +206,10 @@ diff --git a/runtime/src/system_bridge.cpp b/runtime/src/system_bridge.cpp
      }
  
 diff --git a/translator/src/Translator.Cli/Program.cs b/translator/src/Translator.Cli/Program.cs
+index 86a1d69..aaa28b6 100644
 --- a/translator/src/Translator.Cli/Program.cs
 +++ b/translator/src/Translator.Cli/Program.cs
-@@ -230,9 +230,10 @@ int RunCheckBaseModAwareness(string[] argsTail)
+@@ -320,9 +320,10 @@ int RunCheckBaseModAwareness()
  RuntimeNativeIndex ResolveRegionalNativeIndex(string nativeSourceDirectory, string? indexPath)
  {
      var index = RuntimeNativeIndexBuilder.Resolve(nativeSourceDirectory, indexPath, Console.Error);
@@ -219,19 +222,20 @@ diff --git a/translator/src/Translator.Cli/Program.cs b/translator/src/Translato
          return index;
      var tablePath = GuestAddressTable.DefaultPath(nativeSourceDirectory);
      // A runtime without a table can only be built for PAL.
-@@ -276,7 +277,7 @@ int RunEmitBuildShards(string[] argsTail)
+@@ -356,7 +357,7 @@ int RunEmitBuildShards()
              string.IsNullOrWhiteSpace(resolvedProfile) ? null : Path.GetFullPath(resolvedProfile),
              string.IsNullOrWhiteSpace(retroCpp) ? null : Path.GetFullPath(retroCpp),
              NativeIndex: nativeIndex,
 -            Region: GuestRegions.FromGameId(project.Identity.GameId)));
 +            Region: GuestRegions.FromGameId(project.Identity.GameId, project.Identity.ForeignBuild)));
-         Console.WriteLine("[translator] emitted stable translated build graph");
-         Console.WriteLine($"  base functions: {result.BaseFunctionCount:N0}");
-         Console.WriteLine($"  shared base functions: {result.SharedBaseFunctionCount:N0}");
+         ReportBuildShards(result);
+         return 0;
+     }
 diff --git a/translator/src/Translator.Cli/TranslationProjectConfig.cs b/translator/src/Translator.Cli/TranslationProjectConfig.cs
+index 613cd6d..13ac4bd 100644
 --- a/translator/src/Translator.Cli/TranslationProjectConfig.cs
 +++ b/translator/src/Translator.Cli/TranslationProjectConfig.cs
-@@ -65,7 +65,8 @@ internal sealed class TranslationProjectConfig
+@@ -109,7 +109,8 @@ internal sealed class TranslationProjectConfig
              dto.Project?.GameId,
              dto.Project?.Region,
              dto.Project?.BaseManifestFormat ?? "recomp-base-manifest",
@@ -241,7 +245,7 @@ diff --git a/translator/src/Translator.Cli/TranslationProjectConfig.cs b/transla
          var memory = new ProjectMemory(
              ParseUInt32(dto.Memory?.Base, MemoryLayout.RamBase, "memory.base"),
              ParseInt32(dto.Memory?.Size, MemoryLayout.RamSize, "memory.size"),
-@@ -371,6 +372,8 @@ internal sealed class TranslationProjectConfig
+@@ -414,6 +415,8 @@ internal sealed class TranslationProjectConfig
          public string? Region { get; init; }
          public string? BaseManifestFormat { get; init; }
          public string? BaseManifestStem { get; init; }
@@ -250,7 +254,7 @@ diff --git a/translator/src/Translator.Cli/TranslationProjectConfig.cs b/transla
      }
  
      private sealed class MemoryDto
-@@ -466,7 +469,8 @@ internal sealed record ProjectIdentity(
+@@ -509,7 +512,8 @@ internal sealed record ProjectIdentity(
      string? GameId,
      string? Region,
      string BaseManifestFormat,
@@ -261,9 +265,10 @@ diff --git a/translator/src/Translator.Cli/TranslationProjectConfig.cs b/transla
  internal record ProjectBinaryInput(string Path, string? Sha256);
  internal sealed record ProjectRelInput(string Path, string? Sha256, uint LoadAddress) : ProjectBinaryInput(Path, Sha256);
 diff --git a/translator/src/Translator.Core/GuestAddressTable.cs b/translator/src/Translator.Core/GuestAddressTable.cs
+index bd74ba8..a20eeff 100644
 --- a/translator/src/Translator.Core/GuestAddressTable.cs
 +++ b/translator/src/Translator.Core/GuestAddressTable.cs
-@@ -11,6 +11,9 @@ public enum GuestRegion
+@@ -12,6 +12,9 @@ public enum GuestRegion
      // Another game on the same SDK: the runtime reads its addresses from
      // guest_abi/foreign_game_addresses.inc, and its natives are already at its own addresses.
      ForeignGame = 3,
@@ -273,7 +278,7 @@ diff --git a/translator/src/Translator.Core/GuestAddressTable.cs b/translator/sr
  }
  
  public static class GuestRegions
-@@ -20,15 +23,24 @@ public static class GuestRegions
+@@ -21,15 +24,24 @@ public static class GuestRegions
      /// the address table are rejected; any other game is a foreign game, whose addresses Mario Kart
      /// Wii's PAL addresses never are.
      /// </summary>

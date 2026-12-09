@@ -1,8 +1,8 @@
 diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
-index 466fb7c..1aca858 100644
+index 40a94b3..90f172e 100644
 --- a/runtime/CMakeLists.txt
 +++ b/runtime/CMakeLists.txt
-@@ -121,6 +121,20 @@ add_library(mkw::toml11 ALIAS mkw_toml11)
+@@ -130,6 +130,20 @@ add_library(mkw::toml11 ALIAS mkw_toml11)
  target_include_directories(mkw_toml11 SYSTEM INTERFACE third_party/toml11)
  target_compile_features(mkw_toml11 INTERFACE cxx_std_17)
  
@@ -23,7 +23,7 @@ index 466fb7c..1aca858 100644
  # Wii ES signatures use the standard binary-field sect233r1 curve. Crypto++
  # supplies that curve, SHA-1, ECDSA and an OS-seeded CSPRNG. The complete 8.9.0
  # source distribution is vendored. Assembly and algorithm-specific SIMD units
-@@ -422,7 +436,7 @@ else()
+@@ -436,7 +450,7 @@ else()
          target_compile_definitions(mkw_macos_native_compile PRIVATE SDL_MAIN_HANDLED TARGET_PC)
          target_link_libraries(mkw_macos_native_compile PRIVATE
              aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx
@@ -33,7 +33,7 @@ index 466fb7c..1aca858 100644
              target_link_libraries(mkw_macos_native_compile PRIVATE mkw::libco)
              target_compile_options(mkw_macos_native_compile PRIVATE
 diff --git a/runtime/cmake/PublicProducts.cmake b/runtime/cmake/PublicProducts.cmake
-index 809f22e..e029d07 100644
+index 7663f84..8394b09 100644
 --- a/runtime/cmake/PublicProducts.cmake
 +++ b/runtime/cmake/PublicProducts.cmake
 @@ -187,7 +187,10 @@ function(mkw_configure_product target)
@@ -49,7 +49,7 @@ index 809f22e..e029d07 100644
      target_link_libraries(${target} PRIVATE
          aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx)
 diff --git a/runtime/cmake/RuntimeLibrary.cmake b/runtime/cmake/RuntimeLibrary.cmake
-index 8d6160a..fc86bbe 100644
+index baad898..a07ce76 100644
 --- a/runtime/cmake/RuntimeLibrary.cmake
 +++ b/runtime/cmake/RuntimeLibrary.cmake
 @@ -64,7 +64,8 @@ endfunction()
@@ -60,7 +60,7 @@ index 8d6160a..fc86bbe 100644
 +    target_link_libraries(${target} ${scope} mkw_platform mkw::pugixml mkw::toml11 mkw::cryptopp mkw::mbedtls
 +        rl_achievements)
      if(MKW_PLATFORM_WINDOWS)
-         target_link_libraries(${target} ${scope} shell32 windowsapp bthprops)
+         target_link_libraries(${target} ${scope} shell32 windowsapp bthprops advapi32)
      elseif(MKW_PLATFORM_LINUX OR MKW_PLATFORM_MACOS_X86_64)
 diff --git a/runtime/include/recomp_achievements.h b/runtime/include/recomp_achievements.h
 new file mode 100644
@@ -110,7 +110,7 @@ index 0000000..77b3b32
 +
 +} // namespace RecompAchievements
 diff --git a/runtime/src/hle/storage/nand_api.cpp b/runtime/src/hle/storage/nand_api.cpp
-index 39963ce..cde8d34 100644
+index 6cde2f5..a793558 100644
 --- a/runtime/src/hle/storage/nand_api.cpp
 +++ b/runtime/src/hle/storage/nand_api.cpp
 @@ -4,6 +4,8 @@
@@ -122,8 +122,8 @@ index 39963ce..cde8d34 100644
  #include <atomic>
  #include <cerrno>
  
-@@ -254,6 +256,10 @@ extern "C" int32_t NANDRead_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32
-     }
+@@ -263,6 +265,10 @@ extern "C" int32_t NANDRead_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32
+     uint8_t* buffer = Memory::GetPointer(bufferPtr, length);
  
      size_t bytesRead = std::fread(buffer, 1, length, handle->file);
 +    if (bytesRead > 0) {
@@ -134,18 +134,18 @@ index 39963ce..cde8d34 100644
  }
  PPC_NATIVE_OVERRIDE(8019B7A4, NANDRead_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length), (fileInfoPtr, bufferPtr, length));
 diff --git a/runtime/src/hle/storage/nand_isfs.cpp b/runtime/src/hle/storage/nand_isfs.cpp
-index aa7c406..d39111a 100644
+index f4b1045..508be2e 100644
 --- a/runtime/src/hle/storage/nand_isfs.cpp
 +++ b/runtime/src/hle/storage/nand_isfs.cpp
-@@ -5,6 +5,7 @@
- #include "nand_internal.h"
+@@ -6,6 +6,7 @@
+ #include "host_file.h"
  
  #include "discord_presence.h"
 +#include "recomp_achievements.h"
  #include "runtime_log.h"
  
  extern "C" void OSSleepThread_HLE_801aa9b8(CpuContext* ctx);
-@@ -492,7 +493,11 @@ extern "C" int32_t NAND_IOS_Read_HLE(uint32_t fd, uint32_t bufferPtr, uint32_t l
+@@ -545,7 +546,11 @@ extern "C" int32_t NAND_IOS_Read_HLE(uint32_t fd, uint32_t bufferPtr, uint32_t l
      
      size_t bytesRead = std::fread(buffer, 1, length, handle->file);
      handle->position += static_cast<uint32_t>(bytesRead);
@@ -159,18 +159,18 @@ index aa7c406..d39111a 100644
  }
  PPC_NATIVE_OVERRIDE(80193C80, NAND_IOS_Read_HLE, int32_t, (uint32_t fd, uint32_t bufferPtr, uint32_t length), (fd, bufferPtr, length));
 diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
-index 5831036..6e48271 100644
+index 563c597..3120015 100644
 --- a/runtime/src/hle/vi.cpp
 +++ b/runtime/src/hle/vi.cpp
-@@ -10,6 +10,7 @@
- #include "runtime_log.h"
+@@ -11,6 +11,7 @@
  #include "perf_stats.h"
+ #include "late_tick_start.h"
  #include "runtime_config.h"
 +#include "recomp_achievements.h"
  
  #include <SDL3/SDL_gamepad.h>
  #include <SDL3/SDL_keyboard.h>
-@@ -503,6 +504,11 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
+@@ -504,6 +505,11 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
          }
      }
  
@@ -183,7 +183,7 @@ index 5831036..6e48271 100644
      s_inAdvanceRetrace.store(false);
  }
 diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
-index c7aabd2..7ea55c4 100644
+index c83bd04..c29a70f 100644
 --- a/runtime/src/main.cpp
 +++ b/runtime/src/main.cpp
 @@ -130,6 +130,7 @@ static bool HasQualcommGpu() {
@@ -194,7 +194,7 @@ index c7aabd2..7ea55c4 100644
  #include "steam_input_layout.h"
  #include "fiber_manager.h"
  #include "gx_worker.h"
-@@ -1457,6 +1458,11 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1465,6 +1466,11 @@ int RuntimeMain(int argc, char** argv) {
          if (!g_headless && RuntimeConfigFile::DiscordPresenceEnabled()) {
              DiscordPresence::Initialize(RuntimeConfigFile::DiscordClientId(), "Trauma Center: Second Opinion");
          }

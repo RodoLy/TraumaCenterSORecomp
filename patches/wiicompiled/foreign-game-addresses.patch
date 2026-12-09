@@ -1,8 +1,8 @@
 diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
-index f0d4fd4..466fb7c 100644
+index f2750a5..40a94b3 100644
 --- a/runtime/CMakeLists.txt
 +++ b/runtime/CMakeLists.txt
-@@ -26,7 +26,7 @@ if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+@@ -29,7 +29,7 @@ if(APPLE AND CMAKE_OSX_ARCHITECTURES)
      set(CMAKE_SYSTEM_PROCESSOR "${_mkw_osx_arch}")
  endif()
  
@@ -11,7 +11,7 @@ index f0d4fd4..466fb7c 100644
      set(MKW_PLATFORM_WINDOWS TRUE)
  elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64|arm64|ARM64)$")
      set(MKW_PLATFORM_MACOS TRUE)
-@@ -39,7 +39,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(
+@@ -42,7 +42,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(
      set(MKW_PLATFORM_LINUX TRUE)
  else()
      message(FATAL_ERROR
@@ -19,12 +19,12 @@ index f0d4fd4..466fb7c 100644
 +        "WiiCompiled supports 64-bit LLVM-MinGW Clang on Windows (x86_64 or ARM64), native Linux x86_64/aarch64, or Apple Clang on macOS x86_64/arm64")
  endif()
  
- if(MKW_PLATFORM_WINDOWS)
+ if(NOT (MKW_PLATFORM_WINDOWS AND MKW_NATIVE_PREBUILT_DIR))
 diff --git a/runtime/cmake/PlatformTests.cmake b/runtime/cmake/PlatformTests.cmake
-index 1a31b82..98b6d72 100644
+index bc767ea..7f4446a 100644
 --- a/runtime/cmake/PlatformTests.cmake
 +++ b/runtime/cmake/PlatformTests.cmake
-@@ -82,6 +82,15 @@ target_include_directories(mkw_bluetooth_controller_tests PRIVATE "${MKW_TEST_RU
+@@ -342,6 +342,15 @@ target_include_directories(mkw_bluetooth_controller_tests PRIVATE "${MKW_TEST_RU
  target_compile_features(mkw_bluetooth_controller_tests PRIVATE cxx_std_20)
  add_test(NAME mkw_bluetooth_controller_tests COMMAND mkw_bluetooth_controller_tests)
  
@@ -62,7 +62,7 @@ index 4ca4439..cd7d8c4 100644
  // A native that calls through with MKW_GUEST_NEXT, so a mod overlay at its address still runs.
  #define REGISTER_NATIVE_WRAPPER_AS(address, fn, pretty_name) REGISTER_NATIVE_FUNCTION_AS(address, fn, pretty_name)
 diff --git a/runtime/include/aurora_events.h b/runtime/include/aurora_events.h
-index f44f861..9b3b16a 100644
+index 890a589..85d978d 100644
 --- a/runtime/include/aurora_events.h
 +++ b/runtime/include/aurora_events.h
 @@ -13,6 +13,7 @@
@@ -87,11 +87,12 @@ index f44f861..9b3b16a 100644
  // Arms the "keep EGG::Frustum's projection scale" flag on every screen that
  // renders to a fixed-size offscreen target. Cheap and idempotent; called from
  // the GX viewport path so it beats bakes that never cross a frame boundary.
-@@ -180,5 +188,6 @@ inline void EndAuroraFrame() {
+@@ -181,6 +189,7 @@ inline void EndAuroraFrame() {
  
  // Poll Aurora events and update cached window/framebuffer dimensions.
  inline void UpdateAuroraAndProcessEvents() {
 +    HangWatch::g_windowUpdates.fetch_add(1, std::memory_order_relaxed);
+     PerfStats::WaitScope events{PerfStats::WaitSite::Events};
      ProcessAuroraEvents(aurora_update());
  }
 diff --git a/runtime/include/bluetooth/emulated_remote.h b/runtime/include/bluetooth/emulated_remote.h
@@ -602,12 +603,12 @@ index 0000000..15ca9df
 +
 +} // namespace HangWatch
 diff --git a/runtime/include/hle_stubs.h b/runtime/include/hle_stubs.h
-index e3ba175..46585bb 100644
+index c20bbae..cdb5424 100644
 --- a/runtime/include/hle_stubs.h
 +++ b/runtime/include/hle_stubs.h
-@@ -17,7 +17,27 @@ void VI_HLE_WaitForNextRetracePoll();
- // for the GXCopyDisp producer path and false for retrace-context presents.
- void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace);
+@@ -22,7 +22,27 @@ void VI_HLE_SetLateTickStart(bool enabled);
+ void VI_HLE_NoteDrawThread();
+ void VI_HLE_NoteGuestWait();
  bool VI_HLE_IsAdvancingRetrace();
 +// Fast-forward: the game's clock (its retraces) runs several times faster, so whatever it waits for
 +// on screen - a black screen between areas, a message held up for a set time - goes by sooner.
@@ -633,7 +634,7 @@ index e3ba175..46585bb 100644
  void Audio_HLE_Tick(CpuContext* ctx, uint32_t deltaMicros);
  void Audio_HLE_Poll(CpuContext* ctx);
  // Deferred twin of Audio_HLE_Poll for the long host waits that already service
-@@ -47,3 +67,22 @@ extern "C" void OS_HLE_EndDeferredGuestCallbacks();
+@@ -52,3 +72,22 @@ extern "C" void OS_HLE_EndDeferredGuestCallbacks();
  #define PPC_NATIVE_OVERRIDE_VOID(addr_hex, name, arg_list, call_list) \
      [[maybe_unused]] static void native_signature_##addr_hex arg_list { name call_list; } \
      REGISTER_NATIVE_FUNCTION(0x##addr_hex, name)
@@ -657,13 +658,13 @@ index e3ba175..46585bb 100644
 +        ::GuestRegion::ForeignGameAddress(#game_id, 0x##addr_hex##u), #name, name, FunctionKind::Native, \
 +        false, kPpcAllNonvolatileFprMask, 0, 0, &AbiRawCpuThunk<&name>::Invoke)
 diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
-index ea5a12b..c661256 100644
+index 54db60b..7333293 100644
 --- a/runtime/include/runtime_config.h
 +++ b/runtime/include/runtime_config.h
-@@ -51,6 +51,11 @@ struct RuntimeUserConfig {
-     std::optional<bool> textureReplacements;
-     std::optional<bool> textureDumps;
-     std::optional<bool> showFps;
+@@ -58,6 +58,11 @@ struct RuntimeUserConfig {
+     // Unlocks the Advanced debug options in the settings overlay; hand-edited only.
+     std::optional<bool> debugOptions;
+     std::optional<bool> lateTickStart;
 +    std::optional<std::string> language;
 +    std::optional<bool> fastLoading;
 +    std::optional<bool> fastForwardKey;
@@ -672,7 +673,7 @@ index ea5a12b..c661256 100644
      std::optional<uint32_t> disabledPostProcessingPaths;
      std::optional<float> audioVolume;
      std::optional<float> audioMusicVolume;
-@@ -86,6 +91,10 @@ struct RuntimeUserConfig {
+@@ -93,6 +98,10 @@ struct RuntimeUserConfig {
      // it here instead of copying the pack, so an asset-only update is visible on the next launch.
      std::optional<std::string> retroRewindRoot;
      std::vector<std::string> overlayRoots;
@@ -683,7 +684,7 @@ index ea5a12b..c661256 100644
      // Controller mappings use Wii/GameCube button names as keys and up to two
      // comma-separated SDL-style physical button names ("south", or
      // "dpad_up,left_shoulder") as values; pressing either bound button counts.
-@@ -146,6 +155,22 @@ inline bool IsSupportedResolutionMultiplier(float value) {
+@@ -157,6 +166,22 @@ inline bool IsSupportedResolutionMultiplier(float value) {
  
  // Must stay in step with the backend table in main.cpp, which is what actually
  // maps these to AuroraBackend.
@@ -706,16 +707,16 @@ index ea5a12b..c661256 100644
  inline bool IsSupportedGraphicsApi(std::string_view value) {
  #if defined(__APPLE__)
      static constexpr std::array<std::string_view, 2> values{"auto", "metal"};
-@@ -168,7 +193,7 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
- // 240 was offered by an early build and is no longer supported; a saved 240 is
- // migrated to 180 at the parse site.
+@@ -177,7 +202,7 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
+ }
+ 
  inline bool IsSupportedFrameInterpolationFps(uint32_t value) {
--    return value == 0 || value == 120 || value == 180;
+-    return value == 0 || value == 120 || value == 180 || value == 240 || value == 300 || value == 360;
 +    return value == 0 || value == 60 || value == 120 || value == 180;
  }
  
  inline std::optional<std::filesystem::path> ExecutableDirectory() {
-@@ -298,6 +323,10 @@ inline void EnsureConfigFile() {
+@@ -310,6 +335,10 @@ inline void EnsureConfigFile() {
                "# replacement would need. Both are read once, at startup.\n"
                "texture_replacements = false\n"
                "texture_dumps = false\n\n"
@@ -726,10 +727,10 @@ index ea5a12b..c661256 100644
                "[audio]\n"
                "volume = 1.0\n"
                "music_volume = 1.0\n"
-@@ -464,6 +493,39 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
-     config.gxWorker = FindConfigValue<bool>(document, "video", "gx_worker");
-     config.disableCopyFilter = FindConfigValue<bool>(document, "video", "disable_copy_filter");
-     config.showFps = FindConfigValue<bool>(document, "video", "show_fps");
+@@ -493,6 +522,39 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+     config.debugOverlay = FindConfigValue<bool>(document, "video", "debug_overlay");
+     config.debugOptions = FindConfigValue<bool>(document, "video", "debug_options");
+     config.lateTickStart = FindConfigValue<bool>(document, "video", "late_tick_start");
 +    if (auto value = FindConfigValue<std::string>(document, "console", "language")) {
 +        if (IsSupportedLanguage(*value)) {
 +            config.language = *value;
@@ -766,7 +767,7 @@ index ea5a12b..c661256 100644
      config.textureReplacements = FindConfigValue<bool>(document, "video", "texture_replacements");
      config.textureDumps = FindConfigValue<bool>(document, "video", "texture_dumps");
      if (auto value = FindConfigUint(document, "video", "disabled_post_processing_paths");
-@@ -665,6 +727,14 @@ inline bool SetDisplayMode(std::string value) {
+@@ -705,6 +767,14 @@ inline bool SetDisplayMode(std::string value) {
      return WriteSetting("video", "display_mode", FormatString(value));
  }
  
@@ -781,7 +782,7 @@ index ea5a12b..c661256 100644
  inline bool SetSkipUnreadyPipelines(bool value) {
      Mutable().skipUnreadyPipelines = value;
      return WriteSetting("video", "skip_unready_pipelines", value ? "true" : "false");
-@@ -680,6 +750,34 @@ inline bool SetDisableCopyFilter(bool value) {
+@@ -720,6 +790,34 @@ inline bool SetDisableCopyFilter(bool value) {
      return WriteSetting("video", "disable_copy_filter", value ? "true" : "false");
  }
  
@@ -816,7 +817,7 @@ index ea5a12b..c661256 100644
  inline bool SetShowFps(bool value) {
      Mutable().showFps = value;
      return WriteSetting("video", "show_fps", value ? "true" : "false");
-@@ -979,6 +1077,57 @@ inline bool DisableCopyFilter(bool fallback = true) {
+@@ -1062,6 +1160,57 @@ inline bool DisableCopyFilter(bool fallback = true) {
      return Get().disableCopyFilter.value_or(fallback);
  }
  
@@ -875,10 +876,10 @@ index ea5a12b..c661256 100644
      return Get().showFps.value_or(fallback);
  }
 diff --git a/runtime/src/abi_bridge.cpp b/runtime/src/abi_bridge.cpp
-index 55fe416..99fc9ef 100644
+index a3faebf..e3cc7d3 100644
 --- a/runtime/src/abi_bridge.cpp
 +++ b/runtime/src/abi_bridge.cpp
-@@ -332,6 +332,10 @@ void RegisterBulkTranslatedFunctions(const BulkTranslatedFunctionRecord* records
+@@ -329,6 +329,10 @@ void RegisterBulkTranslatedFunctions(const BulkTranslatedFunctionRecord* records
  }
  
  void TranslatedFunctionRegistry::Register(TranslatedFunctionInfo info) {
@@ -1031,11 +1032,11 @@ index 67f94fb..1b53143 100644
      g_forceAspect = forceAspect;
      g_requestedForceAspect.store(forceAspect, std::memory_order_relaxed);
 diff --git a/runtime/src/fiber_manager.cpp b/runtime/src/fiber_manager.cpp
-index 87fb7c5..3e592ea 100644
+index a91c760..9018296 100644
 --- a/runtime/src/fiber_manager.cpp
 +++ b/runtime/src/fiber_manager.cpp
-@@ -584,7 +584,7 @@ void GuestFiberManager::FiberProc(void* param)
-     CpuContextScope scope(cpu);
+@@ -685,7 +685,7 @@ void GuestFiberManager::FiberProc(void* param)
+     PurgePendingFibers();
      
      int startDeferAttempts = 0;
 -    while (entryPoint == MKW_GADDR(8024373c)) { // EGG::Thread::start
@@ -4986,7 +4987,7 @@ index 0000000..5b8033b
 +
 +} // namespace RomanceAnyGender
 diff --git a/runtime/src/hle/gx/gx_copy.cpp b/runtime/src/hle/gx/gx_copy.cpp
-index 3dbdc8d..be45c92 100644
+index 2eb6a5b..0ca2b8f 100644
 --- a/runtime/src/hle/gx/gx_copy.cpp
 +++ b/runtime/src/hle/gx/gx_copy.cpp
 @@ -1,6 +1,7 @@
@@ -4997,7 +4998,7 @@ index 3dbdc8d..be45c92 100644
  #include "settings_overlay.h"
  
  #include <dolphin/gx/GXAurora.h>
-@@ -59,6 +60,13 @@ void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size) {
+@@ -99,6 +100,13 @@ void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size) {
          }
      }
  
@@ -5011,7 +5012,7 @@ index 3dbdc8d..be45c92 100644
      // Preserve FIFO ordering: the destroy command is emitted before any later
      // texture load that can consume the freshly flushed RAM bytes.
      for (const uint32_t copyAddr : retired) {
-@@ -123,6 +131,8 @@ PPC_NATIVE_OVERRIDE_VOID(8016fc24, GX__SetDispCopyGamma_8016fc24, (uint32_t g),
+@@ -163,6 +171,8 @@ PPC_NATIVE_OVERRIDE_VOID(8016fc24, GX__SetDispCopyGamma_8016fc24, (uint32_t g),
  // ============================================================================
  
  extern "C" void GX__CopyDisp_8016fc38(uint32_t da, uint32_t c) {
@@ -5019,9 +5020,9 @@ index 3dbdc8d..be45c92 100644
 +    GxFrameTrace::EndFrame();
      EnsureAuroraFrameActive();
      if (GxWorker::ShouldDefer()) {
-         // The worker drains like the inline path; EndAuroraFrame joins it before the next frame.
-@@ -152,6 +162,13 @@ PPC_NATIVE_OVERRIDE_VOID(8016fc38, GX__CopyDisp_8016fc38, (uint32_t da, uint32_t
- 
+         // The copy is ordered with draws in Aurora's FIFO; frame end drains it.
+@@ -205,6 +215,13 @@ void ExecuteCopyTex(uint32_t da, uint32_t c, const TexCopyState& copy) {
+ } // namespace
  
  extern "C" void GX__CopyTex_8016fd74(uint32_t da, uint32_t c) {
 +    if (GxFrameTrace::Active()) {
@@ -5031,14 +5032,14 @@ index 3dbdc8d..be45c92 100644
 +                           g_texCopyState.srcHeight, da, g_texCopyState.dstWidth, g_texCopyState.dstHeight,
 +                           g_texCopyState.dstFormat, g_texCopyState.dstMipmap, c, cpu ? cpu->lr : 0u);
 +    }
-     // Begin the frame before going inline so a deferred begin reaches the worker first.
+     // Begin the frame first so a deferred begin reaches the worker before the copy.
      EnsureAuroraFrameActive();
-     GX_SYNC_INLINE();
+     // Nothing on the game thread reads the copy back, so it is recorded like a draw: the worker
 diff --git a/runtime/src/hle/gx/gx_dl.cpp b/runtime/src/hle/gx/gx_dl.cpp
-index daceeb7..ff5bc7c 100644
+index fdd562e..e29476e 100644
 --- a/runtime/src/hle/gx/gx_dl.cpp
 +++ b/runtime/src/hle/gx/gx_dl.cpp
-@@ -1,8 +1,13 @@
+@@ -1,10 +1,15 @@
  #include "gx_internal.h"
 +
 +#include <cstring>
@@ -5046,13 +5047,15 @@ index daceeb7..ff5bc7c 100644
 +#include "gx_frame_trace.h"
  #include "gx_stream_common.h"
  #include "gx_cp_decode.h"
+ #include "gx_vtx_shadow.h"
+ #include "gx_dl_cache.h"
  #include "isa/big_endian.h"
  
 +#include <cstdio>
  #include <cstdlib>
- #include <unordered_map>
- 
-@@ -1293,14 +1298,162 @@ extern "C" void GxNotifyDisplayListMemoryWrite(uint32_t addr, uint32_t size) {
+ #include <new>
+ #include <optional>
+@@ -1221,8 +1226,155 @@ extern "C" void GxNotifyDisplayListMemoryWrite(uint32_t addr, uint32_t size) {
      GxGuestWrite::NotifyWrite(addr, size);
  }
  
@@ -5205,16 +5208,17 @@ index daceeb7..ff5bc7c 100644
 +                           cpu ? cpu->gqr[2] : 0u, cpu ? cpu->gqr[3] : 0u, cpu ? cpu->gqr[4] : 0u,
 +                           cpu ? cpu->gqr[5] : 0u, cpu ? cpu->gqr[6] : 0u, cpu ? cpu->gqr[7] : 0u, head);
 +    }
-     // List bytes and the arrays it indexes are GPU-side reads, so they are read when the worker runs.
-     if (GxWorker::ShouldDefer()) {
-         EnsureAuroraFrameActive();
+     const auto trackListCall = [&] {
+         if (GxVtxShadow::OnGameThread() && GxVtxShadow::g_tracker.Valid()) {
+             GxVtxShadow::g_tracker.CallDisplayList(
+@@ -1238,6 +1390,7 @@ extern "C" void GX__CallDisplayList_80172f64(uint32_t listAddr, uint32_t nbytes)
          GxWorker::Submit([=] { GX__CallDisplayList_80172f64(listAddr, nbytes); });
          return;
      }
 +    if (GxFrameTrace::Active()) TraceDisplayListLayout(listAddr, nbytes);
      try {
-         const uint8_t* list = static_cast<const uint8_t*>(GuestToHostPtr(listAddr, nbytes));
-         if (!list) return;
+         const auto* guestList = static_cast<const uint8_t*>(GuestToHostPtr(listAddr, nbytes));
+         if (!guestList) {
 diff --git a/runtime/src/hle/gx/gx_fatal_stubs.cpp b/runtime/src/hle/gx/gx_fatal_stubs.cpp
 index 0baaa0f..42e9b83 100644
 --- a/runtime/src/hle/gx/gx_fatal_stubs.cpp
@@ -5240,7 +5244,7 @@ index 0baaa0f..42e9b83 100644
 +extern "C" void GX__ClearGPMetric_80173df8(CpuContext* ctx) { (void)ctx; }
 +PPC_NATIVE_OVERRIDE_VOID(80173df8, GX__ClearGPMetric_80173df8, (CpuContext* ctx), (ctx));
 diff --git a/runtime/src/hle/gx/gx_fifo.cpp b/runtime/src/hle/gx/gx_fifo.cpp
-index 108e4fd..6dacb4f 100644
+index 7729f1e..6ad2f76 100644
 --- a/runtime/src/hle/gx/gx_fifo.cpp
 +++ b/runtime/src/hle/gx/gx_fifo.cpp
 @@ -1,4 +1,5 @@
@@ -5248,28 +5252,19 @@ index 108e4fd..6dacb4f 100644
 +#include "gx_frame_trace.h"
  #include "gx_stream_common.h"
  #include "gx_cp_decode.h"
- #include "isa/big_endian.h"
-@@ -431,8 +432,18 @@ void HleFifoWrite(u32 val, uint32_t sizeBytes) {
-         const uint8_t opcode = cmd & GX_OPCODE_MASK_CMD;
-         u32 sink = 0;
+ #include "gx_vtx_shadow.h"
+@@ -558,6 +559,10 @@ parseBufferedPackets:
+             continue;
+         }
  
--        if (cmd == GX_NOP_CMD || opcode == GX_CMD_INVL_VC_CMD) {
-+        if (cmd == GX_NOP_CMD) {
-+            if (!consumeBytes(1, sink)) break;
-+            continue;
-+        }
-+
 +        // GXInvalidateVtxCache, as the game's own code writes it: the arrays the next draws read have
 +        // changed since the last ones (a game that skins its models on the CPU rewrites one buffer
 +        // per model). Aurora uploads each array once and reuses the upload until this command, so
 +        // dropping it here drew every model after the first with the first one's vertices.
-+        if (opcode == GX_CMD_INVL_VC_CMD) {
+         if (opcode == GX_CMD_INVL_VC_CMD) {
              if (!consumeBytes(1, sink)) break;
-+            GXInvalidateVtxCache();
-             continue;
-         }
- 
-@@ -598,6 +609,9 @@ void HleFifoWrite(u32 val, uint32_t sizeBytes) {
+             GXInvalidateVtxCache();
+@@ -728,6 +733,9 @@ parseBufferedPackets:
  
                  GXColor color{};
                  DecodeColorBytes(colorBytes, fmt.type, fmt.cnt, color);
@@ -5474,12 +5469,12 @@ index 0000000..7c6c528
 +
 +} // namespace GxFrameTrace
 diff --git a/runtime/src/hle/gx/gx_init.cpp b/runtime/src/hle/gx/gx_init.cpp
-index edf6f9c..f6a7045 100644
+index dce85f5..1dc7fac 100644
 --- a/runtime/src/hle/gx/gx_init.cpp
 +++ b/runtime/src/hle/gx/gx_init.cpp
-@@ -31,6 +31,23 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
- 
+@@ -34,6 +34,23 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
      GXInit(GuestToHostPtr(fifoBase, fifoSize), fifoSize);
+     InvalidateTexObjLoads();
  
 +    // The SDK's GXInit gives every vertex format its defaults (GXSetVtxAttrFmtv with the default
 +    // list), and Aurora's GXInit just did the same for its own copy. The HLE copy published to Aurora
@@ -5502,7 +5497,7 @@ index edf6f9c..f6a7045 100644
      try {
          for (uint32_t offset = 0; offset < kGXDataSize; offset += 4) {
 diff --git a/runtime/src/hle/gx/gx_internal.h b/runtime/src/hle/gx/gx_internal.h
-index b8270a9..0f6a2b9 100644
+index 36c4cdf..50d4ec2 100644
 --- a/runtime/src/hle/gx/gx_internal.h
 +++ b/runtime/src/hle/gx/gx_internal.h
 @@ -7,6 +7,7 @@
@@ -5540,10 +5535,10 @@ index 68182a5..5dd834a 100644
      GXSetBlendMode(static_cast<GXBlendMode>(t), static_cast<GXBlendFactor>(s),
                     static_cast<GXBlendFactor>(d), static_cast<GXLogicOp>(op));
 diff --git a/runtime/src/hle/gx/gx_stream_common.h b/runtime/src/hle/gx/gx_stream_common.h
-index 006ab47..3fa3d64 100644
+index 8167f37..8c62b63 100644
 --- a/runtime/src/hle/gx/gx_stream_common.h
 +++ b/runtime/src/hle/gx/gx_stream_common.h
-@@ -378,6 +378,12 @@ inline void PublishAuroraVtxState(GXVtxFmt fmt, const AuroraVtxPublishOptions& o
+@@ -381,6 +381,12 @@ inline void PublishAuroraVtxState(GXVtxFmt fmt, const AuroraVtxPublishOptions& o
          if (!options.includeNbt && attr == GX_VA_NBT) {
              continue;
          }
@@ -5625,7 +5620,7 @@ index 57ab64b..2f0250e 100644
  }
  PPC_NATIVE_OVERRIDE_VOID(80171ed4, GX__SetTevKColor_80171ed4, (uint32_t id, uint32_t cp), (id, cp));
 diff --git a/runtime/src/hle/gx/gx_texture.cpp b/runtime/src/hle/gx/gx_texture.cpp
-index 0f79533..a848636 100644
+index 45dfdd6..1fbc3a2 100644
 --- a/runtime/src/hle/gx/gx_texture.cpp
 +++ b/runtime/src/hle/gx/gx_texture.cpp
 @@ -1,5 +1,6 @@
@@ -5634,8 +5629,8 @@ index 0f79533..a848636 100644
 +#include "gx_frame_trace.h"
  #include "runtime_log.h"
  
- #include <algorithm>
-@@ -681,6 +682,17 @@ static void LoadTexObjImpl(uint32_t oa, uint32_t tid) {
+ // Aurora's source layout supplies the identity carried by GXLoadTexObj.
+@@ -704,6 +705,17 @@ static void LoadTexObjImpl(uint32_t oa, uint32_t tid) {
  }
  
  extern "C" void GX__LoadTexObj_80170f2c(uint32_t oa, uint32_t tid) {
@@ -5650,9 +5645,9 @@ index 0f79533..a848636 100644
 +        GxFrameTrace::Note("LoadTexObj map %u <- 0x%08X %ux%u format 0x%02X (obj 0x%08X) lr=0x%08X", tid, data,
 +                           width, height, format, oa, cpu ? cpu->lr : 0u);
 +    }
-     if (GxWorker::ShouldDefer()) {
-         // The CPU-side SDK reads the GXTexObj at call time; the texture data itself is read later.
-         std::optional<TexObjBytes> bytes;
+     // Inline and deferred loads use the same complete call-time snapshot.
+     std::optional<TexObjBytes> bytes;
+     if (tid < g_boundTexMaps.size()) {
 diff --git a/runtime/src/hle/gx/gx_transform.cpp b/runtime/src/hle/gx/gx_transform.cpp
 index 54e15fa..b9d49b0 100644
 --- a/runtime/src/hle/gx/gx_transform.cpp
@@ -5801,18 +5796,18 @@ index 54e15fa..b9d49b0 100644
      UpdateProjectionVectorFromProjV(v);
  }
 diff --git a/runtime/src/hle/gx/gx_vertex.cpp b/runtime/src/hle/gx/gx_vertex.cpp
-index 3a8c43b..1df0c2c 100644
+index 072ed0d..73bce6b 100644
 --- a/runtime/src/hle/gx/gx_vertex.cpp
 +++ b/runtime/src/hle/gx/gx_vertex.cpp
-@@ -3,6 +3,7 @@
- #include "gx_stream_common.h"
+@@ -4,6 +4,7 @@
+ #include "gx_vtx_shadow.h"
  #include "fiber_manager.h"
  #include "guest_interrupt_context.h"
 +#include "gx_frame_trace.h"
  #include "runtime_log.h"
  
  #include <cstdio>
-@@ -208,6 +209,12 @@ extern "C" void GX__SetArray_8016e32c(uint32_t a, uint32_t ba, uint32_t str) {
+@@ -231,6 +232,12 @@ extern "C" void GX__SetArray_8016e32c(uint32_t a, uint32_t ba, uint32_t str) {
      if (!GxWorker::OnWorker()) {
          const uint32_t attr = CanonicalVtxAttr(a);
          if (attr < 26) g_apiVtxArrays[attr] = {ba, str};
@@ -5825,7 +5820,7 @@ index 3a8c43b..1df0c2c 100644
      }
      GX_DEFER_CALL(GX__SetArray_8016e32c, a, ba, str);
      const uint32_t attr = CanonicalVtxAttr(a);
-@@ -312,6 +319,26 @@ void ServiceDeferredTimingDuringGxWork() {
+@@ -335,6 +342,26 @@ void ServiceDeferredTimingDuringGxWork() {
  
  static void GxBeginImpl(uint32_t t, uint32_t vf, uint32_t nv);
  
@@ -5852,7 +5847,7 @@ index 3a8c43b..1df0c2c 100644
  extern "C" void GX__Begin_8016f0f0(uint32_t t, uint32_t vf, uint32_t nv) {
      if(IsDisplayListActive()){
          WriteDisplayListData((u8)(t|vf), 1);
-@@ -324,6 +351,8 @@ extern "C" void GX__Begin_8016f0f0(uint32_t t, uint32_t vf, uint32_t nv) {
+@@ -348,6 +375,8 @@ extern "C" void GX__Begin_8016f0f0(uint32_t t, uint32_t vf, uint32_t nv) {
  }
  
  static void GxBeginImpl(uint32_t t, uint32_t vf, uint32_t nv) {
@@ -5914,10 +5909,10 @@ index 22e45dc..81b6c64 100644
  
  extern "C" uint32_t SCGetProductArea_HLE()
 diff --git a/runtime/src/hle/storage/dvd.cpp b/runtime/src/hle/storage/dvd.cpp
-index b76e5e1..95ed9a3 100644
+index 2c55c46..ee061bd 100644
 --- a/runtime/src/hle/storage/dvd.cpp
 +++ b/runtime/src/hle/storage/dvd.cpp
-@@ -778,12 +778,18 @@ static void CompleteDvdCancelState()
+@@ -791,12 +791,18 @@ static void CompleteDvdCancelState()
  
      // These are the SDK DVD globals used by DVDCancelAll/__DVDPrepareReset.
      // The actual drive work is HLE'd, so complete pending cancel/reset waits.
@@ -5943,10 +5938,10 @@ index b76e5e1..95ed9a3 100644
  
  // 0x8015EA1C -> DVDInit
 diff --git a/runtime/src/hle/storage/nand_fs.cpp b/runtime/src/hle/storage/nand_fs.cpp
-index 28c0cbd..6613e53 100644
+index d5a174f..e504552 100644
 --- a/runtime/src/hle/storage/nand_fs.cpp
 +++ b/runtime/src/hle/storage/nand_fs.cpp
-@@ -84,7 +84,7 @@ uint32_t CurrentMkwTitleIdLo() {
+@@ -87,7 +87,7 @@ uint32_t CurrentMkwTitleIdLo() {
  std::string CurrentNandDataDir() {
      char path[64];
      std::snprintf(path, sizeof(path), "/title/%08x/%08x/data",
@@ -5956,7 +5951,7 @@ index 28c0cbd..6613e53 100644
  }
  
 diff --git a/runtime/src/hle/storage/nand_internal.h b/runtime/src/hle/storage/nand_internal.h
-index ef9caac..740df94 100644
+index a87cf56..614d66a 100644
 --- a/runtime/src/hle/storage/nand_internal.h
 +++ b/runtime/src/hle/storage/nand_internal.h
 @@ -42,9 +42,10 @@
@@ -5973,10 +5968,10 @@ index ef9caac..740df94 100644
  } // anonymous namespace
  
 diff --git a/runtime/src/hle/storage/nand_isfs.cpp b/runtime/src/hle/storage/nand_isfs.cpp
-index 6111b20..ade64f0 100644
+index 9b54960..f01ebb4 100644
 --- a/runtime/src/hle/storage/nand_isfs.cpp
 +++ b/runtime/src/hle/storage/nand_isfs.cpp
-@@ -110,7 +110,7 @@ static IosVector ReadIosVector(uint32_t vectorPtr, uint32_t index) {
+@@ -115,7 +115,7 @@ static IosVector ReadIosVector(uint32_t vectorPtr, uint32_t index) {
  
  static uint64_t CurrentMkwTitleId() {
      uint32_t low = CurrentMkwTitleIdLo();
@@ -5985,7 +5980,7 @@ index 6111b20..ade64f0 100644
  }
  
  static bool WriteGuestBytes(uint32_t address, uint32_t size, const uint8_t* data, size_t dataSize) {
-@@ -871,7 +871,7 @@ int32_t ISFS_OpenLib_Initialize(CpuContext* ctx) {
+@@ -930,7 +930,7 @@ int32_t ISFS_OpenLib_Initialize(CpuContext* ctx) {
      
      // Create the title data directory if it doesn't exist
      char titleId[32];
@@ -5994,7 +5989,7 @@ index 6111b20..ade64f0 100644
      char gameId[32];
      std::snprintf(gameId, sizeof(gameId), "%08x", CurrentMkwTitleIdLo());
      CreateDirectoryPath(GetNandBasePath() / "title" / titleId / gameId / "data");
-@@ -1017,6 +1017,46 @@ static int32_t HandleIsfsReadDir(uint32_t numIn, uint32_t numOut, uint32_t vecto
+@@ -1076,6 +1076,46 @@ static int32_t HandleIsfsReadDir(uint32_t numIn, uint32_t numOut, uint32_t vecto
      return ISFS_OK;
  }
  
@@ -6041,7 +6036,7 @@ index 6111b20..ade64f0 100644
  extern "C" int32_t NAND_IOS_Ioctlv_HLE(
      uint32_t fd,
      uint32_t cmd,
-@@ -1047,6 +1087,9 @@ extern "C" int32_t NAND_IOS_Ioctlv_HLE(
+@@ -1106,6 +1146,9 @@ extern "C" int32_t NAND_IOS_Ioctlv_HLE(
          if (cmd == ISFS_IOCTL_READDIR) {
              return HandleIsfsReadDir(numIn, numOut, vectorPtr);
          }
@@ -6077,13 +6072,13 @@ index 00659d0..ad2c6cf 100644
  }
  
 diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
-index cd236a9..5831036 100644
+index 89b5792..563c597 100644
 --- a/runtime/src/hle/vi.cpp
 +++ b/runtime/src/hle/vi.cpp
-@@ -9,6 +9,11 @@
- #include "platform/host_platform.h"
+@@ -10,6 +10,11 @@
  #include "runtime_log.h"
  #include "perf_stats.h"
+ #include "late_tick_start.h"
 +#include "runtime_config.h"
 +
 +#include <SDL3/SDL_gamepad.h>
@@ -6092,7 +6087,7 @@ index cd236a9..5831036 100644
  
  #include <dolphin/vi.h>
  
-@@ -20,6 +25,7 @@
+@@ -21,6 +26,7 @@
  #include <cstdio>
  #include <iostream>
  #include <mutex>
@@ -6100,7 +6095,7 @@ index cd236a9..5831036 100644
  #include <thread>
  
  #if defined(_WIN32)
-@@ -30,6 +36,7 @@
+@@ -31,6 +37,7 @@
  #endif
  
  #include <aurora/aurora.h>
@@ -6108,7 +6103,7 @@ index cd236a9..5831036 100644
  
  // Forward declaration for OSWakeupThread - used to wake threads on VI retrace queue
  extern "C" void OSWakeupThread_HLE_801aaaa4(CpuContext* ctx);
-@@ -149,7 +156,7 @@ const uint32_t kViNextFrameBufferHwAddr = MKW_GADDR(80350890);
+@@ -150,7 +157,7 @@ const uint32_t kViNextFrameBufferHwAddr = MKW_GADDR(80350890);
  const uint32_t kViRetraceQueueAddr      = MKW_GADDR(80386bc0); // Thread queue for VIWaitForRetrace
  
  // EGG::BaseSystem::sSystem pointer - must be non-null before post-retrace callback is valid
@@ -6117,7 +6112,7 @@ index cd236a9..5831036 100644
  
  std::chrono::microseconds IntervalForFormat(uint32_t tvFormat) {
      // NTSC-ish defaults to 60 Hz; PAL uses 50 Hz.
-@@ -213,6 +220,126 @@ void SleepPreciselyUntil(Clock::time_point deadline, bool finishWithSpin = false
+@@ -214,6 +221,126 @@ void SleepPreciselyUntil(Clock::time_point deadline, bool finishWithSpin = false
      }
  }
  
@@ -6244,7 +6239,7 @@ index cd236a9..5831036 100644
  void ViSetR3(CpuContext* ctx, uint32_t value)
  {
      if (ctx) {
-@@ -343,7 +470,8 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
+@@ -344,7 +471,8 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
          if (postCb) {
              // Guard: only invoke callback if sSystem is initialized
              // The callback dereferences sSystem which must be non-null
@@ -6254,7 +6249,7 @@ index cd236a9..5831036 100644
              if (sSystemPtr != 0) {
                  InvokeIndirectCpu(postCb, ctx);
              }
-@@ -391,7 +519,7 @@ bool AdvanceDueRetraces(CpuContext* ctx, int maxToProcess, bool serviceAurora)
+@@ -392,7 +520,7 @@ bool AdvanceDueRetraces(CpuContext* ctx, int maxToProcess, bool serviceAurora)
              if (!g_vi.initialized) {
                  return advancedAny;
              }
@@ -6263,7 +6258,7 @@ index cd236a9..5831036 100644
              if (now < target) {
                  return advancedAny;
              }
-@@ -415,15 +543,45 @@ void VI_HLE_ForceRetrace(CpuContext* ctx) {
+@@ -416,15 +544,45 @@ void VI_HLE_ForceRetrace(CpuContext* ctx) {
      {
          std::lock_guard<std::mutex> lock(g_viMutex);
          EnsureInitializedLocked();
@@ -6310,7 +6305,7 @@ index cd236a9..5831036 100644
  // Advance every retrace whose interval has already elapsed. Safe to call from
  // busy loops (GX drawing, the scheduler's idle spin) to keep VBlank ticking.
  void VI_HLE_PollRetrace(CpuContext* ctx) {
-@@ -460,7 +618,7 @@ void VI_HLE_WaitForNextRetracePoll() {
+@@ -461,7 +619,7 @@ void VI_HLE_WaitForNextRetracePoll() {
      {
          std::lock_guard<std::mutex> lock(g_viMutex);
          EnsureInitializedLocked();
@@ -6319,7 +6314,7 @@ index cd236a9..5831036 100644
      }
  
      const auto now = Clock::now();
-@@ -482,6 +640,95 @@ namespace {
+@@ -483,6 +641,95 @@ namespace {
  // already elapse while this frame was being produced?". Producer-thread only.
  uint32_t s_lastPacedRetraceCount = ~0u;
  
@@ -6415,7 +6410,7 @@ index cd236a9..5831036 100644
  // Last presentation anchor handed to Aurora, in nanoseconds on the VI retrace
  // grid. Guarantees consecutive sealed frames never share an anchor (see the
  // comment at the stamping site). Producer-thread only, like the memo above.
-@@ -533,14 +780,14 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
+@@ -602,14 +849,14 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
          {
              std::lock_guard<std::mutex> lock(g_viMutex);
              EnsureInitializedLocked();
@@ -6432,18 +6427,18 @@ index cd236a9..5831036 100644
                      .count());
          }
          // Hold the frame to its boundary only when no retrace elapsed during
-@@ -556,7 +803,9 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
-         // cadence, and zero only happens when production outruns VI. "Kept up" means <=1 retrace
-         // elapsed; 2+ means a boundary was missed, so Aurora seals that frame without its interpolated
-         // slots (a windowed backstop lowers the slot target only under sustained overload).
--        aurora_report_producer_paced(retracesElapsed <= 1);
+@@ -628,7 +875,9 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
+         timing.missedRetrace = retracesElapsed > 1;
+         timing.retracesElapsed = retracesElapsed;
+         timing.slackMs = std::chrono::duration<float, std::milli>(paceDeadline - sequenceStart).count();
+-        aurora_report_producer_paced(!timing.missedRetrace);
 +        TrackGuestFramePeriod(retracesElapsed);
 +        ReportFrameInterpolation();
 +        aurora_report_producer_paced(GuestFrameKeptUp(retracesElapsed));
          // Stamp the sealed frame's presentation schedule so Aurora paces interpolated slots against
          // this same VI timeline. Anchor to the NEXT retrace boundary, not the period just produced,
          // since slots anchored to the current period would already be expired by seal time. Encoding
-@@ -569,7 +818,8 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
+@@ -641,7 +890,8 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
              anchorNanos = s_lastPresentAnchorNanos + intervalNanos;
          }
          s_lastPresentAnchorNanos = anchorNanos;
@@ -6453,7 +6448,7 @@ index cd236a9..5831036 100644
      } else {
          // Retrace-context presents (VI black, boot) have no display period of
          // their own to subdivide; present as soon as the frame is ready. The
-@@ -607,7 +857,39 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
+@@ -697,7 +947,39 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
  // VI_HLE_SetXfbReady - Called by GXCopyDisp to signal EFB->XFB copy completed.
  // This marks that we now have valid framebuffer data to present.
  // -----------------------------------------------------------------------------
@@ -6493,7 +6488,7 @@ index cd236a9..5831036 100644
      std::lock_guard<std::mutex> lock(g_viMutex);
      g_vi.hasValidXfb = true;
      g_vi.readyXfb = xfbAddr;
-@@ -817,6 +1099,7 @@ PPC_NATIVE_OVERRIDE_VOID(801BAAB8, VISetNextFrameBuffer_HLE_801baab8, (CpuContex
+@@ -907,6 +1189,7 @@ PPC_NATIVE_OVERRIDE_VOID(801BAAB8, VISetNextFrameBuffer_HLE_801baab8, (CpuContex
  
  extern "C" void VIGetNextFrameBuffer_HLE_801bab24(CpuContext* ctx)
  {
@@ -6501,7 +6496,7 @@ index cd236a9..5831036 100644
      uint32_t fb = 0;
      {
          std::lock_guard<std::mutex> lock(g_viMutex);
-@@ -825,7 +1108,6 @@ extern "C" void VIGetNextFrameBuffer_HLE_801bab24(CpuContext* ctx)
+@@ -915,7 +1198,6 @@ extern "C" void VIGetNextFrameBuffer_HLE_801bab24(CpuContext* ctx)
          fb = g_vi.pendingNextFrameBuffer;
      }
      ViSetR3(ctx, fb);
@@ -6509,7 +6504,7 @@ index cd236a9..5831036 100644
  }
  PPC_NATIVE_OVERRIDE_VOID(801BAB24, VIGetNextFrameBuffer_HLE_801bab24, (CpuContext* ctx), (ctx));
  
-@@ -844,6 +1126,11 @@ PPC_NATIVE_OVERRIDE_VOID(801BAB2C, VISetBlack_HLE_801bab2c, (CpuContext* ctx), (
+@@ -934,6 +1216,11 @@ PPC_NATIVE_OVERRIDE_VOID(801BAB2C, VISetBlack_HLE_801bab2c, (CpuContext* ctx), (
  
  extern "C" void VIGetRetraceCount_HLE_801baba4(CpuContext* ctx)
  {
@@ -6521,7 +6516,7 @@ index cd236a9..5831036 100644
      uint32_t count = 0;
      {
          std::lock_guard<std::mutex> lock(g_viMutex);
-@@ -851,12 +1138,12 @@ extern "C" void VIGetRetraceCount_HLE_801baba4(CpuContext* ctx)
+@@ -941,12 +1228,12 @@ extern "C" void VIGetRetraceCount_HLE_801baba4(CpuContext* ctx)
          count = g_vi.retraceCount;
      }
      ViSetR3(ctx, count);
@@ -6535,7 +6530,7 @@ index cd236a9..5831036 100644
      bool fieldOdd = false;
      {
          std::lock_guard<std::mutex> lock(g_viMutex);
-@@ -864,7 +1151,6 @@ extern "C" void VIGetNextField_HLE_801babac(CpuContext* ctx)
+@@ -954,7 +1241,6 @@ extern "C" void VIGetNextField_HLE_801babac(CpuContext* ctx)
          fieldOdd = g_vi.fieldOdd;
      }
      ViSetR3(ctx, fieldOdd ? 1 : 0);
@@ -6544,7 +6539,7 @@ index cd236a9..5831036 100644
  PPC_NATIVE_OVERRIDE_VOID(801BABAC, VIGetNextField_HLE_801babac, (CpuContext* ctx), (ctx));
  
 diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
-index 56bec9f..75414c0 100644
+index c04f6df..77cde04 100644
 --- a/runtime/src/main.cpp
 +++ b/runtime/src/main.cpp
 @@ -16,6 +16,7 @@
@@ -6626,7 +6621,7 @@ index 56bec9f..75414c0 100644
  #include "abi_bridge.h"
  #include "audio_backend.h"
  #include "boot_race.h"
-@@ -868,10 +929,13 @@ void RuntimeAuroraLogCallback(AuroraLogLevel level, const char* module,
+@@ -882,10 +943,13 @@ void RuntimeAuroraLogCallback(AuroraLogLevel level, const char* module,
  }
  
  const TranslatedFunctionInfo* ResolveEntry() {
@@ -6642,7 +6637,7 @@ index 56bec9f..75414c0 100644
          throw std::runtime_error(oss.str());
      }
      return entry;
-@@ -978,6 +1042,20 @@ void ReportStructuredException(EXCEPTION_POINTERS* info) {
+@@ -992,6 +1056,20 @@ void ReportStructuredException(EXCEPTION_POINTERS* info) {
      const auto faultAddress = reinterpret_cast<uintptr_t>(record->ExceptionAddress);
      std::cerr << std::hex << std::uppercase;
      RT_LOG(RT_TAG_RUNTIME) << "Fault address: 0x" << faultAddress << std::dec << std::nouppercase << std::endl;
@@ -6663,7 +6658,7 @@ index 56bec9f..75414c0 100644
  
      if (code == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters >= 2) {
          const auto accessType = record->ExceptionInformation[0];
-@@ -1402,7 +1480,8 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1410,7 +1488,8 @@ int RuntimeMain(int argc, char** argv) {
          auroraConfig.logCallback = &RuntimeAuroraLogCallback;
          auroraConfig.logLevel = LOG_DEBUG;
          RuntimeConfigFile::MigrateLegacyForceAspect();
@@ -6673,7 +6668,7 @@ index 56bec9f..75414c0 100644
          const bool forceAspect = RuntimeConfigFile::ForceAspectEnabled();
          auroraConfig.windowWidth = configWidescreen ? 854 : 640;
          auroraConfig.windowHeight = 480;
-@@ -1457,7 +1536,19 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1465,7 +1544,19 @@ int RuntimeMain(int argc, char** argv) {
              return "unknown";
          };
  
@@ -6718,7 +6713,7 @@ index ad031c1..18bf15f 100644
      uint32_t archivePlayer = 0;
      uint32_t soundPlayers = 0;
 diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
-index 6c2083a..222404b 100644
+index b93330c..6c1bf5b 100644
 --- a/runtime/src/settings_overlay.cpp
 +++ b/runtime/src/settings_overlay.cpp
 @@ -1,4 +1,7 @@
@@ -6729,16 +6724,16 @@ index 6c2083a..222404b 100644
  #include "gx_worker.h"
  #include "audio_backend.h"
  #include "aurora_events.h"
-@@ -9,6 +12,8 @@
- #include "game_graphics_options.h"
+@@ -11,6 +14,8 @@
  #include "music_attenuation.h"
+ #include "perf_stats.h"
  #include "runtime_config.h"
 +#include "game_mods.h"
 +#include "hle_stubs.h"
  #include "runtime_log.h"
  #include "wiimote_host.h"
  
-@@ -92,10 +97,12 @@ bool g_audioMixWorker = RuntimeConfigFile::AudioMixWorkerEnabled(true);
+@@ -95,16 +100,12 @@ bool g_audioMixWorker = RuntimeConfigFile::AudioMixWorkerEnabled(true);
  bool g_attenuateMusicWhenMediaPlays = RuntimeConfigFile::AttenuateMusicWhenMediaPlays(false);
  int g_frameInterpolationMode = [] {
      switch (RuntimeConfigFile::FrameInterpolationFps(0)) {
@@ -6748,30 +6743,35 @@ index 6c2083a..222404b 100644
 -    case 180:
 +    case 120:
          return 2;
+-    case 240:
 +    case 180:
-+        return 3;
+         return 3;
+-    case 300:
+-        return 4;
+-    case 360:
+-        return 5;
      default:
          return 0;
      }
-@@ -115,7 +122,7 @@ bool g_vsync = RuntimeConfigFile::Vsync();
- bool g_disableCopyFilter = RuntimeConfigFile::DisableCopyFilter(true);
- bool g_showFps = RuntimeConfigFile::ShowFps(true);
+@@ -129,7 +130,7 @@ const bool g_debugOptions = RuntimeConfigFile::DebugOptions(false);
+ bool g_debugOverlay = g_debugOptions && RuntimeConfigFile::DebugOverlay(false);
+ bool g_lateTickStart = RuntimeConfigFile::LateTickStart(false);
  bool g_forceAspect = RuntimeConfigFile::ForceAspectEnabled();
 -bool g_widescreen = RuntimeConfigFile::WidescreenEnabled(true);
 +bool g_widescreen = RuntimeConfigFile::WidescreenEnabled(!GuestRegion::IsForeignGame());
  #if defined(__APPLE__)
  bool g_metalFxSpatialUpscaling = RuntimeConfigFile::MetalFxSpatialUpscaling(false);
  #endif
-@@ -182,7 +189,7 @@ constexpr std::array<ResolutionItem, 8> kResolutions = {{
+@@ -199,7 +200,7 @@ constexpr std::array<ResolutionItem, 8> kResolutions = {{
      {"3x", 3.0f}, {"4x", 4.0f}, {"6x", 6.0f}, {"8x", 8.0f},
  }};
  
--constexpr std::array<uint32_t, 3> kFrameInterpolationTargetFps{0, 120, 180};
+-constexpr std::array<uint32_t, 6> kFrameInterpolationTargetFps{0, 120, 180, 240, 300, 360};
 +constexpr std::array<uint32_t, 4> kFrameInterpolationTargetFps{0, 60, 120, 180};
  
  bool IsHighResolutionScale(float scale) {
      return std::fabs(scale - 6.0f) < 0.001f || std::fabs(scale - 8.0f) < 0.001f;
-@@ -435,7 +442,19 @@ const char* KeyBindingName(int scancode) {
+@@ -452,7 +453,19 @@ const char* KeyBindingName(int scancode) {
      }
  }
  
@@ -6792,7 +6792,7 @@ index 6c2083a..222404b 100644
  struct RebindState {
      bool active = false;
      bool openPopup = false;
-@@ -467,7 +486,7 @@ void BeginRebind(RebindKind kind, uint16_t target, const char* label, bool secon
+@@ -484,7 +497,7 @@ void BeginRebind(RebindKind kind, uint16_t target, const char* label, bool secon
      std::copy_n(keys, std::min(count, static_cast<int>(g_rebind.keys.size())), g_rebind.keys.begin());
      g_rebind.mouse = SDL_GetMouseState(nullptr, nullptr);
      const int index = PADGetIndexForPort(g_rebind.port);
@@ -6801,7 +6801,7 @@ index 6c2083a..222404b 100644
          if (auto* pad = PADGetSDLGamepadForIndex(index)) {
              g_rebind.instance = SDL_GetGamepadID(pad);
              for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
-@@ -480,6 +499,18 @@ void BeginRebind(RebindKind kind, uint16_t target, const char* label, bool secon
+@@ -497,6 +510,18 @@ void BeginRebind(RebindKind kind, uint16_t target, const char* label, bool secon
  
  void CompleteRebind(uint32_t value) {
      const auto& capture = g_rebind;
@@ -6820,7 +6820,7 @@ index 6c2083a..222404b 100644
      if (capture.kind == RebindKind::Controller) {
          const int index = PADGetIndexForPort(capture.port);
          auto* pad = index >= 0 ? PADGetSDLGamepadForIndex(index) : nullptr;
-@@ -526,9 +557,9 @@ void DrawRebindPrompt() {
+@@ -544,9 +569,9 @@ void DrawRebindPrompt() {
      }
      if (g_rebind.active) {
          ImGui::Text("Rebind: %s", g_rebind.label.c_str());
@@ -6832,7 +6832,7 @@ index 6c2083a..222404b 100644
                  ? "Press a keyboard key."
                  : "Press a keyboard key or click a mouse button.");
          ImGui::TextUnformatted("Release any held input first. Backspace or Delete clears the mapping.");
-@@ -541,9 +572,9 @@ void DrawRebindPrompt() {
+@@ -559,9 +584,9 @@ void DrawRebindPrompt() {
          // UI clicks must not become mouse bindings (buttons activate on release).
          const bool overControl = ImGui::IsAnyItemHovered();
          if (g_rebind.active && (clear || remaining <= 0.0f)) {
@@ -6844,7 +6844,7 @@ index 6c2083a..222404b 100644
              int count = 0;
              const bool* keys = SDL_GetKeyboardState(&count);
              for (int i = 1; i < std::min(count, static_cast<int>(SDL_SCANCODE_COUNT)) && g_rebind.active; ++i) {
-@@ -553,9 +584,10 @@ void DrawRebindPrompt() {
+@@ -571,9 +596,10 @@ void DrawRebindPrompt() {
              const uint32_t mouse = SDL_GetMouseState(nullptr, nullptr);
              for (int i = 1; i <= 5 && g_rebind.active; ++i)
                  if (!overControl && g_rebind.kind != RebindKind::MuteHotkey &&
@@ -6856,7 +6856,7 @@ index 6c2083a..222404b 100644
              auto* pad = SDL_GetGamepadFromID(g_rebind.instance);
              if (pad != nullptr) {
                  for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT && g_rebind.active; ++i) {
-@@ -586,17 +618,26 @@ void DrawKeyBinding(const char* label, int scancode, RebindKind kind, uint16_t t
+@@ -604,17 +630,26 @@ void DrawKeyBinding(const char* label, int scancode, RebindKind kind, uint16_t t
  }
  
  void ApplyKeyboardPreset(uint32_t port) {
@@ -6889,7 +6889,7 @@ index 6c2083a..222404b 100644
      };
      uint32_t axisCount = 0;
      auto* mappings = PADGetKeyAxisBindings(port, &axisCount);
-@@ -625,11 +666,16 @@ void SetKeyboardActive(uint32_t port, bool active) {
+@@ -643,11 +678,16 @@ void SetKeyboardActive(uint32_t port, bool active) {
  
  void DrawKeyboardSettings(uint32_t port) {
      PushMenuTextWrap();
@@ -6908,7 +6908,7 @@ index 6c2083a..222404b 100644
      uint32_t count = 0;
      auto* buttons = PADGetKeyButtonBindings(port, &count);
      ImGui::SeparatorText("Buttons");
-@@ -727,6 +773,37 @@ void DrawExpressionSettings() {
+@@ -745,6 +785,37 @@ void DrawExpressionSettings() {
      }
  }
  
@@ -6946,7 +6946,7 @@ index 6c2083a..222404b 100644
  void DrawRumbleSettings() {
      ImGui::Separator();
      if (ImGui::Checkbox("Controller vibration", &g_rumbleEnabled)) {
-@@ -1064,6 +1141,7 @@ void DrawControllerSettings() {
+@@ -1083,6 +1154,7 @@ void DrawControllerSettings() {
      ImGui::Spacing();
      controller_mapping_wizard::DrawSetupList();
      DrawWiiRemoteSetup();
@@ -6954,7 +6954,7 @@ index 6c2083a..222404b 100644
      DrawRumbleSettings();
  }
  
-@@ -1074,22 +1152,25 @@ void DrawAudioSettings() {
+@@ -1093,22 +1165,25 @@ void DrawAudioSettings() {
          AudioBackend::Instance().SetMasterVolume(volume);
          RuntimeConfigFile::SetAudioVolume(volume);
      }
@@ -6984,7 +6984,7 @@ index 6c2083a..222404b 100644
          const float volume = static_cast<float>(g_voicesVolumePercent) / 100.0f;
          MusicAttenuation::SetVoicesVolume(volume);
          RuntimeConfigFile::SetVoicesVolume(volume);
-@@ -1114,6 +1195,9 @@ void DrawAudioSettings() {
+@@ -1133,6 +1208,9 @@ void DrawAudioSettings() {
              "Runs the AX/DSP voice mix off the game thread. Turn this off if you "
              "suspect an audio problem; the mix then runs inline as it used to.");
      }
@@ -6994,7 +6994,7 @@ index 6c2083a..222404b 100644
      ImGui::Separator();
      if (ImGui::Checkbox("Mute game music while external media is playing",
                          &g_attenuateMusicWhenMediaPlays)) {
-@@ -1144,24 +1228,145 @@ void DrawAudioSettings() {
+@@ -1163,24 +1241,145 @@ void DrawAudioSettings() {
      }
  }
  
@@ -7055,9 +7055,12 @@ index 6c2083a..222404b 100644
 +            if (isSelected) {
 +                ImGui::SetItemDefaultFocus();
 +            }
-+        }
-+        ImGui::EndCombo();
-+    }
+         }
+         ImGui::EndCombo();
+     }
+-    if (ImGui::Checkbox("Force aspect ratio", &g_forceAspect)) {
+-        SetMkwForceAspect(g_forceAspect);
+-        RuntimeConfigFile::SetForceAspect(g_forceAspect);
 +    if (selected != atLaunch) {
 +        ImGui::TextDisabled("Saved. Restart the game to apply it.");
 +    }
@@ -7100,12 +7103,9 @@ index 6c2083a..222404b 100644
 +            if (isSelected) {
 +                ImGui::SetItemDefaultFocus();
 +            }
-         }
-         ImGui::EndCombo();
-     }
--    if (ImGui::Checkbox("Force aspect ratio", &g_forceAspect)) {
--        SetMkwForceAspect(g_forceAspect);
--        RuntimeConfigFile::SetForceAspect(g_forceAspect);
++        }
++        ImGui::EndCombo();
++    }
 +    if (selected != atLaunch) {
 +        ImGui::TextDisabled("Saved. Restart the game to apply it.");
 +    }
@@ -7153,7 +7153,7 @@ index 6c2083a..222404b 100644
      ImGui::Separator();
      struct EffectFlag {
          const char* label;
-@@ -1172,6 +1377,9 @@ void DrawGraphicsSettings() {
+@@ -1191,6 +1390,9 @@ void DrawGraphicsSettings() {
      }};
  
      for (const auto& effect : kEffectFlags) {
@@ -7163,7 +7163,7 @@ index 6c2083a..222404b 100644
          bool disabled = (g_disabledPostProcessingPaths & effect.flag) != 0;
          if (ImGui::Checkbox(effect.label, &disabled)) {
              if (disabled) {
-@@ -1183,8 +1391,10 @@ void DrawGraphicsSettings() {
+@@ -1202,8 +1404,10 @@ void DrawGraphicsSettings() {
              RuntimeConfigFile::SetDisabledPostProcessingPaths(g_disabledPostProcessingPaths);
          }
      }
@@ -7176,13 +7176,11 @@ index 6c2083a..222404b 100644
      static constexpr const char* kDisplayModes[] = {
          "Windowed",
          "Borderless fullscreen",
-@@ -1205,13 +1415,13 @@ void DrawGraphicsSettings() {
-             "Requests the closest native-resolution display mode to the output frame "
+@@ -1225,12 +1429,12 @@ void DrawGraphicsSettings() {
              "rate (60 Hz, or the frame interpolation target).");
      }
--    constexpr std::array<const char*, 3> kFrameInterpolationModes{
--        "Off", "120 FPS", "180 FPS",
-+    constexpr std::array<const char*, 4> kFrameInterpolationModes{
+     constexpr std::array<const char*, kFrameInterpolationTargetFps.size()> kFrameInterpolationModes{
+-        "Off", "120 FPS", "180 FPS", "240 FPS", "300 FPS", "360 FPS",
 +        "Off", "60 FPS", "120 FPS", "180 FPS",
      };
      const char* currentFrameInterpolationMode =
@@ -7193,9 +7191,26 @@ index 6c2083a..222404b 100644
          for (int mode = 0; mode < static_cast<int>(kFrameInterpolationModes.size()); ++mode) {
              const bool selected = g_frameInterpolationMode == mode;
              if (ImGui::Selectable(kFrameInterpolationModes[static_cast<size_t>(mode)], selected)) {
-@@ -1285,8 +1495,13 @@ void DrawGraphicsSettings() {
-     if (ImGui::Checkbox("Show FPS", &g_showFps)) {
+@@ -1310,16 +1514,6 @@ void DrawGraphicsSettings() {
          RuntimeConfigFile::SetShowFps(g_showFps);
+     }
+     ImGui::EndDisabled();
+-    ImGui::Separator();
+-    if (ImGui::Checkbox("Low-latency input (may stutter on slower PCs)", &g_lateTickStart)) {
+-        VI_HLE_SetLateTickStart(g_lateTickStart);
+-        RuntimeConfigFile::SetLateTickStart(g_lateTickStart);
+-    }
+-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380.0f);
+-    ImGui::TextDisabled("Reads your input just before each frame instead of right after the last one, cutting "
+-                        "input lag by about 10 ms. A frame that does not finish in time is shown one frame "
+-                        "late, so turn this off if you see stutter.");
+-    ImGui::PopTextWrapPos();
+     if (g_debugOptions) {
+         ImGui::Separator();
+         ImGui::TextUnformatted("Advanced");
+@@ -1333,8 +1527,13 @@ void DrawGraphicsSettings() {
+             "interpolation health and renderer stats. Forces Show FPS on.");
+         ImGui::PopTextWrapPos();
      }
 +    // Fast loading (black screens between areas go by faster) is always on. Holding a key or
 +    // button to fast-forward everything is chosen in the Controls part (DrawFastForwardSettings).
@@ -7207,8 +7222,8 @@ index 6c2083a..222404b 100644
 +    DrawGraphicsApiChoice();
  }
  
- void DrawFpsOverlay() {
-@@ -1533,6 +1748,18 @@ void DrawTopBar() {
+ namespace debug_overlay {
+@@ -1945,6 +2144,18 @@ void DrawTopBar() {
          ImGui::EndMenu();
      }
  
@@ -7227,7 +7242,7 @@ index 6c2083a..222404b 100644
      const ImGuiStyle& style = ImGui::GetStyle();
      const float hideWidth = ImGui::CalcTextSize("Hide (F10)").x + style.FramePadding.x * 2.0f;
      const float exitWidth = ImGui::CalcTextSize("X").x + style.FramePadding.x * 2.0f;
-@@ -1660,9 +1887,13 @@ void HandleEvents(const AuroraEvent* events) noexcept {
+@@ -2073,9 +2284,13 @@ void HandleEvents(const AuroraEvent* events) noexcept {
          controller_mapping_wizard::HandleSdlEvent(ev->sdl);
          if (g_rebind.active && (IsToggleKey(ev->sdl, SDL_SCANCODE_BACKSPACE) ||
                                  IsToggleKey(ev->sdl, SDL_SCANCODE_DELETE))) {
@@ -7242,7 +7257,7 @@ index 6c2083a..222404b 100644
          if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_F10)) {
              SetTopBarVisible(!g_topBarVisible);
              ApplyInputBlockState();
-@@ -1732,6 +1963,12 @@ void Draw() noexcept {
+@@ -2145,6 +2360,12 @@ void Draw() noexcept {
  }
  
  bool StartupScreenVisible() noexcept {
@@ -7256,7 +7271,7 @@ index 6c2083a..222404b 100644
             !g_bootShadersReady.load(std::memory_order_acquire) ||
             g_presentedFrame < g_startupDismissFrame.load(std::memory_order_relaxed);
 diff --git a/runtime/src/system_bridge.cpp b/runtime/src/system_bridge.cpp
-index 99f2abd..71347a4 100644
+index b415c46..d009d3e 100644
 --- a/runtime/src/system_bridge.cpp
 +++ b/runtime/src/system_bridge.cpp
 @@ -8,6 +8,8 @@
@@ -7348,7 +7363,7 @@ index 99f2abd..71347a4 100644
  
      SeedLowMemDefaults(memoryConfig);
  
-@@ -370,6 +435,12 @@ void SystemBridge::Initialize() {
+@@ -375,6 +440,12 @@ void SystemBridge::Initialize() {
      }
      RT_LOG(RT_TAG_RUNTIME) << "Executed " << dolCount << " main DOL static constructors." << std::endl;
  
@@ -7361,7 +7376,7 @@ index 99f2abd..71347a4 100644
      // StaticR.rel ctors must be run manually since we aren't using OSLink
      RT_LOG(RT_TAG_RUNTIME) << "Running static constructors for StaticR.rel..." << std::endl;
  
-@@ -539,8 +610,15 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
+@@ -549,8 +620,15 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
      // Seed OS clock values used by SDK timing helpers (OSBusClock/OSClock).
      entries.push_back({0x800000F8u, kBusClockHz, "__OSBusClock"});
      entries.push_back({0x800000FCu, kCpuClockHz, "__OSClock"});
