@@ -64,3 +64,4 @@ aurora-main aurora-copy-filter
 aurora-main aurora-wide-picture-scene-copies
 aurora-main aurora-wide-picture-shapes-at-edges
 aurora-main aurora-wide-picture-band-pieces
+aurora-main aurora-second-screen
