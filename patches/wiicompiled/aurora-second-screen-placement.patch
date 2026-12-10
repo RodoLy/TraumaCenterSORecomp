@@ -1,0 +1,170 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -198,6 +198,12 @@ bool AuroraGetSecondScreen(void);
+ void AuroraSetSecondScreenBelow(bool below);
+ bool AuroraGetSecondScreenBelow(void);
+ void GXBeginSecondScreen(void);
++/**
++ * GXBeginSecondScreen, with what is drawn placed elsewhere on the second screen: made `scale` times as
++ * large (from the frame's top-left corner), then moved by (x, y), as fractions of the frame's width and
++ * height. GXBeginSecondScreenPlaced(1, 0, 0) is GXBeginSecondScreen().
++ */
++void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y);
+ void GXEndSecondScreen(void);
+ 
+ /**
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -166,11 +166,16 @@ void AuroraSetSecondScreen(bool on) { g_secondScreen.store(on, std::memory_order
+ 
+ bool AuroraGetSecondScreen() { return g_secondScreen.load(std::memory_order_relaxed); }
+ 
+-void GXBeginSecondScreen() {
++void GXBeginSecondScreen() { GXBeginSecondScreenPlaced(1.f, 0.f, 0.f); }
++
++void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y) {
+   if (!AuroraGetSecondScreen()) {
+     return;
+   }
+   GX_WRITE_AURORA(GX_AURORA_BEGIN_SECOND_SCREEN);
++  GX_WRITE_F32(scale);
++  GX_WRITE_F32(x);
++  GX_WRITE_F32(y);
+   aurora::gx::fifo::publish();
+ }
+ 
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -21,6 +21,7 @@
+ #endif
+ #include "../window.hpp"
+ 
++#include <algorithm>
+ #include <array>
+ #include <cstring>
+ #include <new>
+@@ -60,6 +61,10 @@ struct FrameRecorder {
+   // The second screen: drawing on it now, and drawn on at all this frame (so the next part loads it).
+   bool inSecondScreen = false;
+   bool secondScreenUsed = false;
++  // Where the current drawing goes on the second screen: this size, moved by this many pixels.
++  float secondScreenScale = 1.f;
++  float secondScreenX = 0.f;
++  float secondScreenY = 0.f;
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+   std::vector<std::string> debugGroupStack;
+ #endif
+@@ -395,8 +400,7 @@ OffscreenCacheEntry get_offscreen_textures(uint32_t width, uint32_t height) {
+   const wgpu::Extent3D size{width, height, 1};
+   const wgpu::TextureDescriptor colorDesc{
+       .label = "Offscreen Color",
+-      .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopySrc |
+-               wgpu::TextureUsage::CopyDst,
++      .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopySrc,
+       .dimension = wgpu::TextureDimension::e2D,
+       .size = size,
+       .format = colorFormat,
+@@ -873,14 +877,48 @@ Vec2<uint32_t> get_render_target_size() noexcept {
+   return {windowSize.fb_width, windowSize.fb_height};
+ }
+ 
+-void set_viewport(const Viewport& cmd) noexcept {
++// On the second screen, a drawing is placed where begin_second_screen asked: its viewport and scissor are
++// made larger or smaller from the top-left corner and moved. A flat drawing's picture follows them.
++Viewport placed_on_second_screen(Viewport viewport) noexcept {
++  if (!g_recorder.inSecondScreen) {
++    return viewport;
++  }
++  viewport.left = viewport.left * g_recorder.secondScreenScale + g_recorder.secondScreenX;
++  viewport.top = viewport.top * g_recorder.secondScreenScale + g_recorder.secondScreenY;
++  viewport.width *= g_recorder.secondScreenScale;
++  viewport.height *= g_recorder.secondScreenScale;
++  return viewport;
++}
++
++ClipRect placed_on_second_screen(ClipRect scissor) noexcept {
++  if (!g_recorder.inSecondScreen) {
++    return scissor;
++  }
++  const float scale = g_recorder.secondScreenScale;
++  float left = static_cast<float>(scissor.x) * scale + g_recorder.secondScreenX;
++  float top = static_cast<float>(scissor.y) * scale + g_recorder.secondScreenY;
++  float right = left + static_cast<float>(scissor.width) * scale;
++  float bottom = top + static_cast<float>(scissor.height) * scale;
++  // Kept inside the picture, which is the frame's size.
++  const auto size = get_render_target_size();
++  left = std::clamp(left, 0.f, static_cast<float>(size.x));
++  top = std::clamp(top, 0.f, static_cast<float>(size.y));
++  right = std::clamp(right, left, static_cast<float>(size.x));
++  bottom = std::clamp(bottom, top, static_cast<float>(size.y));
++  return {static_cast<int32_t>(left), static_cast<int32_t>(top), static_cast<int32_t>(right - left),
++          static_cast<int32_t>(bottom - top)};
++}
++
++void set_viewport(const Viewport& requested) noexcept {
++  const Viewport cmd = placed_on_second_screen(requested);
+   if (cmd != g_recorder.cachedViewport) {
+     push_command(CommandType::SetViewport, Command::Data{.setViewport = cmd});
+     g_recorder.cachedViewport = cmd;
+   }
+ }
+ 
+-void set_scissor(const ClipRect& cmd) noexcept {
++void set_scissor(const ClipRect& requested) noexcept {
++  const ClipRect cmd = placed_on_second_screen(requested);
+   if (cmd != g_recorder.cachedScissor) {
+     push_command(CommandType::SetScissor, Command::Data{.setScissor = cmd});
+     g_recorder.cachedScissor = cmd;
+@@ -1084,7 +1122,7 @@ void end_offscreen() {
+   restore_efb();
+ }
+ 
+-void begin_second_screen() {
++void begin_second_screen(float scale, float x, float y) {
+   ZoneScoped;
+   if (!g_recorder.active() || g_recorder.currentRenderPass == UINT32_MAX || g_recorder.inOffscreen) {
+     return;
+@@ -1121,6 +1159,11 @@ void begin_second_screen() {
+   g_recorder.inSecondScreen = true;
+   g_recorder.secondScreenUsed = true;
+   g_lastSecondScreen = target.color;
++  g_recorder.secondScreenScale = scale;
++  g_recorder.secondScreenX = x * static_cast<float>(size.width);
++  g_recorder.secondScreenY = y * static_cast<float>(size.height);
++  g_recorder.cachedViewport = placed_on_second_screen(g_recorder.cachedViewport);
++  g_recorder.cachedScissor = placed_on_second_screen(g_recorder.cachedScissor);
+   push_command(CommandType::SetViewport, Command::Data{.setViewport = g_recorder.cachedViewport});
+   push_command(CommandType::SetScissor, Command::Data{.setScissor = g_recorder.cachedScissor});
+ }
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -74,7 +74,9 @@ void queue_texture_copy(wgpu::TexelCopyTextureInfo src, wgpu::TexelCopyTextureIn
+ void begin_offscreen(uint32_t width, uint32_t height);
+ // The second screen (AuroraSetSecondScreen): the draws between these two go to a picture of the
+ // frame's size, black at the start of each frame. Nested in an offscreen pass, they do nothing.
+-void begin_second_screen();
++// What follows is drawn on the second screen, `scale` times as large and moved by (x, y), as fractions
++// of the frame (see GXBeginSecondScreenPlaced).
++void begin_second_screen(float scale = 1.f, float x = 0.f, float y = 0.f);
+ void end_second_screen();
+ // The second screen of the frame finish() closed last; empty when nothing was drawn on it.
+ webgpu::TextureWithSampler last_second_screen() noexcept;
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -1440,7 +1440,10 @@ void handle_aurora(ByteReader& reader) noexcept {
+   } else if (subCmd == GX_AURORA_END_OFFSCREEN) {
+     gfx::end_offscreen();
+   } else if (subCmd == GX_AURORA_BEGIN_SECOND_SCREEN) {
+-    gfx::begin_second_screen();
++    const f32 scale = reader.read<f32>();
++    const f32 x = reader.read<f32>();
++    const f32 y = reader.read<f32>();
++    gfx::begin_second_screen(scale, x, y);
+   } else if (subCmd == GX_AURORA_END_SECOND_SCREEN) {
+     gfx::end_second_screen();
+   } else if (subCmd == GX_AURORA_DESTROY_TEXOBJ) {

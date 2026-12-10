@@ -66,4 +66,5 @@ aurora-main aurora-wide-picture-shapes-at-edges
 aurora-main aurora-wide-picture-band-pieces
 aurora-main aurora-second-screen
 aurora-main aurora-second-screen-sides
+aurora-main aurora-second-screen-placement
 . trauma-center-second-screen
