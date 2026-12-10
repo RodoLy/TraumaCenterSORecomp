@@ -20,6 +20,9 @@ en F10; el juego empieza como el original. Para probarla en una PC, en `UserData
 second_screen = true
 ```
 
+Por ahora, mientras se prueba el acomodo, también hay un interruptor en F10 → Graphics → "Second
+screen (DS layout, test)" que guarda esa misma línea; se quita cuando el acomodo esté terminado.
+
 La ventana se divide en dos, una mitad arriba de la otra. Mientras está encendida, la pantalla ancha
 espera (sus opciones se ven grises en F10).
 
@@ -66,6 +69,9 @@ the launcher or F10; the game starts as the original. To try it on a PC, in `Use
 [video]
 second_screen = true
 ```
+
+For now, while the layout is tested, there is also a switch in F10 → Graphics → "Second screen
+(DS layout, test)" that saves that same line; it goes away once the layout is finished.
 
 The window is split in two, one half above the other. While it is on, the wide picture waits (its
 choices are greyed out in F10).
