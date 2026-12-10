@@ -1,0 +1,133 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -197,6 +197,15 @@ bool AuroraGetSecondScreen(void);
+ /** Whether the second screen is the bottom half and the game's picture the top one (false at first). */
+ void AuroraSetSecondScreenBelow(bool below);
+ bool AuroraGetSecondScreenBelow(void);
++/**
++ * A picture kept on the second screen. While `keep` is true, what is drawn on the second screen in a
++ * frame is kept (the last such frame's picture). While `show` is true, a frame with nothing drawn on
++ * the second screen shows the kept picture instead of the empty panel. Both false at first.
++ */
++void AuroraKeepSecondScreen(bool keep);
++void AuroraShowKeptSecondScreen(bool show);
++bool AuroraKeepingSecondScreen(void);
++bool AuroraShowingKeptSecondScreen(void);
+ void GXBeginSecondScreen(void);
+ /**
+  * GXBeginSecondScreen, with what is drawn placed elsewhere on the second screen: made `scale` times as
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -156,8 +156,18 @@ void GXCreateFrameBuffer(u32 width, u32 height) {
+ namespace {
+ std::atomic_bool g_secondScreen{false};
+ std::atomic_bool g_secondScreenBelow{false};
++std::atomic_bool g_keepSecondScreen{false};
++std::atomic_bool g_showKeptSecondScreen{false};
+ } // namespace
+ 
++void AuroraKeepSecondScreen(bool keep) { g_keepSecondScreen.store(keep, std::memory_order_relaxed); }
++
++void AuroraShowKeptSecondScreen(bool show) { g_showKeptSecondScreen.store(show, std::memory_order_relaxed); }
++
++bool AuroraKeepingSecondScreen() { return g_keepSecondScreen.load(std::memory_order_relaxed); }
++
++bool AuroraShowingKeptSecondScreen() { return g_showKeptSecondScreen.load(std::memory_order_relaxed); }
++
+ void AuroraSetSecondScreenBelow(bool below) { g_secondScreenBelow.store(below, std::memory_order_relaxed); }
+ 
+ bool AuroraGetSecondScreenBelow() { return g_secondScreenBelow.load(std::memory_order_relaxed); }
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -1,5 +1,7 @@
+ #include "recording.hpp"
+ 
++#include <dolphin/gx/GXAurora.h>
++
+ #include "encoding.hpp"
+ #include "color_peek.hpp"
+ #include "frame.hpp"
+@@ -522,26 +524,55 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
+   return background;
+ }
+ 
+-// Copies the background into the second screen, before the frame's first drawing on it.
+-bool fill_second_screen_background(const wgpu::Texture& target, const wgpu::Extent3D size,
+-                                   wgpu::TextureFormat format) {
+-  const auto& background = second_screen_background(size, format);
+-  if (!background.texture) {
+-    return false;
+-  }
++// A whole-picture copy, in the frame's order, without touching the pass being recorded.
++void queue_second_screen_copy(const wgpu::Texture& source, const wgpu::Texture& target, const wgpu::Extent3D size) {
+   auto& frame = current_frame_packet();
+   const auto copyIndex = static_cast<uint32_t>(frame.textureCopies.size());
+   frame.textureCopies.emplace_back(TextureCopy{
+-      .src = {.texture = background.texture},
++      .src = {.texture = source},
+       .dst = {.texture = target},
+       .size = {size.width, size.height, 1},
+   });
+   const auto opIndex = static_cast<uint32_t>(frame.ops.size());
+   frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::TextureCopy, copyIndex));
+   enqueue_op(frame, opIndex);
++}
++
++// Copies the background into the second screen, before the frame's first drawing on it.
++bool fill_second_screen_background(const wgpu::Texture& target, const wgpu::Extent3D size,
++                                   wgpu::TextureFormat format) {
++  const auto& background = second_screen_background(size, format);
++  if (!background.texture) {
++    return false;
++  }
++  queue_second_screen_copy(background.texture, target, size);
+   return true;
+ }
+ 
++// The picture kept from the second screen (AuroraKeepSecondScreen), shown on frames with nothing on it.
++webgpu::TextureWithSampler g_keptSecondScreen;
++
++// Keeps a copy of this frame's second screen.
++void keep_second_screen(const webgpu::TextureWithSampler& drawn) {
++  auto& kept = g_keptSecondScreen;
++  if (!kept.texture || kept.size.width != drawn.size.width || kept.size.height != drawn.size.height ||
++      kept.format != drawn.format) {
++    const wgpu::TextureDescriptor desc{
++        .label = "Kept Second Screen",
++        .usage = wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::TextureBinding,
++        .dimension = wgpu::TextureDimension::e2D,
++        .size = {drawn.size.width, drawn.size.height, 1},
++        .format = drawn.format,
++        .mipLevelCount = 1,
++        .sampleCount = 1,
++    };
++    auto texture = webgpu::g_device.CreateTexture(&desc);
++    auto view = texture.CreateView();
++    kept = {.texture = std::move(texture), .view = std::move(view), .size = desc.size, .format = drawn.format};
++  }
++  queue_second_screen_copy(drawn.texture, kept.texture, drawn.size);
++}
++
+ OffscreenCacheEntry& second_screen_target(const wgpu::Extent3D size) {
+   auto& entry = g_secondScreens[g_recorder.frameSlot];
+   const auto colorFormat = webgpu::g_graphicsConfig.surfaceConfiguration.format;
+@@ -1497,8 +1528,14 @@ void finish() {
+   }
+   // A second screen the game left open is closed with the frame.
+   end_second_screen();
+-  if (!g_recorder.secondScreenUsed) {
+-    // Nothing drawn on it this frame: it shows the background alone.
++  if (g_recorder.secondScreenUsed) {
++    if (AuroraKeepingSecondScreen() && g_lastSecondScreen.texture) {
++      keep_second_screen(g_lastSecondScreen);
++    }
++  } else if (AuroraShowingKeptSecondScreen() && g_keptSecondScreen.texture) {
++    // Nothing drawn on it this frame: the kept picture, or else the background alone.
++    g_lastSecondScreen = g_keptSecondScreen;
++  } else {
+     g_lastSecondScreen = g_secondScreenBackground;
+   }
+   AURORA_ASSERT(!g_recorder.inOffscreen, "finish called while offscreen rendering is active");

@@ -68,4 +68,5 @@ aurora-main aurora-second-screen
 aurora-main aurora-second-screen-sides
 aurora-main aurora-second-screen-placement
 aurora-main aurora-second-screen-panel
+aurora-main aurora-second-screen-keep
 . trauma-center-second-screen
