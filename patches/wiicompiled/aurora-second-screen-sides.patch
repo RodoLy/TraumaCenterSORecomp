@@ -1,0 +1,86 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -188,12 +188,15 @@ void AuroraSetWidePicture(float gameAspect);
+ 
+ /**
+  * A second screen, as on a Nintendo DS: the window is split in two, the second screen above and the
+- * game's picture below, each 4:3 in its half. Between GXBeginSecondScreen() and GXEndSecondScreen()
++ * game's picture below (or the other way round, AuroraSetSecondScreenBelow), each 4:3 in its half. Between GXBeginSecondScreen() and GXEndSecondScreen()
+  * the game's draws land on the second screen instead (a picture of the same size as the frame, kept
+  * for the frame). Off by default; while off, nothing changes and those two calls do nothing.
+  */
+ void AuroraSetSecondScreen(bool on);
+ bool AuroraGetSecondScreen(void);
++/** Whether the second screen is the bottom half and the game's picture the top one (false at first). */
++void AuroraSetSecondScreenBelow(bool below);
++bool AuroraGetSecondScreenBelow(void);
+ void GXBeginSecondScreen(void);
+ void GXEndSecondScreen(void);
+ 
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -509,22 +509,28 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+   const auto surfaceWidth = webgpu::g_graphicsConfig.surfaceConfiguration.width;
+   const auto surfaceHeight = webgpu::g_graphicsConfig.surfaceConfiguration.height;
+   // With a second screen (AuroraSetSecondScreen) the window is split in two like a Nintendo DS: the
+-  // second screen fills the top half and the game's picture the bottom one, each fitted in its half.
++  // second screen fills one half and the game's picture the other (the bottom one, unless
++  // AuroraSetSecondScreenBelow), each 4:3 and as large as its half allows, like the DS's two screens.
+   const bool secondScreenOn = AuroraGetSecondScreen();
++  const bool secondScreenBelow = AuroraGetSecondScreenBelow();
+   webgpu::TextureWithSampler secondScreen = secondScreenOn ? gfx::last_second_screen() : webgpu::TextureWithSampler{};
+   secondScreen.sampler = presentSource.sampler;
+-  const uint32_t pictureHeight = secondScreenOn ? surfaceHeight / 2 : surfaceHeight;
+-  const float pictureTop = secondScreenOn ? static_cast<float>(surfaceHeight - pictureHeight) : 0.f;
++  const uint32_t topHeight = surfaceHeight - surfaceHeight / 2;
++  const uint32_t bottomHeight = surfaceHeight / 2;
+   float presentAspect = 0.f;
+   auto viewport =
+-      !secondScreenOn && window::get_present_aspect_ratio(presentAspect)
+-          ? webgpu::calculate_present_viewport_for_aspect(surfaceWidth, pictureHeight, presentAspect)
+-          : webgpu::calculate_present_viewport(surfaceWidth, pictureHeight, presentSource.size.width,
++      secondScreenOn ? webgpu::calculate_present_viewport_for_aspect(
++                           surfaceWidth, secondScreenBelow ? topHeight : bottomHeight, 4.f / 3.f)
++      : window::get_present_aspect_ratio(presentAspect)
++          ? webgpu::calculate_present_viewport_for_aspect(surfaceWidth, surfaceHeight, presentAspect)
++          : webgpu::calculate_present_viewport(surfaceWidth, surfaceHeight, presentSource.size.width,
+                                                presentSource.size.height);
+-  viewport.top += pictureTop;
+   decltype(viewport) secondViewport{};
+   if (secondScreenOn) {
+-    secondViewport = webgpu::calculate_present_viewport_for_aspect(surfaceWidth, surfaceHeight - pictureHeight, 4.f / 3.f);
++    secondViewport = webgpu::calculate_present_viewport_for_aspect(
++        surfaceWidth, secondScreenBelow ? bottomHeight : topHeight, 4.f / 3.f);
++    // Each half's picture is placed from the window's top: the bottom half starts at topHeight.
++    (secondScreenBelow ? secondViewport : viewport).top += static_cast<float>(topHeight);
+   }
+ 
+   wgpu::BindGroup rmlBindGroup;
+@@ -635,7 +641,7 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+             pass.Draw(3);
+           }
+ 
+-          // The second screen in the top half; while nothing is drawn on it, it stays black.
++          // The second screen in its half; while nothing is drawn on it, it stays black.
+           if (secondScreen.texture && !black) {
+             pass.SetPipeline(webgpu::g_CopyPipeline);
+             pass.SetBindGroup(0, webgpu::create_copy_bind_group(secondScreen), 0, nullptr);
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -155,8 +155,13 @@ void GXCreateFrameBuffer(u32 width, u32 height) {
+ 
+ namespace {
+ std::atomic_bool g_secondScreen{false};
++std::atomic_bool g_secondScreenBelow{false};
+ } // namespace
+ 
++void AuroraSetSecondScreenBelow(bool below) { g_secondScreenBelow.store(below, std::memory_order_relaxed); }
++
++bool AuroraGetSecondScreenBelow() { return g_secondScreenBelow.load(std::memory_order_relaxed); }
++
+ void AuroraSetSecondScreen(bool on) { g_secondScreen.store(on, std::memory_order_relaxed); }
+ 
+ bool AuroraGetSecondScreen() { return g_secondScreen.load(std::memory_order_relaxed); }
