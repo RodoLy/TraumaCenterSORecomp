@@ -1,0 +1,174 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -82,6 +82,7 @@ extern "C" {
+ #define GX_AURORA_BEGIN_SECOND_SCREEN 0x0060
+ 
+ #define GX_AURORA_END_SECOND_SCREEN 0x0061
++#define GX_AURORA_SET_PICTURE_CLIP 0x0062
+ 
+ #define GX_AURORA_LOAD_TEX_POINTER 0x003B
+ 
+@@ -213,6 +214,13 @@ void GXBeginSecondScreen(void);
+  * height. GXBeginSecondScreenPlaced(1, 0, 0) is GXBeginSecondScreen().
+  */
+ void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y);
++/**
++ * Only this part of the frame is drawn from now on, as fractions of its width and height:
++ * GXSetPictureClip(0, 0, 1, 1) is all of it again. It works on the game's picture and on the second
++ * screen, where the part is taken from the drawing before it is placed. A game can draw one part of a
++ * picture on each screen this way.
++ */
++void GXSetPictureClip(f32 left, f32 top, f32 right, f32 bottom);
+ void GXEndSecondScreen(void);
+ 
+ /**
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -178,6 +178,18 @@ bool AuroraGetSecondScreen() { return g_secondScreen.load(std::memory_order_rela
+ 
+ void GXBeginSecondScreen() { GXBeginSecondScreenPlaced(1.f, 0.f, 0.f); }
+ 
++void GXSetPictureClip(f32 left, f32 top, f32 right, f32 bottom) {
++  if (!AuroraGetSecondScreen()) {
++    return;
++  }
++  GX_WRITE_AURORA(GX_AURORA_SET_PICTURE_CLIP);
++  GX_WRITE_F32(left);
++  GX_WRITE_F32(top);
++  GX_WRITE_F32(right);
++  GX_WRITE_F32(bottom);
++  aurora::gx::fifo::publish();
++}
++
+ void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y) {
+   if (!AuroraGetSecondScreen()) {
+     return;
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -57,6 +57,13 @@ struct FrameRecorder {
+   webgpu::TextureWithSampler offscreenDepth;
+   Viewport cachedViewport;
+   ClipRect cachedScissor;
++  // The scissor the game asked for last (cachedScissor is it after the clip and the placement below).
++  ClipRect gameScissor;
++  // Only this part of the frame is drawn (set_picture_clip), as fractions of the frame; all of it at first.
++  float clipLeft = 0.f;
++  float clipTop = 0.f;
++  float clipRight = 1.f;
++  float clipBottom = 1.f;
+   RenderTargetLayout cachedLayout;
+   bool suppressRenderWorker = false;
+   bool normalRequested = false;
+@@ -799,6 +806,9 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
+   g_recorder.currentRenderPass = 0;
+   g_recorder.cachedViewport = gx::mapped_render_viewport();
+   g_recorder.cachedScissor = gx::mapped_render_scissor();
++  g_recorder.gameScissor = g_recorder.cachedScissor;
++  g_recorder.clipLeft = g_recorder.clipTop = 0.f;
++  g_recorder.clipRight = g_recorder.clipBottom = 1.f;
+   push_command(CommandType::SetViewport, Command::Data{.setViewport = g_recorder.cachedViewport});
+   push_command(CommandType::SetScissor, Command::Data{.setScissor = g_recorder.cachedScissor});
+ }
+@@ -1060,6 +1070,47 @@ ClipRect placed_on_second_screen(ClipRect scissor) noexcept {
+           static_cast<int32_t>(bottom - top)};
+ }
+ 
++// The scissor kept inside the part of the frame set by set_picture_clip.
++ClipRect clipped_to_picture_part(ClipRect scissor) noexcept {
++  if (g_recorder.clipLeft <= 0.f && g_recorder.clipTop <= 0.f && g_recorder.clipRight >= 1.f &&
++      g_recorder.clipBottom >= 1.f) {
++    return scissor;
++  }
++  const auto size = get_render_target_size();
++  const auto width = static_cast<float>(size.x);
++  const auto height = static_cast<float>(size.y);
++  // On the second screen the target is the second screen, the frame's size too.
++  const float left = std::max(static_cast<float>(scissor.x), g_recorder.clipLeft * width);
++  const float top = std::max(static_cast<float>(scissor.y), g_recorder.clipTop * height);
++  const float right = std::min(static_cast<float>(scissor.x + scissor.width), g_recorder.clipRight * width);
++  const float bottom = std::min(static_cast<float>(scissor.y + scissor.height), g_recorder.clipBottom * height);
++  return {static_cast<int32_t>(left), static_cast<int32_t>(top), static_cast<int32_t>(std::max(0.f, right - left)),
++          static_cast<int32_t>(std::max(0.f, bottom - top))};
++}
++
++// The scissor actually used: the game's, clipped to the part of the frame, then placed on the second screen.
++ClipRect effective_scissor() noexcept {
++  return placed_on_second_screen(clipped_to_picture_part(g_recorder.gameScissor));
++}
++
++void push_effective_scissor() noexcept {
++  const ClipRect cmd = effective_scissor();
++  if (cmd != g_recorder.cachedScissor) {
++    push_command(CommandType::SetScissor, Command::Data{.setScissor = cmd});
++    g_recorder.cachedScissor = cmd;
++  }
++}
++
++void set_picture_clip(float left, float top, float right, float bottom) noexcept {
++  g_recorder.clipLeft = std::clamp(left, 0.f, 1.f);
++  g_recorder.clipTop = std::clamp(top, 0.f, 1.f);
++  g_recorder.clipRight = std::clamp(right, g_recorder.clipLeft, 1.f);
++  g_recorder.clipBottom = std::clamp(bottom, g_recorder.clipTop, 1.f);
++  if (g_recorder.currentRenderPass != UINT32_MAX) {
++    push_effective_scissor();
++  }
++}
++
+ void set_viewport(const Viewport& requested) noexcept {
+   const Viewport cmd = placed_on_second_screen(requested);
+   if (cmd != g_recorder.cachedViewport) {
+@@ -1069,11 +1120,8 @@ void set_viewport(const Viewport& requested) noexcept {
+ }
+ 
+ void set_scissor(const ClipRect& requested) noexcept {
+-  const ClipRect cmd = placed_on_second_screen(requested);
+-  if (cmd != g_recorder.cachedScissor) {
+-    push_command(CommandType::SetScissor, Command::Data{.setScissor = cmd});
+-    g_recorder.cachedScissor = cmd;
+-  }
++  g_recorder.gameScissor = requested;
++  push_effective_scissor();
+ }
+ 
+ template <>
+@@ -1316,7 +1364,7 @@ void begin_second_screen(float scale, float x, float y) {
+   g_recorder.secondScreenX = x * static_cast<float>(size.width);
+   g_recorder.secondScreenY = y * static_cast<float>(size.height);
+   g_recorder.cachedViewport = placed_on_second_screen(g_recorder.cachedViewport);
+-  g_recorder.cachedScissor = placed_on_second_screen(g_recorder.cachedScissor);
++  g_recorder.cachedScissor = effective_scissor();
+   push_command(CommandType::SetViewport, Command::Data{.setViewport = g_recorder.cachedViewport});
+   push_command(CommandType::SetScissor, Command::Data{.setScissor = g_recorder.cachedScissor});
+ }
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -77,6 +77,9 @@ void begin_offscreen(uint32_t width, uint32_t height);
+ // What follows is drawn on the second screen, `scale` times as large and moved by (x, y), as fractions
+ // of the frame (see GXBeginSecondScreenPlaced).
+ void begin_second_screen(float scale = 1.f, float x = 0.f, float y = 0.f);
++// Only this part of the frame is drawn from now on (fractions of the frame; 0, 0, 1, 1 is all of it). On
++// the second screen the part is taken before the drawing is placed (see GXSetPictureClip).
++void set_picture_clip(float left, float top, float right, float bottom) noexcept;
+ void end_second_screen();
+ // The second screen of the frame finish() closed last; empty when nothing was drawn on it.
+ webgpu::TextureWithSampler last_second_screen() noexcept;
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -1439,6 +1439,12 @@ void handle_aurora(ByteReader& reader) noexcept {
+     gfx::begin_offscreen(width, height);
+   } else if (subCmd == GX_AURORA_END_OFFSCREEN) {
+     gfx::end_offscreen();
++  } else if (subCmd == GX_AURORA_SET_PICTURE_CLIP) {
++    const f32 left = reader.read<f32>();
++    const f32 top = reader.read<f32>();
++    const f32 right = reader.read<f32>();
++    const f32 bottom = reader.read<f32>();
++    gfx::set_picture_clip(left, top, right, bottom);
+   } else if (subCmd == GX_AURORA_BEGIN_SECOND_SCREEN) {
+     const f32 scale = reader.read<f32>();
+     const f32 x = reader.read<f32>();
