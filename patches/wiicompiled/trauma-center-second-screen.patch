@@ -85,7 +85,7 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_second_screen.cpp b/runtime
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_second_screen.cpp
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,296 @@
 +// Trauma Center: Second Opinion on two screens, laid out like the Nintendo DS's Trauma Center.
 +//
 +//   In an operation: the screen above has the bar (vital signs, time, score), the person who speaks
@@ -253,8 +253,20 @@ new file mode 100644
 +    }
 +    const auto now = std::chrono::steady_clock::now();
 +    if (name == kBackground) {
-+        g_mapShown = ShowsMap(task);
++        const bool map = ShowsMap(task);
++        if (map != g_mapShown) {
++            const uint32_t work = Memory::Read32(task + kTaskWork);
++            RT_LOG(RT_TAG_MOD) << "[second screen] the background is " << (map ? "the city map" : "a place")
++                               << " (slot " << static_cast<int32_t>(Memory::Read32(work + kShownSlot)) << ")"
++                               << std::endl;
++        }
++        g_mapShown = map;
 +        g_lastBackground = now;
++    }
++    static bool s_wasOperation = false;
++    if (InOperation() != s_wasOperation) {
++        s_wasOperation = !s_wasOperation;
++        RT_LOG(RT_TAG_MOD) << "[second screen] layout: " << (s_wasOperation ? "operation" : "story") << std::endl;
 +    }
 +    if (InOperation()) {
 +        AuroraSetSecondScreenBelow(false);
@@ -343,8 +355,10 @@ new file mode 100644
 +    if (slot < 0 || slot >= kSlotCount || GuestText(folder, 32) != kBackgroundFolder) {
 +        return;
 +    }
-+    const bool map = GuestText(file, 32).starts_with("map");
++    const std::string name = GuestText(file, 32);
++    const bool map = name.starts_with("map");
 +    g_slotHoldsMap[static_cast<size_t>(slot)].store(map, std::memory_order_relaxed);
++    RT_LOG(RT_TAG_MOD) << "[second screen] background slot " << slot << " now holds " << name << std::endl;
 +}
 +
 +} // namespace TraumaCenterSecondScreen
