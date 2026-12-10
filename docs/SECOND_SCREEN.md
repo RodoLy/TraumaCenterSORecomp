@@ -8,8 +8,10 @@ Opinion igual, y cambia sola según lo que muestra el juego:
 | Momento | Pantalla de arriba | Pantalla de abajo |
 |---|---|---|
 | Operación | la barra (signos vitales, tiempo, puntaje), quien habla (más grande, a la derecha) y el diálogo (abajo a la izquierda) | la operación y las herramientas; aquí apunta el puntero |
-| Historia, con el mapa de la ciudad de fondo | quien habla y el diálogo | el mapa con sus marcas (el nombre del lugar, el punto); aquí apunta el puntero |
-| Historia, menús | la escena completa; aquí apunta el puntero | el mapa de capítulos cuando aparece |
+| Historia, menús | la escena completa (el lugar, quien habla, el diálogo); aquí apunta el puntero | el mapa de la ciudad con sus marcas (el nombre del lugar, el punto) |
+
+El juego muestra el mapa solo de vez en cuando; la pantalla de abajo se queda con el último mapa que
+mostró, como en la DS (antes del primero, sale el panel).
 
 Las dos mitades son 4:3, como las pantallas de una DS. Detrás de lo que el juego dibuja en la segunda
 pantalla hay un panel azul oscuro con una cuadrícula tenue y un marco, al estilo de las pantallas del
@@ -42,22 +44,25 @@ dice cuál:
 | `BustupDraw` | quien habla |
 | `MsgDraw` | el diálogo |
 | `BackGroundDraw` | el fondo de la historia (también el mapa de la ciudad) |
-| `LMapDraw` | el mapa de capítulos |
+| `LMapDraw` | las marcas del mapa (el nombre del lugar, el punto) |
 
 El port envuelve la función que corre cada tarea (USA 0x8000C8B0, Europa 0x8010740C). Una parte
 elegida dibuja en una segunda imagen (`GXBeginSecondScreen` / `GXEndSecondScreen` de aurora), y al
 mostrar el cuadro aurora pone cada imagen en su mitad. En la segunda imagen, una parte también puede
 ir en otro lugar y con otro tamaño (`GXBeginSecondScreenPlaced`): así la enfermera crece y el diálogo
 se mueve. Mientras `opeProcDraw` dibuja, se usa el acomodo de la operación (la segunda imagen arriba).
-Para saber si el fondo es el mapa de la ciudad, el port envuelve la función que carga los mapas
-(`map%02d.tpx`; USA 0x80052BE4, Europa 0x800BA700) y anota en qué lugar del fondo quedó; si
-`BackGroundDraw` muestra ese lugar, el mapa y sus marcas (`LMapDraw`) se quedan abajo y todo lo demás sube. Si no, la segunda
-imagen va abajo. Como se elige por nombre, funciona igual con los dos discos. El registro (`[mod]`) anota cada
+Para saber si el fondo es el mapa de la ciudad, el port envuelve la función que carga las imágenes
+(USA 0x80050B70, Europa 0x800C0518) y, para los fondos (`./sprite/bg/`), anota qué lugares guardan
+un mapa (`map%02d.tpx`) y cuáles un sitio (`bg%03d.tpx`). Cuando `BackGroundDraw` muestra un mapa, el
+mapa y sus marcas (`LMapDraw`) se dibujan en la segunda imagen, abajo, y aurora se queda con una copia
+(`AuroraKeepSecondScreen`); en los cuadros sin mapa, abajo sale esa copia
+(`AuroraShowKeptSecondScreen`). Como se elige por nombre, funciona igual con los dos discos. El registro (`[mod]`) anota cada
 parte una vez, con su nombre, para encontrar las que falten.
 
 Parches: `aurora-second-screen.patch` (la segunda imagen), `aurora-second-screen-sides.patch` (qué
 mitad toma cada imagen), `aurora-second-screen-placement.patch` (mover y cambiar el tamaño de una
-parte), `aurora-second-screen-panel.patch` (el panel de fondo) y `trauma-center-second-screen.patch`
+parte), `aurora-second-screen-panel.patch` (el panel de fondo), `aurora-second-screen-keep.patch` (guardar
+el mapa) y `trauma-center-second-screen.patch`
 (las partes, el mapa, la opción y el puntero).
 
 ## English
@@ -68,8 +73,10 @@ way, and it changes by itself with what the game shows:
 | Moment | Screen above | Screen below |
 |---|---|---|
 | Operation | the bar (vital signs, time, score), the person who speaks (larger, at the right) and the dialogue (bottom left) | the operation and the tools; the pointer aims here |
-| Story, with the city map as background | the person who speaks and the dialogue | the map with its marks (the place's name, the marker); the pointer aims here |
-| Story, menus | the whole scene; the pointer aims here | the chapter map when it shows |
+| Story, menus | the whole scene (the place, the person who speaks, the dialogue); the pointer aims here | the city map with its marks (the place's name, the marker) |
+
+The game shows the map only now and then; the screen below keeps the last map it showed, like the DS
+(before the first one, the panel shows).
 
 Both halves are 4:3, like a DS's screens. Behind what the game draws on the second screen there is a
 dark blue panel with a faint grid and a frame, in the style of the DS game's screens. The port's own
@@ -101,21 +108,23 @@ Those of priority 0x800 to 0xBFF draw the picture, one part each, and their name
 | `BustupDraw` | the person who speaks |
 | `MsgDraw` | the dialogue |
 | `BackGroundDraw` | the story's background (the city map too) |
-| `LMapDraw` | the chapter map |
+| `LMapDraw` | the map's marks (the place's name, the marker) |
 
 The port wraps the function that runs each task (USA 0x8000C8B0, Europe 0x8010740C). A chosen part
 draws on a second picture (aurora's `GXBeginSecondScreen` / `GXEndSecondScreen`), and when the frame
 is shown aurora puts each picture in its half. On the second picture a part can also go elsewhere and
 at another size (`GXBeginSecondScreenPlaced`): that is how the nurse grows and the dialogue moves.
 While `opeProcDraw` draws, the operation's layout is used (the second picture above). To know whether
-the background is the city map, the port wraps the function that loads maps (`map%02d.tpx`; USA
-0x80052BE4, Europe 0x800BA700) and notes which background slot it went to; when `BackGroundDraw`
-shows that slot, the map and its marks (`LMapDraw`) stay below and everything else goes above. Otherwise the second picture
-goes below. Since parts are
+the background is the city map, the port wraps the function that loads pictures (USA 0x80050B70,
+Europe 0x800C0518) and, for backgrounds (`./sprite/bg/`), notes which slots hold a map (`map%02d.tpx`)
+and which a place (`bg%03d.tpx`). When `BackGroundDraw` shows a map, the map and its marks
+(`LMapDraw`) draw on the second picture, below, and aurora keeps a copy (`AuroraKeepSecondScreen`);
+frames without the map show that copy below (`AuroraShowKeptSecondScreen`). Since parts are
 chosen by name, both discs work the same. The log (`[mod]`) notes each part once, with its name, to
 find any that are missing.
 
 Patches: `aurora-second-screen.patch` (the second picture), `aurora-second-screen-sides.patch` (which
 half each picture takes), `aurora-second-screen-placement.patch` (moving and resizing a part),
-`aurora-second-screen-panel.patch` (the background panel) and `trauma-center-second-screen.patch` (the
+`aurora-second-screen-panel.patch` (the background panel), `aurora-second-screen-keep.patch` (keeping
+the map) and `trauma-center-second-screen.patch` (the
 parts, the map, the setting and the pointer).
