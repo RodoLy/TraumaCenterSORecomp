@@ -23,7 +23,7 @@ diff --git a/runtime/include/trauma_center_second_screen.h b/runtime/include/tra
 new file mode 100644
 --- /dev/null
 +++ b/runtime/include/trauma_center_second_screen.h
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,22 @@
 +#pragma once
 +
 +// Trauma Center: Second Opinion on two screens, as the Nintendo DS's Trauma Center: in an operation
@@ -40,6 +40,10 @@ new file mode 100644
 +
 +// True while the two screens are in use and the game runs.
 +bool On();
++
++// For now, while the layout is tested: a switch in F10 > Graphics that saves [video] second_screen.
++// It goes away once the layout is finished.
++void DrawSettings();
 +
 +} // namespace TraumaCenterSecondScreen
 diff --git a/runtime/src/dynamic_aspect.cpp b/runtime/src/dynamic_aspect.cpp
@@ -81,7 +85,7 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_second_screen.cpp b/runtime
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_second_screen.cpp
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,175 @@
 +// Trauma Center: Second Opinion on two screens, laid out like the Nintendo DS's Trauma Center.
 +//
 +//   In an operation: the screen above has the bar (vital signs, time, score), the person who speaks
@@ -95,7 +99,8 @@ new file mode 100644
 +//   [video]
 +//   second_screen = true
 +//
-+// It is not a mod: it is not in the launcher or F10, and the game starts as the original.
++// It is not a mod: it is not in the launcher, and the game starts as the original. For now, while the
++// layout is tested, F10 > Graphics has a switch for it; it goes away once the layout is finished.
 +//
 +// How the game is split. The game keeps one list of tasks, each with a name, a priority and a
 +// function that runs it once a frame; 0x8000C8B0 (Europe 0x8010740C) runs one: r3 is the task,
@@ -125,7 +130,9 @@ new file mode 100644
 +#include "trauma_center_disc.h"
 +
 +#include <dolphin/gx/GXAurora.h>
++#include <imgui.h>
 +
++#include <atomic>
 +#include <chrono>
 +#include <cstdint>
 +#include <mutex>
@@ -154,7 +161,7 @@ new file mode 100644
 +// does not draw does not flip the screens).
 +constexpr auto kOperationLinger = std::chrono::milliseconds(200);
 +
-+const bool g_on = RuntimeConfigFile::Get().secondScreen.value_or(false);
++std::atomic_bool g_on{RuntimeConfigFile::Get().secondScreen.value_or(false)};
 +
 +bool IsGuestAddress(uint32_t address) {
 +    return address >= 0x80000000u && address < 0x81800000u;
@@ -210,7 +217,19 @@ new file mode 100644
 +} // namespace
 +
 +bool On() {
-+    return g_on && TraumaCenterDisc::Running();
++    return g_on.load(std::memory_order_relaxed) && TraumaCenterDisc::Running();
++}
++
++void DrawSettings() {
++    bool on = g_on.load(std::memory_order_relaxed);
++    if (ImGui::Checkbox("Second screen (DS layout, test)", &on)) {
++        g_on.store(on, std::memory_order_relaxed);
++        AuroraSetSecondScreen(On());
++        RuntimeConfigFile::WriteSetting("video", "second_screen", on ? "true" : "false");
++    }
++    ImGui::Indent();
++    ImGui::TextDisabled("For handhelds with two screens; here the window splits in two.");
++    ImGui::Unindent();
 +}
 +
 +// The game's task runner (r3: the task). A part chosen for the second screen draws on it.
@@ -251,16 +270,17 @@ diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
  
  #include "hle/gx/gx_frame_trace.h"
  #include "bluetooth/emulated_remote_host.h"
-@@ -1415,6 +1416,8 @@ void DrawLanguageChoice() {
+@@ -1415,6 +1416,9 @@ void DrawLanguageChoice() {
  // notices) are 4:3 pictures that can only be enlarged, which cuts their top and bottom, or stretched,
  // which makes everything wider. Both start as the original, a 4:3 picture between bars.
  void DrawTraumaCenterPictureSettings() {
++    TraumaCenterSecondScreen::DrawSettings();
 +    // The second screen splits the window in two 4:3 halves; the wide choices wait meanwhile.
 +    ImGui::BeginDisabled(TraumaCenterSecondScreen::On());
      if (ImGui::BeginCombo("Operations (3D)", g_widescreen ? "Wide (shows more at the sides)" : "Original (4:3)")) {
          if (ImGui::Selectable("Original (4:3)", !g_widescreen) && g_widescreen) {
              g_widescreen = false;
-@@ -1459,6 +1462,7 @@ void DrawTraumaCenterPictureSettings() {
+@@ -1459,6 +1463,7 @@ void DrawTraumaCenterPictureSettings() {
          ImGui::EndCombo();
      }
      ImGui::TextDisabled("%s", selected->note);
