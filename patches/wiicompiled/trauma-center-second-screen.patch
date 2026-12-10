@@ -1,27 +1,45 @@
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -39,6 +39,9 @@ struct RuntimeUserConfig {
+     std::optional<std::string> drawnScenes;
+     std::optional<bool> forceAspect;
+     bool legacyForceAspect = false;
++    // [video] second_screen: Trauma Center's DS layout on one window, to try it on a PC. Not shown in
++    // the launcher or F10: it is meant for handhelds with two screens.
++    std::optional<bool> secondScreen;
+     std::optional<int32_t> windowPosX;
+     std::optional<int32_t> windowPosY;
+     std::optional<uint32_t> windowWidth;
+@@ -510,6 +513,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+ 
+     config.widescreen = FindConfigValue<bool>(document, "video", "widescreen");
+     config.drawnScenes = FindConfigValue<std::string>(document, "video", "drawn_scenes");
++    config.secondScreen = FindConfigValue<bool>(document, "video", "second_screen");
+     config.forceAspect = FindConfigValue<bool>(document, "video", "force_aspect");
+     if (!config.forceAspect) {
+         // Legacy key; it always forced a 16:9 game.
 diff --git a/runtime/include/trauma_center_second_screen.h b/runtime/include/trauma_center_second_screen.h
 new file mode 100644
 --- /dev/null
 +++ b/runtime/include/trauma_center_second_screen.h
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,18 @@
 +#pragma once
 +
-+// Trauma Center: Second Opinion's second screen (off at first), as on the Nintendo DS's Trauma Center:
-+// the window is split in two, the interface (the text, and what is chosen in F10) on the screen above
-+// and the game's picture below, where the pointer aims. See game_mods/trauma_center_second_screen.cpp.
++// Trauma Center: Second Opinion on two screens, as the Nintendo DS's Trauma Center: in an operation
++// the bar, the person who speaks and the dialogue on the screen above, the operation below; in the
++// story the scene above and the game's map below. Meant for handhelds with two screens; on a PC it is
++// tried with [video] second_screen = true in Config.toml (one window split in two). It is not a mod
++// and is not shown in the launcher or F10. See game_mods/trauma_center_second_screen.cpp.
 +//
-+// La segunda pantalla de Trauma Center (apagada al principio), como en el DS: la ventana se divide en
-+// dos, la interfaz arriba y la imagen del juego abajo, donde apunta el puntero.
++// Trauma Center en dos pantallas, como el de DS: en la operación la barra, quien habla y el diálogo
++// arriba, y la operación abajo; en la historia la escena arriba y el mapa del juego abajo. Es para
++// consolas de dos pantallas; en PC se prueba con [video] second_screen = true en Config.toml.
 +
 +namespace TraumaCenterSecondScreen {
 +
-+// True while the second screen is on and the game runs.
++// True while the two screens are in use and the game runs.
 +bool On();
-+
-+// Turns it on or off and saves it.
-+void SetOn(bool on);
-+
-+// The F10 settings: the switch and, with it on, which of the game's drawings go on the screen above.
-+void DrawSettings();
 +
 +} // namespace TraumaCenterSecondScreen
 diff --git a/runtime/src/dynamic_aspect.cpp b/runtime/src/dynamic_aspect.cpp
@@ -41,15 +59,20 @@ diff --git a/runtime/src/dynamic_aspect.cpp b/runtime/src/dynamic_aspect.cpp
 diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 --- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
 +++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
-@@ -108,6 +108,12 @@ bool IsRunning() {
+@@ -108,6 +108,17 @@ bool IsRunning() {
  // Graphics, Drawn scenes). Window coordinates to that picture's 640x480; false when the mouse is on a
  // bar.
  bool ToGamePicture(float x, float y, int width, int height, float& gameX, float& gameY) {
-+    // With the second screen the game's picture is the window's bottom half (aurora.cpp splits it).
++    // With the second screen the window is split in two (aurora.cpp): the game's picture is the bottom
++    // half, or the top one while the second screen is below (the map in the story).
 +    if (AuroraGetSecondScreen()) {
-+        const int top = height - height / 2;
-+        height /= 2;
-+        y -= static_cast<float>(top);
++        const int topHeight = height - height / 2;
++        if (AuroraGetSecondScreenBelow()) {
++            height = topHeight;
++        } else {
++            height /= 2;
++            y -= static_cast<float>(topHeight);
++        }
 +    }
      float pictureWidth = std::min(static_cast<float>(width), height * kGameWidth / kGameHeight);
      float pictureHeight = pictureWidth * kGameHeight / kGameWidth;
@@ -58,28 +81,36 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_second_screen.cpp b/runtime
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_second_screen.cpp
-@@ -0,0 +1,199 @@
-+// Trauma Center: Second Opinion's second screen (off at first): the Nintendo DS's layout on one
-+// window. The window is split in two; the screen above shows the interface and the one below the
-+// game's picture, where the pointer aims. Each half is 4:3, so the wide picture is off meanwhile.
+@@ -0,0 +1,160 @@
++// Trauma Center: Second Opinion on two screens, laid out like the Nintendo DS's Trauma Center.
 +//
-+// [mods] in Config.toml:
-+//   trauma_center_second_screen = true          the second screen is on
-+//   trauma_center_top_<task> = true / false     whether that drawing goes on the screen above
++//   In an operation: the screen above has the bar (vital signs, time, score), the person who speaks
++//   and the dialogue; the screen below has the operation and the tools, where the pointer aims.
++//   Everywhere else (the story, the menus): the screen above has the whole scene; the screen below
++//   has the game's map while the game shows it, and is black otherwise.
++//
++// It is meant for handhelds with two screens. On a PC it is tried with this line in Config.toml, and
++// the window is split in two (each half 4:3, like the DS's screens):
++//
++//   [video]
++//   second_screen = true
++//
++// It is not a mod: it is not in the launcher or F10, and the game starts as the original.
 +//
 +// How the game is split. The game keeps one list of tasks, each with a name, a priority and a
-+// function that runs it once a frame; 0x8000D6E4 (Europe 0x80108184) adds one, and 0x8000C8B0
-+// (Europe 0x8010740C) runs one: r3 is the task, +0x00 its name (up to 0x17 letters), +0x20 its
-+// priority and +0x30 its function. Tasks of priority 0x800 to 0xBFF draw the picture's flat parts,
-+// one part each: "MsgDraw" the text windows, "BloodDraw" the blood, "TelopDraw" the captions, and
-+// so on. A task chosen for the screen above runs between GXBeginSecondScreen and GXEndSecondScreen
-+// (aurora's second screen, see dolphin/gx/GXAurora.h), so everything it draws lands there. Which
-+// ones go up is a list of names: "MsgDraw" at first, and F10 > Graphics lists the drawings of the
-+// last moments to move any of them.
++// function that runs it once a frame; 0x8000C8B0 (Europe 0x8010740C) runs one: r3 is the task,
++// +0x00 its name (up to 0x17 letters) and +0x20 its priority. Tasks of priority 0x800 to 0xBFF draw
++// the picture, one part each, and their names say which ("LMapDraw" the map, "BustupDraw" the person
++// who speaks, "MsgDraw" the dialogue, "itfOpeDraw" the operation's bar, "opeProcDraw" the operation).
++// A part chosen for the second screen runs between GXBeginSecondScreen and GXEndSecondScreen (aurora's
++// second screen, see dolphin/gx/GXAurora.h), so what it draws lands there instead of on the game's
++// picture. Since parts are chosen by name, both discs work the same. The log ([mod]) notes each part
++// once, with its name, to find new ones.
 +//
-+// La segunda pantalla: la ventana se divide en dos, la interfaz arriba y la imagen del juego abajo.
-+// El juego tiene una lista de tareas con nombre; las que dibujan lo plano (prioridad 0x800 a 0xBFF)
-+// se pueden mandar arriba una por una, por su nombre ("MsgDraw", el texto, al principio).
++// Trauma Center en dos pantallas, como el de DS. En la operación, arriba la barra, quien habla y el
++// diálogo; abajo la operación. En lo demás, arriba la escena y abajo el mapa del juego cuando sale.
++// Se prueba en PC con [video] second_screen = true; no es un mod. El juego dibuja su imagen en partes
++// con nombre, y cada parte elegida se dibuja en la segunda pantalla.
 +
 +#include "trauma_center_second_screen.h"
 +
@@ -94,48 +125,36 @@ new file mode 100644
 +#include "trauma_center_disc.h"
 +
 +#include <dolphin/gx/GXAurora.h>
-+#include <imgui.h>
 +
-+#include <algorithm>
-+#include <atomic>
 +#include <chrono>
-+#include <cstdio>
 +#include <cstdint>
-+#include <map>
 +#include <mutex>
 +#include <set>
 +#include <string>
++#include <string_view>
 +
 +namespace TraumaCenterSecondScreen {
 +namespace {
-+
-+constexpr const char* kOnKey = "trauma_center_second_screen";
-+constexpr const char* kTopPrefix = "trauma_center_top_";
 +
 +// A task, as the game keeps it.
 +constexpr uint32_t kTaskName = 0x00;
 +constexpr uint32_t kTaskNameLength = 0x17;
 +constexpr uint32_t kTaskPriority = 0x20;
-+constexpr uint32_t kTaskFunction = 0x30;
-+// The tasks that draw the picture's flat parts.
++// The tasks that draw the picture.
 +constexpr uint32_t kFirstDrawing = 0x800;
 +constexpr uint32_t kLastDrawing = 0xBFF;
-+// The drawings that start on the screen above.
-+const std::set<std::string> kTopAtFirst = {"MsgDraw"};
 +
-+std::atomic_bool g_on{RuntimeConfigFile::ModSetting(kOnKey, false)};
++// The operation itself; while it draws, the operation's layout is used.
++constexpr std::string_view kOperation = "opeProcDraw";
++// In an operation, these go on the screen above (the second screen, shown on top).
++const std::set<std::string_view> kAboveInOperation = {"itfOpeDraw", "BustupDraw", "MsgDraw"};
++// Everywhere else, these go on the screen below (the second screen, shown at the bottom).
++const std::set<std::string_view> kBelowElsewhere = {"LMapDraw"};
++// How long after the operation's last drawing its layout is kept (a few frames, so a frame where it
++// does not draw does not flip the screens).
++constexpr auto kOperationLinger = std::chrono::milliseconds(200);
 +
-+// A drawing the game ran lately, for the F10 list.
-+struct Drawing {
-+    uint32_t priority = 0;
-+    uint32_t function = 0;
-+    std::chrono::steady_clock::time_point lastRun;
-+    bool top = false;
-+};
-+
-+// Name -> drawing. The game thread writes, F10 reads; both under g_drawingsMutex.
-+std::mutex g_drawingsMutex;
-+std::map<std::string, Drawing> g_drawings;
++const bool g_on = RuntimeConfigFile::Get().secondScreen.value_or(false);
 +
 +bool IsGuestAddress(uint32_t address) {
 +    return address >= 0x80000000u && address < 0x81800000u;
@@ -153,98 +172,63 @@ new file mode 100644
 +    return name;
 +}
 +
-+// The [mods] key for a drawing: its name, with anything but letters and digits as '_'.
-+std::string TopKey(const std::string& name) {
-+    std::string key = kTopPrefix;
-+    for (const char letter : name) {
-+        const bool plain = (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') ||
-+                           (letter >= '0' && letter <= '9');
-+        key.push_back(plain ? letter : '_');
++// Each drawing's name is logged once, to find the parts of screens not seen yet.
++void NoteDrawing(const std::string& name, uint32_t priority) {
++    static std::mutex mutex;
++    static std::set<std::string> seen;
++    std::lock_guard lock(mutex);
++    if (seen.insert(name).second) {
++        RT_LOG(RT_TAG_MOD) << "[second screen] drawing \"" << name << "\" priority 0x" << std::hex << priority
++                           << std::dec << std::endl;
 +    }
-+    return key;
 +}
 +
-+bool TopAtStart(const std::string& name) {
-+    return RuntimeConfigFile::ModSetting(TopKey(name), kTopAtFirst.contains(name));
++// Game thread: when the operation last drew.
++std::chrono::steady_clock::time_point g_lastOperation;
++
++bool InOperation() {
++    return std::chrono::steady_clock::now() - g_lastOperation < kOperationLinger;
 +}
 +
-+// Game thread: whether this task draws on the screen above, noting it for F10 and the log.
-+bool OnTop(uint32_t task) {
++// Game thread: whether this task draws on the second screen, and which half that screen takes.
++bool OnSecondScreen(uint32_t task) {
 +    const uint32_t priority = Memory::Read32(task + kTaskPriority);
 +    if (priority < kFirstDrawing || priority > kLastDrawing) {
 +        return false;
 +    }
 +    const std::string name = TaskName(task);
-+    std::lock_guard lock(g_drawingsMutex);
-+    auto [found, isNew] = g_drawings.try_emplace(name);
-+    Drawing& drawing = found->second;
-+    if (isNew) {
-+        drawing.priority = priority;
-+        drawing.function = Memory::Read32(task + kTaskFunction);
-+        drawing.top = TopAtStart(name);
-+        RT_LOG(RT_TAG_MOD) << "[second screen] drawing \"" << name << "\" priority 0x" << std::hex << priority
-+                           << " function 0x" << drawing.function << std::dec << (drawing.top ? " (above)" : "")
-+                           << std::endl;
++    NoteDrawing(name, priority);
++    if (name == kOperation) {
++        g_lastOperation = std::chrono::steady_clock::now();
 +    }
-+    drawing.lastRun = std::chrono::steady_clock::now();
-+    return drawing.top;
++    const bool operation = InOperation();
++    // In an operation the second screen (the bar) is on top; elsewhere (the map) it is below.
++    AuroraSetSecondScreenBelow(!operation);
++    return operation ? kAboveInOperation.contains(name) : kBelowElsewhere.contains(name);
 +}
 +
 +} // namespace
 +
 +bool On() {
-+    return g_on.load(std::memory_order_relaxed) && TraumaCenterDisc::Running();
++    return g_on && TraumaCenterDisc::Running();
 +}
 +
-+void SetOn(bool on) {
-+    g_on.store(on, std::memory_order_relaxed);
-+    AuroraSetSecondScreen(on && TraumaCenterDisc::Running());
-+    RuntimeConfigFile::WriteSetting("mods", kOnKey, on ? "true" : "false");
-+}
-+
-+// The game's task runner (r3: the task). A drawing chosen for the screen above runs on it.
++// The game's task runner (r3: the task). A part chosen for the second screen draws on it.
 +void RunTask(uint32_t function, CpuContext* ctx) {
-+    // aurora learns the saved choice with the game's first task.
++    // aurora learns of the second screen with the game's first task.
 +    static bool s_told = false;
 +    if (!s_told) {
 +        s_told = true;
-+        AuroraSetSecondScreen(g_on.load(std::memory_order_relaxed));
++        AuroraSetSecondScreen(On());
 +    }
-+    const bool top = On() && IsGuestAddress(ctx->gpr[3]) && OnTop(ctx->gpr[3]);
-+    if (top) {
++    const bool second = On() && IsGuestAddress(ctx->gpr[3]) && OnSecondScreen(ctx->gpr[3]);
++    if (second) {
 +        GxWorker::Run([] { GXBeginSecondScreen(); });
 +    }
 +    GuestFunctions::BaseTranslation(function)(ctx);
-+    if (top) {
++    if (second) {
 +        GxWorker::Run([] { GXEndSecondScreen(); });
 +    }
-+}
-+
-+void DrawSettings() {
-+    bool on = g_on.load(std::memory_order_relaxed);
-+    if (ImGui::Checkbox("Second screen (DS layout)", &on)) {
-+        SetOn(on);
-+    }
-+    ImGui::Indent();
-+    ImGui::TextDisabled("The window splits in two: the interface above, the operation below.");
-+    ImGui::TextDisabled("Both halves are 4:3, so the wide picture waits while it is on.");
-+    if (on && ImGui::TreeNode("What goes on the screen above")) {
-+        ImGui::TextDisabled("The game's drawings of the last few seconds. Ticked: on the screen above.");
-+        const auto now = std::chrono::steady_clock::now();
-+        std::lock_guard lock(g_drawingsMutex);
-+        for (auto& [name, drawing] : g_drawings) {
-+            if (now - drawing.lastRun > std::chrono::seconds(5)) {
-+                continue;
-+            }
-+            char label[96];
-+            std::snprintf(label, sizeof(label), "%s  (0x%X)", name.c_str(), drawing.priority);
-+            if (ImGui::Checkbox(label, &drawing.top)) {
-+                RuntimeConfigFile::WriteSetting("mods", TopKey(name), drawing.top ? "true" : "false");
-+            }
-+        }
-+        ImGui::TreePop();
-+    }
-+    ImGui::Unindent();
 +}
 +
 +} // namespace TraumaCenterSecondScreen
@@ -267,17 +251,16 @@ diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
  
  #include "hle/gx/gx_frame_trace.h"
  #include "bluetooth/emulated_remote_host.h"
-@@ -1415,6 +1416,9 @@ void DrawLanguageChoice() {
+@@ -1415,6 +1416,8 @@ void DrawLanguageChoice() {
  // notices) are 4:3 pictures that can only be enlarged, which cuts their top and bottom, or stretched,
  // which makes everything wider. Both start as the original, a 4:3 picture between bars.
  void DrawTraumaCenterPictureSettings() {
-+    TraumaCenterSecondScreen::DrawSettings();
 +    // The second screen splits the window in two 4:3 halves; the wide choices wait meanwhile.
 +    ImGui::BeginDisabled(TraumaCenterSecondScreen::On());
      if (ImGui::BeginCombo("Operations (3D)", g_widescreen ? "Wide (shows more at the sides)" : "Original (4:3)")) {
          if (ImGui::Selectable("Original (4:3)", !g_widescreen) && g_widescreen) {
              g_widescreen = false;
-@@ -1459,6 +1463,7 @@ void DrawTraumaCenterPictureSettings() {
+@@ -1459,6 +1462,7 @@ void DrawTraumaCenterPictureSettings() {
          ImGui::EndCombo();
      }
      ImGui::TextDisabled("%s", selected->note);
