@@ -85,14 +85,14 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_second_screen.cpp b/runtime
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_second_screen.cpp
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,263 @@
 +// Trauma Center: Second Opinion on two screens, laid out like the Nintendo DS's Trauma Center.
 +//
 +//   In an operation: the screen above has the bar (vital signs, time, score), the person who speaks
 +//   (larger, at the right) and the dialogue (at the bottom left); the screen below has the operation
 +//   and the tools, where the pointer aims.
-+//   In the story, while its background is the city map: the map alone below, and everything else (the
-+//   person who speaks, the dialogue) above.
++//   In the story, while its background is the city map: the map below with its marks (the place's
++//   name, the marker), and everything else (the person who speaks, the dialogue) above.
 +//   Everywhere else (the story, the menus): the screen above has the whole scene, and the one below
 +//   the chapter map when the game shows it.
 +//   The second screen has a dark blue panel of its own behind what the game draws there (aurora).
@@ -161,6 +161,9 @@ new file mode 100644
 +const std::set<std::string_view> kAboveInOperation = {"itfOpeDraw", "BustupDraw", "MsgDraw"};
 +// In the story, the background (the scene's picture, or the city map).
 +constexpr std::string_view kBackground = "BackGroundDraw";
++// With the city map, these stay below with it: the map, and its marks (the place's name, the marker,
++// the "MAP" bar).
++const std::set<std::string_view> kBelowWithMap = {kBackground, "LMapDraw"};
 +// Everywhere else, these go on the screen below (the second screen, shown at the bottom).
 +const std::set<std::string_view> kBelowElsewhere = {"LMapDraw"};
 +
@@ -269,9 +272,9 @@ new file mode 100644
 +        return kAboveInOperation.contains(name);
 +    }
 +    if (g_mapShown && now - g_lastBackground < kLayoutLinger) {
-+        // The map stays in the game's picture, below; the rest goes above.
++        // The map and its marks stay in the game's picture, below; the rest goes above.
 +        AuroraSetSecondScreenBelow(false);
-+        return name != kBackground;
++        return !kBelowWithMap.contains(name);
 +    }
 +    AuroraSetSecondScreenBelow(true);
 +    return kBelowElsewhere.contains(name);
