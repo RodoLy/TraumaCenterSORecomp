@@ -7,10 +7,13 @@ Opinion igual, y cambia sola según lo que muestra el juego:
 
 | Momento | Pantalla de arriba | Pantalla de abajo |
 |---|---|---|
-| Operación | la barra (signos vitales, tiempo, puntaje), quien habla y el diálogo | la operación y las herramientas; aquí apunta el puntero |
-| Historia, menús | la escena completa; aquí apunta el puntero | el mapa del juego cuando aparece; si no, negro |
+| Operación | la barra (signos vitales, tiempo, puntaje), quien habla (más grande, a la derecha) y el diálogo (abajo a la izquierda) | la operación y las herramientas; aquí apunta el puntero |
+| Historia, con el mapa de la ciudad de fondo | quien habla y el diálogo | el mapa; aquí apunta el puntero |
+| Historia, menús | la escena completa; aquí apunta el puntero | el mapa de capítulos cuando aparece |
 
-Las dos mitades son 4:3, como las pantallas de una DS.
+Las dos mitades son 4:3, como las pantallas de una DS. Detrás de lo que el juego dibuja en la segunda
+pantalla hay un panel azul oscuro con una cuadrícula tenue y un marco, al estilo de las pantallas del
+juego de DS. Está dibujado por el código del port; no viene de ningún juego.
 
 **No es un mod.** Es para consolas con dos pantallas (como la AYN Thor) y no aparece en el launcher ni
 en F10; el juego empieza como el original. Para probarla en una PC, en `UserData/Config.toml`:
@@ -38,17 +41,24 @@ dice cuál:
 | `itfOpeDraw` | la barra de la operación |
 | `BustupDraw` | quien habla |
 | `MsgDraw` | el diálogo |
-| `LMapDraw` | el mapa |
+| `BackGroundDraw` | el fondo de la historia (también el mapa de la ciudad) |
+| `LMapDraw` | el mapa de capítulos |
 
 El port envuelve la función que corre cada tarea (USA 0x8000C8B0, Europa 0x8010740C). Una parte
 elegida dibuja en una segunda imagen (`GXBeginSecondScreen` / `GXEndSecondScreen` de aurora), y al
-mostrar el cuadro aurora pone cada imagen en su mitad. Mientras `opeProcDraw` dibuja, se usa el
-acomodo de la operación (la segunda imagen arriba); si no, el de la historia (la segunda imagen
-abajo). Como se elige por nombre, funciona igual con los dos discos. El registro (`[mod]`) anota cada
+mostrar el cuadro aurora pone cada imagen en su mitad. En la segunda imagen, una parte también puede
+ir en otro lugar y con otro tamaño (`GXBeginSecondScreenPlaced`): así la enfermera crece y el diálogo
+se mueve. Mientras `opeProcDraw` dibuja, se usa el acomodo de la operación (la segunda imagen arriba).
+Para saber si el fondo es el mapa de la ciudad, el port envuelve la función que carga los mapas
+(`map%02d.tpx`; USA 0x80052BE4, Europa 0x800BA700) y anota en qué lugar del fondo quedó; si
+`BackGroundDraw` muestra ese lugar, el mapa se queda abajo y todo lo demás sube. Si no, la segunda
+imagen va abajo. Como se elige por nombre, funciona igual con los dos discos. El registro (`[mod]`) anota cada
 parte una vez, con su nombre, para encontrar las que falten.
 
 Parches: `aurora-second-screen.patch` (la segunda imagen), `aurora-second-screen-sides.patch` (qué
-mitad toma cada imagen) y `trauma-center-second-screen.patch` (las partes, la opción y el puntero).
+mitad toma cada imagen), `aurora-second-screen-placement.patch` (mover y cambiar el tamaño de una
+parte), `aurora-second-screen-panel.patch` (el panel de fondo) y `trauma-center-second-screen.patch`
+(las partes, el mapa, la opción y el puntero).
 
 ## English
 
@@ -57,10 +67,13 @@ way, and it changes by itself with what the game shows:
 
 | Moment | Screen above | Screen below |
 |---|---|---|
-| Operation | the bar (vital signs, time, score), the person who speaks and the dialogue | the operation and the tools; the pointer aims here |
-| Story, menus | the whole scene; the pointer aims here | the game's map when it shows; black otherwise |
+| Operation | the bar (vital signs, time, score), the person who speaks (larger, at the right) and the dialogue (bottom left) | the operation and the tools; the pointer aims here |
+| Story, with the city map as background | the person who speaks and the dialogue | the map; the pointer aims here |
+| Story, menus | the whole scene; the pointer aims here | the chapter map when it shows |
 
-Both halves are 4:3, like a DS's screens.
+Both halves are 4:3, like a DS's screens. Behind what the game draws on the second screen there is a
+dark blue panel with a faint grid and a frame, in the style of the DS game's screens. The port's own
+code draws it; it does not come from any game.
 
 **It is not a mod.** It is meant for handhelds with two screens (like the AYN Thor) and is not shown in
 the launcher or F10; the game starts as the original. To try it on a PC, in `UserData/Config.toml`:
@@ -87,15 +100,22 @@ Those of priority 0x800 to 0xBFF draw the picture, one part each, and their name
 | `itfOpeDraw` | the operation's bar |
 | `BustupDraw` | the person who speaks |
 | `MsgDraw` | the dialogue |
-| `LMapDraw` | the map |
+| `BackGroundDraw` | the story's background (the city map too) |
+| `LMapDraw` | the chapter map |
 
 The port wraps the function that runs each task (USA 0x8000C8B0, Europe 0x8010740C). A chosen part
 draws on a second picture (aurora's `GXBeginSecondScreen` / `GXEndSecondScreen`), and when the frame
-is shown aurora puts each picture in its half. While `opeProcDraw` draws, the operation's layout is
-used (the second picture above); otherwise the story's (the second picture below). Since parts are
+is shown aurora puts each picture in its half. On the second picture a part can also go elsewhere and
+at another size (`GXBeginSecondScreenPlaced`): that is how the nurse grows and the dialogue moves.
+While `opeProcDraw` draws, the operation's layout is used (the second picture above). To know whether
+the background is the city map, the port wraps the function that loads maps (`map%02d.tpx`; USA
+0x80052BE4, Europe 0x800BA700) and notes which background slot it went to; when `BackGroundDraw`
+shows that slot, the map stays below and everything else goes above. Otherwise the second picture
+goes below. Since parts are
 chosen by name, both discs work the same. The log (`[mod]`) notes each part once, with its name, to
 find any that are missing.
 
 Patches: `aurora-second-screen.patch` (the second picture), `aurora-second-screen-sides.patch` (which
-half each picture takes) and `trauma-center-second-screen.patch` (the parts, the setting and the
-pointer).
+half each picture takes), `aurora-second-screen-placement.patch` (moving and resizing a part),
+`aurora-second-screen-panel.patch` (the background panel) and `trauma-center-second-screen.patch` (the
+parts, the map, the setting and the pointer).
