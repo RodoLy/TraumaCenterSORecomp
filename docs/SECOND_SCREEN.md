@@ -8,7 +8,7 @@ Opinion igual, y cambia sola según lo que muestra el juego:
 | Momento | Pantalla de arriba | Pantalla de abajo |
 |---|---|---|
 | Operación | la barra (signos vitales, tiempo, puntaje), quien habla (más grande, a la derecha) y el diálogo (abajo a la izquierda) | la operación y las herramientas; aquí apunta el puntero |
-| Historia, con el mapa de la ciudad de fondo | quien habla y el diálogo | el mapa; aquí apunta el puntero |
+| Historia, con el mapa de la ciudad de fondo | quien habla y el diálogo | el mapa con sus marcas (el nombre del lugar, el punto); aquí apunta el puntero |
 | Historia, menús | la escena completa; aquí apunta el puntero | el mapa de capítulos cuando aparece |
 
 Las dos mitades son 4:3, como las pantallas de una DS. Detrás de lo que el juego dibuja en la segunda
@@ -51,7 +51,7 @@ ir en otro lugar y con otro tamaño (`GXBeginSecondScreenPlaced`): así la enfer
 se mueve. Mientras `opeProcDraw` dibuja, se usa el acomodo de la operación (la segunda imagen arriba).
 Para saber si el fondo es el mapa de la ciudad, el port envuelve la función que carga los mapas
 (`map%02d.tpx`; USA 0x80052BE4, Europa 0x800BA700) y anota en qué lugar del fondo quedó; si
-`BackGroundDraw` muestra ese lugar, el mapa se queda abajo y todo lo demás sube. Si no, la segunda
+`BackGroundDraw` muestra ese lugar, el mapa y sus marcas (`LMapDraw`) se quedan abajo y todo lo demás sube. Si no, la segunda
 imagen va abajo. Como se elige por nombre, funciona igual con los dos discos. El registro (`[mod]`) anota cada
 parte una vez, con su nombre, para encontrar las que falten.
 
@@ -68,7 +68,7 @@ way, and it changes by itself with what the game shows:
 | Moment | Screen above | Screen below |
 |---|---|---|
 | Operation | the bar (vital signs, time, score), the person who speaks (larger, at the right) and the dialogue (bottom left) | the operation and the tools; the pointer aims here |
-| Story, with the city map as background | the person who speaks and the dialogue | the map; the pointer aims here |
+| Story, with the city map as background | the person who speaks and the dialogue | the map with its marks (the place's name, the marker); the pointer aims here |
 | Story, menus | the whole scene; the pointer aims here | the chapter map when it shows |
 
 Both halves are 4:3, like a DS's screens. Behind what the game draws on the second screen there is a
@@ -110,7 +110,7 @@ at another size (`GXBeginSecondScreenPlaced`): that is how the nurse grows and t
 While `opeProcDraw` draws, the operation's layout is used (the second picture above). To know whether
 the background is the city map, the port wraps the function that loads maps (`map%02d.tpx`; USA
 0x80052BE4, Europe 0x800BA700) and notes which background slot it went to; when `BackGroundDraw`
-shows that slot, the map stays below and everything else goes above. Otherwise the second picture
+shows that slot, the map and its marks (`LMapDraw`) stay below and everything else goes above. Otherwise the second picture
 goes below. Since parts are
 chosen by name, both discs work the same. The log (`[mod]`) notes each part once, with its name, to
 find any that are missing.
