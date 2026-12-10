@@ -85,13 +85,17 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_second_screen.cpp b/runtime
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_second_screen.cpp
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,260 @@
 +// Trauma Center: Second Opinion on two screens, laid out like the Nintendo DS's Trauma Center.
 +//
 +//   In an operation: the screen above has the bar (vital signs, time, score), the person who speaks
-+//   and the dialogue; the screen below has the operation and the tools, where the pointer aims.
-+//   Everywhere else (the story, the menus): the screen above has the whole scene; the screen below
-+//   has the game's map while the game shows it, and is black otherwise.
++//   (larger, at the right) and the dialogue (at the bottom left); the screen below has the operation
++//   and the tools, where the pointer aims.
++//   In the story, while its background is the city map: the map alone below, and everything else (the
++//   person who speaks, the dialogue) above.
++//   Everywhere else (the story, the menus): the screen above has the whole scene, and the one below
++//   the chapter map when the game shows it.
++//   The second screen has a dark blue panel of its own behind what the game draws there (aurora).
 +//
 +// It is meant for handhelds with two screens. On a PC it is tried with this line in Config.toml, and
 +// the window is split in two (each half 4:3, like the DS's screens):
@@ -155,11 +159,40 @@ new file mode 100644
 +constexpr std::string_view kOperation = "opeProcDraw";
 +// In an operation, these go on the screen above (the second screen, shown on top).
 +const std::set<std::string_view> kAboveInOperation = {"itfOpeDraw", "BustupDraw", "MsgDraw"};
++// In the story, the background (the scene's picture, or the city map).
++constexpr std::string_view kBackground = "BackGroundDraw";
 +// Everywhere else, these go on the screen below (the second screen, shown at the bottom).
 +const std::set<std::string_view> kBelowElsewhere = {"LMapDraw"};
-+// How long after the operation's last drawing its layout is kept (a few frames, so a frame where it
-+// does not draw does not flip the screens).
-+constexpr auto kOperationLinger = std::chrono::milliseconds(200);
++
++// Where a drawing goes on the screen above in an operation: this size (from the top-left corner), then
++// moved by this much, as fractions of the screen (see GXBeginSecondScreenPlaced).
++struct Placement {
++    float scale = 1.f;
++    float x = 0.f;
++    float y = 0.f;
++};
++// The person who speaks, 1.3 times as large, still at the bottom right; the dialogue moved left, out of
++// the way, and a little down, like the DS's dialogue box.
++const Placement kSpeakerInOperation = {1.3f, -0.3f, -0.15f};
++const Placement kDialogueInOperation = {1.f, -0.27f, 0.08f};
++
++// The story's background: the work area is the task's +0x38; in it, the background shown now is slot
++// +0x26C (0 to 2), each slot 0xCC long from +0x08, with its picture's number at +0xC8 (of the work area).
++constexpr uint32_t kTaskWork = 0x38;
++constexpr uint32_t kShownSlot = 0x26C;
++constexpr uint32_t kSlotLength = 0xCC;
++constexpr uint32_t kSlotNumber = 0xC8;
++constexpr int32_t kSlotCount = 3;
++// The last city map loaded (map%02d.tpx, from the map loader below): its slot and number.
++std::atomic<int32_t> g_mapSlot{-1};
++std::atomic<uint32_t> g_mapNumber{0};
++// Game thread: whether the background drawn last is the city map, and when it was drawn (once the
++// background stops drawing, as in the menus, the map is gone too).
++bool g_mapShown = false;
++std::chrono::steady_clock::time_point g_lastBackground;
++// How long a layout is kept after the drawing that chose it (the operation, the map) last ran: a few
++// frames, so a frame where it does not draw does not flip the screens.
++constexpr auto kLayoutLinger = std::chrono::milliseconds(200);
 +
 +std::atomic_bool g_on{RuntimeConfigFile::Get().secondScreen.value_or(false)};
 +
@@ -194,11 +227,24 @@ new file mode 100644
 +std::chrono::steady_clock::time_point g_lastOperation;
 +
 +bool InOperation() {
-+    return std::chrono::steady_clock::now() - g_lastOperation < kOperationLinger;
++    return std::chrono::steady_clock::now() - g_lastOperation < kLayoutLinger;
 +}
 +
-+// Game thread: whether this task draws on the second screen, and which half that screen takes.
-+bool OnSecondScreen(uint32_t task) {
++// Whether the story's background task (r3) is about to draw the city map.
++bool ShowsMap(uint32_t task) {
++    const uint32_t work = Memory::Read32(task + kTaskWork);
++    if (!IsGuestAddress(work)) {
++        return false;
++    }
++    const auto slot = static_cast<int32_t>(Memory::Read32(work + kShownSlot));
++    return slot >= 0 && slot < kSlotCount && slot == g_mapSlot.load(std::memory_order_relaxed) &&
++           Memory::Read32(work + static_cast<uint32_t>(slot) * kSlotLength + kSlotNumber) ==
++               g_mapNumber.load(std::memory_order_relaxed);
++}
++
++// Game thread: whether this task draws on the second screen, and where. The second screen's half is
++// chosen here too: above in an operation and with the city map, below otherwise.
++bool OnSecondScreen(uint32_t task, Placement& placement) {
 +    const uint32_t priority = Memory::Read32(task + kTaskPriority);
 +    if (priority < kFirstDrawing || priority > kLastDrawing) {
 +        return false;
@@ -208,10 +254,27 @@ new file mode 100644
 +    if (name == kOperation) {
 +        g_lastOperation = std::chrono::steady_clock::now();
 +    }
-+    const bool operation = InOperation();
-+    // In an operation the second screen (the bar) is on top; elsewhere (the map) it is below.
-+    AuroraSetSecondScreenBelow(!operation);
-+    return operation ? kAboveInOperation.contains(name) : kBelowElsewhere.contains(name);
++    const auto now = std::chrono::steady_clock::now();
++    if (name == kBackground) {
++        g_mapShown = ShowsMap(task);
++        g_lastBackground = now;
++    }
++    if (InOperation()) {
++        AuroraSetSecondScreenBelow(false);
++        if (name == "BustupDraw") {
++            placement = kSpeakerInOperation;
++        } else if (name == "MsgDraw") {
++            placement = kDialogueInOperation;
++        }
++        return kAboveInOperation.contains(name);
++    }
++    if (g_mapShown && now - g_lastBackground < kLayoutLinger) {
++        // The map stays in the game's picture, below; the rest goes above.
++        AuroraSetSecondScreenBelow(false);
++        return name != kBackground;
++    }
++    AuroraSetSecondScreenBelow(true);
++    return kBelowElsewhere.contains(name);
 +}
 +
 +} // namespace
@@ -240,9 +303,10 @@ new file mode 100644
 +        s_told = true;
 +        AuroraSetSecondScreen(On());
 +    }
-+    const bool second = On() && IsGuestAddress(ctx->gpr[3]) && OnSecondScreen(ctx->gpr[3]);
++    Placement placement;
++    const bool second = On() && IsGuestAddress(ctx->gpr[3]) && OnSecondScreen(ctx->gpr[3], placement);
 +    if (second) {
-+        GxWorker::Run([] { GXBeginSecondScreen(); });
++        GxWorker::Run([placement] { GXBeginSecondScreenPlaced(placement.scale, placement.x, placement.y); });
 +    }
 +    GuestFunctions::BaseTranslation(function)(ctx);
 +    if (second) {
@@ -250,7 +314,28 @@ new file mode 100644
 +    }
 +}
 +
++// The story's map loader (r3: the map's number, map%02d.tpx; returns the slot it went to, or below 0).
++void LoadMap(uint32_t function, CpuContext* ctx) {
++    const uint32_t number = ctx->gpr[3];
++    GuestFunctions::BaseTranslation(function)(ctx);
++    const auto slot = static_cast<int32_t>(ctx->gpr[3]);
++    if (slot >= 0 && slot < kSlotCount) {
++        g_mapNumber.store(number, std::memory_order_relaxed);
++        g_mapSlot.store(slot, std::memory_order_relaxed);
++    }
++}
++
 +} // namespace TraumaCenterSecondScreen
++
++extern "C" void TraumaCenterLoadMap(CpuContext* ctx) {
++    TraumaCenterSecondScreen::LoadMap(0x80052BE4u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80052BE4, TraumaCenterLoadMap);
++
++extern "C" void TraumaCenterEuropeLoadMap(CpuContext* ctx) {
++    TraumaCenterSecondScreen::LoadMap(0x800BA700u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800BA700, TraumaCenterEuropeLoadMap);
 +
 +extern "C" void TraumaCenterRunTask(CpuContext* ctx) {
 +    TraumaCenterSecondScreen::RunTask(0x8000C8B0u, ctx);
