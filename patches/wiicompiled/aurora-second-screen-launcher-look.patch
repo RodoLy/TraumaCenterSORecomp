@@ -1,0 +1,259 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -204,6 +204,9 @@ bool AuroraGetSecondScreenBelow(void);
+  * the second screen shows the kept picture instead of the empty panel. Both false at first.
+  */
+ void AuroraKeepSecondScreen(bool keep);
++/** Whether the second screen's background has its two dark panels (for light letters); false at first. */
++void AuroraSetSecondScreenBoxes(bool boxes);
++bool AuroraGetSecondScreenBoxes(void);
+ void AuroraShowKeptSecondScreen(bool show);
+ bool AuroraKeepingSecondScreen(void);
+ bool AuroraShowingKeptSecondScreen(void);
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -158,8 +158,13 @@ std::atomic_bool g_secondScreen{false};
+ std::atomic_bool g_secondScreenBelow{false};
+ std::atomic_bool g_keepSecondScreen{false};
+ std::atomic_bool g_showKeptSecondScreen{false};
++std::atomic_bool g_secondScreenBoxes{false};
+ } // namespace
+ 
++void AuroraSetSecondScreenBoxes(bool boxes) { g_secondScreenBoxes.store(boxes, std::memory_order_relaxed); }
++
++bool AuroraGetSecondScreenBoxes() { return g_secondScreenBoxes.load(std::memory_order_relaxed); }
++
+ void AuroraKeepSecondScreen(bool keep) { g_keepSecondScreen.store(keep, std::memory_order_relaxed); }
+ 
+ void AuroraShowKeptSecondScreen(bool show) { g_showKeptSecondScreen.store(show, std::memory_order_relaxed); }
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -24,6 +24,7 @@
+ #include "../window.hpp"
+ 
+ #include <algorithm>
++#include <cmath>
+ #include <array>
+ #include <cstring>
+ #include <new>
+@@ -463,55 +464,167 @@ void enqueue_op(FramePacket& frame, uint32_t opIndex);
+ std::array<OffscreenCacheEntry, FrameSlotCount> g_secondScreens;
+ webgpu::TextureWithSampler g_lastSecondScreen;
+ 
+-// The second screen's background, under what the game draws there: a dark blue panel with a faint grid
+-// and a lighter frame, in the spirit of the DS's Trauma Center screens (drawn here, not taken from any
+-// game). Made once per frame size, then copied in at the start of each frame.
++// The second screen's background, under what the game draws there. It follows the port's launcher
++// (launcher/web: index.html and launcher.css): white to the left, turning to aqua across a slanted edge,
++// a hexagon grid on the aqua side, light streaks across it. With boxes (AuroraSetSecondScreenBoxes) it
++// also has two dark panels like the launcher's title bar, where the operation's time and score and its
++// dialogue go, so their light letters stay readable. Drawn here, not taken from any game. Made once per
++// frame size and kind, then copied in at the start of each frame.
++std::array<webgpu::TextureWithSampler, 2> g_secondScreenBackgrounds;
+ webgpu::TextureWithSampler g_secondScreenBackground;
+ 
++namespace second_screen_art {
++struct Color {
++  float r, g, b;
++};
++
++Color mix(Color a, Color b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
++
++Color hex_color(uint32_t rgb) {
++  return {static_cast<float>((rgb >> 16) & 0xFF), static_cast<float>((rgb >> 8) & 0xFF),
++          static_cast<float>(rgb & 0xFF)};
++}
++
++// The launcher's backdrop gradient: 118 degrees, white to 47%, then aqua.
++Color gradient(float x, float y) {
++  // CSS: the line runs at 118 degrees through the middle of the 960x600 page.
++  constexpr float kAngle = 118.f * 3.14159265f / 180.f;
++  const float dx = std::sin(kAngle);
++  const float dy = -std::cos(kAngle);
++  const float length = std::abs(960.f * dx) + std::abs(600.f * dy);
++  const float t = ((x - 480.f) * dx + (y - 300.f) * dy) / length + 0.5f;
++  struct Stop {
++    float at;
++    uint32_t rgb;
++  };
++  constexpr std::array<Stop, 6> kStops{{{0.f, 0xFFFFFF}, {0.47f, 0xFFFFFF}, {0.473f, 0xC8FCFB}, {0.66f, 0x9EF7F5},
++                                        {0.88f, 0x5FE2DF}, {1.f, 0x3CCFCB}}};
++  if (t <= kStops.front().at) {
++    return hex_color(kStops.front().rgb);
++  }
++  for (size_t i = 1; i < kStops.size(); ++i) {
++    if (t <= kStops[i].at) {
++      const float u = (t - kStops[i - 1].at) / (kStops[i].at - kStops[i - 1].at);
++      return mix(hex_color(kStops[i - 1].rgb), hex_color(kStops[i].rgb), u);
++    }
++  }
++  return hex_color(kStops.back().rgb);
++}
++
++float segment_distance(float px, float py, float ax, float ay, float bx, float by, float* along = nullptr) {
++  const float vx = bx - ax;
++  const float vy = by - ay;
++  const float u = std::clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy), 0.f, 1.f);
++  if (along != nullptr) {
++    *along = u;
++  }
++  return std::hypot(px - (ax + u * vx), py - (ay + u * vy));
++}
++
++// How much of a line of this width covers the point (soft edge one page pixel wide).
++float stroke(float distance, float width) { return std::clamp(width * 0.5f + 0.5f - distance, 0.f, 1.f); }
++
++// The launcher's hexagon grid (a 36 x 62.35 tile: a hexagon and the line below it).
++float hexagons(float x, float y) {
++  const float tx = x - 36.f * std::floor(x / 36.f);
++  const float ty = y - 62.35f * std::floor(y / 62.35f);
++  constexpr std::array<std::array<float, 4>, 7> kLines{{{18, 0, 36, 10.4f},
++                                                        {36, 10.4f, 36, 31.2f},
++                                                        {36, 31.2f, 18, 41.6f},
++                                                        {18, 41.6f, 0, 31.2f},
++                                                        {0, 31.2f, 0, 10.4f},
++                                                        {0, 10.4f, 18, 0},
++                                                        {18, 41.6f, 18, 62.35f}}};
++  float distance = 1e9f;
++  for (const auto& line : kLines) {
++    distance = std::min(distance, segment_distance(tx, ty, line[0], line[1], line[2], line[3]));
++  }
++  return stroke(distance, 1.2f);
++}
++
++// Whether the point is on the aqua side, where the launcher draws its hexagons (560,0 960,0 960,600 250,600).
++bool in_hexagon_area(float x, float y) {
++  const float edge = 560.f + (250.f - 560.f) * (y / 600.f);
++  return x >= edge;
++}
++
++// A white streak that fades out at both ends, like the launcher's.
++float streak(float x, float y, float ax, float ay, float bx, float by, float width) {
++  float along = 0.f;
++  const float distance = segment_distance(x, y, ax, ay, bx, by, &along);
++  return stroke(distance, width) * 0.95f * (1.f - std::abs(along * 2.f - 1.f));
++}
++
++struct Box {
++  float left, top, right, bottom;
++};
++
++// The panels with boxes, as fractions of the screen: the time and score at the top left, the dialogue
++// along the bottom (see trauma_center_second_screen.cpp, which places them there).
++constexpr std::array<Box, 2> kBoxes{{{0.02f, 0.03f, 0.58f, 0.36f}, {0.02f, 0.73f, 0.98f, 0.97f}}};
++
++// The launcher's title bar, as a panel: dark grey from #45454B to #2A2A2E, with a thin light frame.
++bool box_color(float u, float v, float unit, Color& color, float& alpha) {
++  for (const auto& box : kBoxes) {
++    if (u < box.left || u > box.right || v < box.top || v > box.bottom) {
++      continue;
++    }
++    const float t = (v - box.top) / (box.bottom - box.top);
++    color = mix(hex_color(0x45454B), hex_color(0x2A2A2E), t);
++    alpha = 0.9f;
++    const float edge = std::min({u - box.left, box.right - u, v - box.top, box.bottom - v});
++    if (edge < 0.006f * unit) {
++      color = hex_color(0x5FE2DF);
++      alpha = 1.f;
++    }
++    return true;
++  }
++  return false;
++}
++} // namespace second_screen_art
++
+ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D size, wgpu::TextureFormat format) {
+-  auto& background = g_secondScreenBackground;
++  using namespace second_screen_art;
++  const bool boxes = AuroraGetSecondScreenBoxes();
++  auto& background = g_secondScreenBackgrounds[boxes ? 1 : 0];
+   if (background.texture && background.size.width == size.width && background.size.height == size.height &&
+       background.format == format) {
++    g_secondScreenBackground = background;
+     return background;
+   }
+   const bool bgra = format == wgpu::TextureFormat::BGRA8Unorm || format == wgpu::TextureFormat::BGRA8UnormSrgb;
+   const bool rgba = format == wgpu::TextureFormat::RGBA8Unorm || format == wgpu::TextureFormat::RGBA8UnormSrgb;
+   if (!bgra && !rgba) {
+     background = {};
++    g_secondScreenBackground = background;
+     return background;  // another window format: the screen stays black
+   }
+   const uint32_t width = size.width;
+   const uint32_t height = size.height;
+-  // Sizes in the frame's 640x480 units, scaled to the picture.
+-  const float unit = static_cast<float>(height) / 480.f;
+-  const int line = std::max(1, static_cast<int>(unit + 0.5f));
+-  const int gridStep = std::max(4, static_cast<int>(24.f * unit));
+-  const int frameInset = static_cast<int>(6.f * unit);
+   std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+-  for (uint32_t y = 0; y < height; ++y) {
+-    const float t = static_cast<float>(y) / static_cast<float>(std::max(1u, height - 1));
+-    for (uint32_t x = 0; x < width; ++x) {
+-      // Navy, a little lighter towards the bottom.
+-      float r = 10.f + 12.f * t;
+-      float g = 22.f + 24.f * t;
+-      float b = 48.f + 40.f * t;
+-      const bool gridLine = static_cast<int>(x) % gridStep < line || static_cast<int>(y) % gridStep < line;
+-      if (gridLine) {
+-        r += 10.f;
+-        g += 18.f;
+-        b += 26.f;
++  for (uint32_t py = 0; py < height; ++py) {
++    for (uint32_t px = 0; px < width; ++px) {
++      // The launcher's 960x600 page, stretched over the screen.
++      const float u = (static_cast<float>(px) + 0.5f) / static_cast<float>(width);
++      const float v = (static_cast<float>(py) + 0.5f) / static_cast<float>(height);
++      const float x = u * 960.f;
++      const float y = v * 600.f;
++      Color color = gradient(x, y);
++      if (in_hexagon_area(x, y)) {
++        color = mix(color, hex_color(0xFFFFFF), 0.55f * hexagons(x, y));
+       }
+-      const int fromEdge = std::min({static_cast<int>(x), static_cast<int>(y), static_cast<int>(width - 1 - x),
+-                                     static_cast<int>(height - 1 - y)});
+-      if (fromEdge >= frameInset && fromEdge < frameInset + 2 * line) {
+-        r = 70.f;
+-        g = 112.f;
+-        b = 170.f;
++      color = mix(color, hex_color(0x5FE2DF), 0.45f * stroke(segment_distance(x, y, 300, 660, 700, -40), 3.f));
++      color = mix(color, hex_color(0xFFFFFF), streak(x, y, 470, 640, 860, -40, 6.f));
++      color = mix(color, hex_color(0xFFFFFF), streak(x, y, 520, 640, 900, -20, 2.f));
++      Color boxColor{};
++      float boxAlpha = 0.f;
++      if (boxes && box_color(u, v, 1.f, boxColor, boxAlpha)) {
++        color = mix(color, boxColor, boxAlpha);
+       }
+-      uint8_t* pixel = &pixels[(static_cast<size_t>(y) * width + x) * 4];
+-      const auto red = static_cast<uint8_t>(r);
+-      const auto green = static_cast<uint8_t>(g);
+-      const auto blue = static_cast<uint8_t>(b);
++      uint8_t* pixel = &pixels[(static_cast<size_t>(py) * width + px) * 4];
++      const auto red = static_cast<uint8_t>(std::clamp(color.r, 0.f, 255.f));
++      const auto green = static_cast<uint8_t>(std::clamp(color.g, 0.f, 255.f));
++      const auto blue = static_cast<uint8_t>(std::clamp(color.b, 0.f, 255.f));
+       pixel[0] = bgra ? blue : red;
+       pixel[1] = green;
+       pixel[2] = bgra ? red : blue;
+@@ -534,6 +647,7 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
+   webgpu::g_queue.WriteTexture(&destination, pixels.data(), pixels.size(), &layout, &extent);
+   auto view = texture.CreateView();
+   background = {.texture = std::move(texture), .view = std::move(view), .size = extent, .format = format};
++  g_secondScreenBackground = background;
+   return background;
+ }
+ 
+@@ -1617,6 +1731,10 @@ void finish() {
+     g_lastSecondScreen = g_keptSecondScreen;
+     note_second_screen_shown(1);
+   } else {
++    // The background of the kind asked for now (with or without its panels).
++    if (g_secondScreenBackground.texture) {
++      second_screen_background(g_secondScreenBackground.size, g_secondScreenBackground.format);
++    }
+     g_lastSecondScreen = g_secondScreenBackground;
+     if (AuroraGetSecondScreen()) {
+       note_second_screen_shown(2);
