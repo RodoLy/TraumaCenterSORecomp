@@ -50,7 +50,27 @@ diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
  #include "encoding.hpp"
  #include "color_peek.hpp"
  #include "frame.hpp"
-@@ -522,26 +524,55 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
+@@ -61,6 +63,9 @@ struct FrameRecorder {
+   // The second screen: drawing on it now, and drawn on at all this frame (so the next part loads it).
+   bool inSecondScreen = false;
+   bool secondScreenUsed = false;
++  // Draws recorded on the second screen this frame (a part can run there and draw nothing, as a hidden
++  // picture does).
++  uint32_t secondScreenDraws = 0;
+   // Where the current drawing goes on the second screen: this size, moved by this many pixels.
+   float secondScreenScale = 1.f;
+   float secondScreenX = 0.f;
+@@ -344,6 +349,9 @@ void push_command(CommandType type, const Command::Data& data) {
+                 magic_enum::enum_name(type), g_recorder.currentRenderPass);
+   if (type == CommandType::Draw || type == CommandType::CustomDraw) {
+     renderPass.hasDraws = true;
++    if (g_recorder.inSecondScreen) {
++      ++g_recorder.secondScreenDraws;
++    }
+   }
+   renderPass.commands.push_back({
+       .type = type,
+@@ -522,26 +530,71 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
    return background;
  }
  
@@ -109,25 +129,63 @@ diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
 +    kept = {.texture = std::move(texture), .view = std::move(view), .size = desc.size, .format = drawn.format};
 +  }
 +  queue_second_screen_copy(drawn.texture, kept.texture, drawn.size);
++  static uint32_t keptCount = 0;
++  if (keptCount++ % 120 == 0) {
++    Log.info("second screen: kept its picture ({} times, {}x{})", keptCount, drawn.size.width, drawn.size.height);
++  }
++}
++
++// What the second screen shows, logged when it changes (to follow the layout in a test).
++void note_second_screen_shown(int shown) {
++  static int last = -1;
++  if (shown == last) {
++    return;
++  }
++  last = shown;
++  constexpr const char* kNames[] = {"what was drawn on it", "the kept picture", "the panel"};
++  Log.info("second screen shows {} (keeping: {}, showing kept: {}, kept picture: {})", kNames[shown],
++           AuroraKeepingSecondScreen(), AuroraShowingKeptSecondScreen(), g_keptSecondScreen.texture != nullptr);
 +}
 +
  OffscreenCacheEntry& second_screen_target(const wgpu::Extent3D size) {
    auto& entry = g_secondScreens[g_recorder.frameSlot];
    const auto colorFormat = webgpu::g_graphicsConfig.surfaceConfiguration.format;
-@@ -1497,8 +1528,14 @@ void finish() {
+@@ -735,6 +788,7 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
+   g_recorder.suspendedEfbPass.reset();
+   g_recorder.inSecondScreen = false;
+   g_recorder.secondScreenUsed = false;
++  g_recorder.secondScreenDraws = 0;
+ 
+   current_render_passes().emplace_back();
+   auto& pass = current_render_passes()[0];
+@@ -1497,9 +1551,28 @@ void finish() {
    }
    // A second screen the game left open is closed with the frame.
    end_second_screen();
 -  if (!g_recorder.secondScreenUsed) {
 -    // Nothing drawn on it this frame: it shows the background alone.
-+  if (g_recorder.secondScreenUsed) {
++  if (g_recorder.secondScreenUsed && g_recorder.secondScreenDraws == 0 && AuroraShowingKeptSecondScreen() &&
++      g_keptSecondScreen.texture) {
++    // Parts ran on it but drew nothing (a hidden picture): it is as if nothing ran there, so the kept
++    // picture stays, and this empty one is not kept.
++    g_lastSecondScreen = g_keptSecondScreen;
++    note_second_screen_shown(1);
++  } else if (g_recorder.secondScreenUsed && g_recorder.secondScreenDraws == 0) {
++    note_second_screen_shown(0);
++  } else if (g_recorder.secondScreenUsed) {
 +    if (AuroraKeepingSecondScreen() && g_lastSecondScreen.texture) {
 +      keep_second_screen(g_lastSecondScreen);
 +    }
++    note_second_screen_shown(0);
 +  } else if (AuroraShowingKeptSecondScreen() && g_keptSecondScreen.texture) {
 +    // Nothing drawn on it this frame: the kept picture, or else the background alone.
 +    g_lastSecondScreen = g_keptSecondScreen;
++    note_second_screen_shown(1);
 +  } else {
      g_lastSecondScreen = g_secondScreenBackground;
++    if (AuroraGetSecondScreen()) {
++      note_second_screen_shown(2);
++    }
    }
    AURORA_ASSERT(!g_recorder.inOffscreen, "finish called while offscreen rendering is active");
+   if (g_recorder.currentRenderPass != UINT32_MAX) {
