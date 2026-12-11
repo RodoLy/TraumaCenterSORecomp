@@ -86,7 +86,7 @@ diff --git a/runtime/src/hle/game_mods/trauma_center_second_screen.cpp b/runtime
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/game_mods/trauma_center_second_screen.cpp
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,362 @@
 +// Trauma Center: Second Opinion on two screens, laid out like the Nintendo DS's Trauma Center.
 +//
 +//   In an operation: the screen above has the time and the score (the game's own, larger, in a panel
@@ -98,7 +98,8 @@ new file mode 100644
 +//   the screen below the city map with its marks (the place's name, the marker). The game shows the
 +//   map only now and then; the screen below keeps the last map it showed, like the DS.
 +//   Behind what the game draws on the second screen there is a background like the port's launcher
-+//   (aurora), with two dark panels in an operation so the game's light letters stay readable.
++//   (aurora), and in an operation a dark panel behind the time and score and behind the dialogue, shown
++//   only while they draw something, so the game's light letters stay readable.
 +//
 +// It is meant for handhelds with two screens. On a PC it is tried with this line in Config.toml, and
 +// the window is split in two (each half 4:3, like the DS's screens):
@@ -171,12 +172,17 @@ new file mode 100644
 +// bar).
 +const std::set<std::string_view> kBelowWithMap = {kBackground, "LMapDraw"};
 +
-+// Where a drawing goes on the screen above in an operation: this size (from the top-left corner), then
-+// moved by this much, as fractions of the screen (see GXBeginSecondScreenPlaced).
++// Where a drawing goes on the screen above in an operation: a point at p goes to p * scale + (x, y), as
++// fractions of the picture that is seen (see GXBeginSecondScreenPlaced). With a panel (left, top, right,
++// bottom), aurora puts a dark panel there behind it while it draws something.
 +struct Placement {
 +    float scale = 1.f;
 +    float x = 0.f;
 +    float y = 0.f;
++    float panelLeft = 0.f;
++    float panelTop = 0.f;
++    float panelRight = 0.f;
++    float panelBottom = 0.f;
 +};
 +// A part of the frame, as fractions of it (GXSetPictureClip).
 +struct PicturePart {
@@ -186,15 +192,18 @@ new file mode 100644
 +    float bottom = 1.f;
 +};
 +// The operation's bar: the vital signs are its left 65% (they stay below, with everything else the bar
-+// draws on that side); the time and the score are its top right corner, 1.55 times as large in the panel
-+// at the top left of the screen above (aurora's panel: 0.02-0.58 across, 0.03-0.36 down).
++// draws on that side); the time and the score are its top right corner (0.65-1.0 across, 0-0.19 down),
++// 1.3 times as large on a panel at the top left of the screen above.
 +const PicturePart kVitalSigns = {0.f, 0.f, 0.65f, 1.f};
-+const PicturePart kTimeAndScore = {0.65f, 0.f, 1.f, 0.2f};
-+const Placement kTimeAndScoreInOperation = {1.55f, 0.03f - 0.65f * 1.55f, 0.04f};
-+// The person who speaks, 1.3 times as large, still at the bottom right; the dialogue moved left, out of
-+// the way, and a little down, like the DS's dialogue box.
-+const Placement kSpeakerInOperation = {1.3f, -0.3f, -0.15f};
-+const Placement kDialogueInOperation = {1.f, -0.27f, 0.08f};
++const PicturePart kTimeAndScore = {0.65f, 0.f, 1.f, 0.19f};
++const Placement kTimeAndScoreInOperation = {1.3f, 0.04f - 0.65f * 1.3f, 0.06f, 0.025f, 0.04f, 0.51f, 0.33f};
++// All in fractions of the picture seen. In the game's picture the person who speaks stands at the bottom
++// right (about 0.76-1.0 across, 0.5-1.0 down) and the dialogue runs at the bottom (0.32-0.86 across,
++// 0.81-0.91 down). On the screen above the person is 1.15 times as large, still standing on the bottom
++// right corner; the dialogue moves left, out of the person's way, onto a panel along the bottom like
++// the DS's dialogue box.
++const Placement kSpeakerInOperation = {1.15f, -0.15f, -0.15f};
++const Placement kDialogueInOperation = {1.f, -0.26f, 0.f, 0.025f, 0.76f, 0.70f, 0.97f};
 +
 +// The story's background: the work area is the task's +0x38; in it, the background shown now is slot
 +// +0x26C (0 to 2). The picture loader below notes which slots hold a city map (map%02d.tpx) rather
@@ -298,7 +307,6 @@ new file mode 100644
 +        AuroraSetSecondScreenBelow(false);
 +        AuroraKeepSecondScreen(false);
 +        AuroraShowKeptSecondScreen(false);
-+        AuroraSetSecondScreenBoxes(true);
 +        if (name == kOperationBar) {
 +            return Screen::BarOnBoth;
 +        }
@@ -312,7 +320,6 @@ new file mode 100644
 +    // The story: the second screen below, showing the last map while the game shows none.
 +    AuroraSetSecondScreenBelow(true);
 +    AuroraShowKeptSecondScreen(true);
-+    AuroraSetSecondScreenBoxes(false);
 +    if (g_mapShown && now - g_lastBackground < kLayoutLinger) {
 +        // The map and its marks go below, and are kept for the frames after.
 +        AuroraKeepSecondScreen(true);
@@ -358,7 +365,10 @@ new file mode 100644
 +        GuestFunctions::BaseTranslation(function)(ctx);
 +        break;
 +    case Screen::Second:
-+        GxWorker::Run([placement] { GXBeginSecondScreenPlaced(placement.scale, placement.x, placement.y); });
++        GxWorker::Run([placement] {
++            GXBeginSecondScreenOnPanel(placement.scale, placement.x, placement.y, placement.panelLeft,
++                                       placement.panelTop, placement.panelRight, placement.panelBottom);
++        });
 +        GuestFunctions::BaseTranslation(function)(ctx);
 +        GxWorker::Run([] { GXEndSecondScreen(); });
 +        break;
@@ -374,7 +384,8 @@ new file mode 100644
 +        GxWorker::Run([] {
 +            GXSetPictureClip(kTimeAndScore.left, kTimeAndScore.top, kTimeAndScore.right, kTimeAndScore.bottom);
 +            const Placement& place = kTimeAndScoreInOperation;
-+            GXBeginSecondScreenPlaced(place.scale, place.x, place.y);
++            GXBeginSecondScreenOnPanel(place.scale, place.x, place.y, place.panelLeft, place.panelTop,
++                                       place.panelRight, place.panelBottom);
 +        });
 +        GuestFunctions::BaseTranslation(function)(ctx);
 +        GxWorker::Run([] {
