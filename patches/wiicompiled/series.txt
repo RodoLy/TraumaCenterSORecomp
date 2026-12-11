@@ -71,4 +71,5 @@ aurora-main aurora-second-screen-panel
 aurora-main aurora-second-screen-keep
 aurora-main aurora-second-screen-clip
 aurora-main aurora-second-screen-launcher-look
+aurora-main aurora-second-screen-picture-seen
 . trauma-center-second-screen

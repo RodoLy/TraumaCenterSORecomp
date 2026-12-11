@@ -1,0 +1,520 @@
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -204,21 +204,24 @@ bool AuroraGetSecondScreenBelow(void);
+  * the second screen shows the kept picture instead of the empty panel. Both false at first.
+  */
+ void AuroraKeepSecondScreen(bool keep);
+-/** Whether the second screen's background has its two dark panels (for light letters); false at first. */
+-void AuroraSetSecondScreenBoxes(bool boxes);
+-bool AuroraGetSecondScreenBoxes(void);
+ void AuroraShowKeptSecondScreen(bool show);
+ bool AuroraKeepingSecondScreen(void);
+ bool AuroraShowingKeptSecondScreen(void);
+ void GXBeginSecondScreen(void);
+ /**
+- * GXBeginSecondScreen, with what is drawn placed elsewhere on the second screen: made `scale` times as
+- * large (from the frame's top-left corner), then moved by (x, y), as fractions of the frame's width and
+- * height. GXBeginSecondScreenPlaced(1, 0, 0) is GXBeginSecondScreen().
++ * GXBeginSecondScreen, with what is drawn placed elsewhere on the second screen: a point at p goes to
++ * p * scale + (x, y), all as fractions of the picture that is seen (the game's display copy, which can be
++ * smaller than the frame). GXBeginSecondScreenPlaced(1, 0, 0) is GXBeginSecondScreen().
+  */
+ void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y);
+ /**
+- * Only this part of the frame is drawn from now on, as fractions of its width and height:
++ * GXBeginSecondScreenPlaced on a dark panel (left, top, right, bottom, fractions of the picture seen), put
++ * there before the drawing on frames after one where it drew something, so light letters stay readable
++ * and an empty panel never shows.
++ */
++void GXBeginSecondScreenOnPanel(f32 scale, f32 x, f32 y, f32 left, f32 top, f32 right, f32 bottom);
++/**
++ * Only this part of the picture is drawn from now on, as fractions of the picture that is seen:
+  * GXSetPictureClip(0, 0, 1, 1) is all of it again. It works on the game's picture and on the second
+  * screen, where the part is taken from the drawing before it is placed. A game can draw one part of a
+  * picture on each screen this way.
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -158,13 +158,8 @@ std::atomic_bool g_secondScreen{false};
+ std::atomic_bool g_secondScreenBelow{false};
+ std::atomic_bool g_keepSecondScreen{false};
+ std::atomic_bool g_showKeptSecondScreen{false};
+-std::atomic_bool g_secondScreenBoxes{false};
+ } // namespace
+ 
+-void AuroraSetSecondScreenBoxes(bool boxes) { g_secondScreenBoxes.store(boxes, std::memory_order_relaxed); }
+-
+-bool AuroraGetSecondScreenBoxes() { return g_secondScreenBoxes.load(std::memory_order_relaxed); }
+-
+ void AuroraKeepSecondScreen(bool keep) { g_keepSecondScreen.store(keep, std::memory_order_relaxed); }
+ 
+ void AuroraShowKeptSecondScreen(bool show) { g_showKeptSecondScreen.store(show, std::memory_order_relaxed); }
+@@ -195,7 +190,9 @@ void GXSetPictureClip(f32 left, f32 top, f32 right, f32 bottom) {
+   aurora::gx::fifo::publish();
+ }
+ 
+-void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y) {
++void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y) { GXBeginSecondScreenOnPanel(scale, x, y, 0.f, 0.f, 0.f, 0.f); }
++
++void GXBeginSecondScreenOnPanel(f32 scale, f32 x, f32 y, f32 left, f32 top, f32 right, f32 bottom) {
+   if (!AuroraGetSecondScreen()) {
+     return;
+   }
+@@ -203,6 +200,10 @@ void GXBeginSecondScreenPlaced(f32 scale, f32 x, f32 y) {
+   GX_WRITE_F32(scale);
+   GX_WRITE_F32(x);
+   GX_WRITE_F32(y);
++  GX_WRITE_F32(left);
++  GX_WRITE_F32(top);
++  GX_WRITE_F32(right);
++  GX_WRITE_F32(bottom);
+   aurora::gx::fifo::publish();
+ }
+ 
+diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
+--- a/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -142,6 +142,8 @@ void copy_disp(GXBool clear, u32 copyControl) noexcept {
+   const u32 iScale = g_gxState.bpRegValid.test(0x4E) ? g_gxState.bpRegCache[0x4E] & 0x1ffu : 256u;
+   const u32 logicalDstHeight = num_xfb_lines(static_cast<u16>(src.height), iScale);
+   const auto rect = map_logical_scissor(src);
++  // The second screen shows this same part of its picture (aurora.cpp).
++  gfx::set_display_part(rect);
+   const auto [dstWidth, dstHeight] = scale_copy_dst(std::max<u32>(logicalDstWidth, 1), std::max<u32>(logicalDstHeight, 1));
+ 
+   auto& texture = g_gxState.displayCopyTexture;
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -26,6 +26,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <array>
++#include <map>
+ #include <cstring>
+ #include <new>
+ #include <optional>
+@@ -74,6 +75,7 @@ struct FrameRecorder {
+   // Draws recorded on the second screen this frame (a part can run there and draw nothing, as a hidden
+   // picture does).
+   uint32_t secondScreenDraws = 0;
++  uint32_t secondScreenDrawsAtBegin = 0;
+   // Where the current drawing goes on the second screen: this size, moved by this many pixels.
+   float secondScreenScale = 1.f;
+   float secondScreenX = 0.f;
+@@ -470,8 +472,11 @@ webgpu::TextureWithSampler g_lastSecondScreen;
+ // also has two dark panels like the launcher's title bar, where the operation's time and score and its
+ // dialogue go, so their light letters stay readable. Drawn here, not taken from any game. Made once per
+ // frame size and kind, then copied in at the start of each frame.
+-std::array<webgpu::TextureWithSampler, 2> g_secondScreenBackgrounds;
+ webgpu::TextureWithSampler g_secondScreenBackground;
++// The part of the frame the game shows (its display copy), as fractions of the frame: the frame can be
++// taller than the picture (640x528 holding a 640x456 picture). Positions on the second screen are given
++// in fractions of this part, like what is seen.
++PicturePart g_displayPart;
+ 
+ namespace second_screen_art {
+ struct Color {
+@@ -555,48 +560,21 @@ float streak(float x, float y, float ax, float ay, float bx, float by, float wid
+   return stroke(distance, width) * 0.95f * (1.f - std::abs(along * 2.f - 1.f));
+ }
+ 
+-struct Box {
+-  float left, top, right, bottom;
+-};
+-
+-// The panels with boxes, as fractions of the screen: the time and score at the top left, the dialogue
+-// along the bottom (see trauma_center_second_screen.cpp, which places them there).
+-constexpr std::array<Box, 2> kBoxes{{{0.02f, 0.03f, 0.58f, 0.36f}, {0.02f, 0.73f, 0.98f, 0.97f}}};
+-
+-// The launcher's title bar, as a panel: dark grey from #45454B to #2A2A2E, with a thin light frame.
+-bool box_color(float u, float v, float unit, Color& color, float& alpha) {
+-  for (const auto& box : kBoxes) {
+-    if (u < box.left || u > box.right || v < box.top || v > box.bottom) {
+-      continue;
+-    }
+-    const float t = (v - box.top) / (box.bottom - box.top);
+-    color = mix(hex_color(0x45454B), hex_color(0x2A2A2E), t);
+-    alpha = 0.9f;
+-    const float edge = std::min({u - box.left, box.right - u, v - box.top, box.bottom - v});
+-    if (edge < 0.006f * unit) {
+-      color = hex_color(0x5FE2DF);
+-      alpha = 1.f;
+-    }
+-    return true;
+-  }
+-  return false;
+-}
+ } // namespace second_screen_art
+ 
+ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D size, wgpu::TextureFormat format) {
+   using namespace second_screen_art;
+-  const bool boxes = AuroraGetSecondScreenBoxes();
+-  auto& background = g_secondScreenBackgrounds[boxes ? 1 : 0];
++  static PicturePart madeFor;
++  auto& background = g_secondScreenBackground;
+   if (background.texture && background.size.width == size.width && background.size.height == size.height &&
+-      background.format == format) {
+-    g_secondScreenBackground = background;
++      background.format == format && madeFor == g_displayPart) {
+     return background;
+   }
++  madeFor = g_displayPart;
+   const bool bgra = format == wgpu::TextureFormat::BGRA8Unorm || format == wgpu::TextureFormat::BGRA8UnormSrgb;
+   const bool rgba = format == wgpu::TextureFormat::RGBA8Unorm || format == wgpu::TextureFormat::RGBA8UnormSrgb;
+   if (!bgra && !rgba) {
+     background = {};
+-    g_secondScreenBackground = background;
+     return background;  // another window format: the screen stays black
+   }
+   const uint32_t width = size.width;
+@@ -604,9 +582,11 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
+   std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+   for (uint32_t py = 0; py < height; ++py) {
+     for (uint32_t px = 0; px < width; ++px) {
+-      // The launcher's 960x600 page, stretched over the screen.
+-      const float u = (static_cast<float>(px) + 0.5f) / static_cast<float>(width);
+-      const float v = (static_cast<float>(py) + 0.5f) / static_cast<float>(height);
++      // The launcher's 960x600 page, stretched over the part of the frame that is seen.
++      const float u = ((static_cast<float>(px) + 0.5f) / static_cast<float>(width) - g_displayPart.x) /
++                      g_displayPart.width;
++      const float v = ((static_cast<float>(py) + 0.5f) / static_cast<float>(height) - g_displayPart.y) /
++                      g_displayPart.height;
+       const float x = u * 960.f;
+       const float y = v * 600.f;
+       Color color = gradient(x, y);
+@@ -616,11 +596,6 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
+       color = mix(color, hex_color(0x5FE2DF), 0.45f * stroke(segment_distance(x, y, 300, 660, 700, -40), 3.f));
+       color = mix(color, hex_color(0xFFFFFF), streak(x, y, 470, 640, 860, -40, 6.f));
+       color = mix(color, hex_color(0xFFFFFF), streak(x, y, 520, 640, 900, -20, 2.f));
+-      Color boxColor{};
+-      float boxAlpha = 0.f;
+-      if (boxes && box_color(u, v, 1.f, boxColor, boxAlpha)) {
+-        color = mix(color, boxColor, boxAlpha);
+-      }
+       uint8_t* pixel = &pixels[(static_cast<size_t>(py) * width + px) * 4];
+       const auto red = static_cast<uint8_t>(std::clamp(color.r, 0.f, 255.f));
+       const auto green = static_cast<uint8_t>(std::clamp(color.g, 0.f, 255.f));
+@@ -647,10 +622,73 @@ const webgpu::TextureWithSampler& second_screen_background(const wgpu::Extent3D
+   webgpu::g_queue.WriteTexture(&destination, pixels.data(), pixels.size(), &layout, &extent);
+   auto view = texture.CreateView();
+   background = {.texture = std::move(texture), .view = std::move(view), .size = extent, .format = format};
+-  g_secondScreenBackground = background;
+   return background;
+ }
+ 
++// A dark panel behind a drawing on the second screen, like the launcher's title bar: dark grey from
++// #45454B to #2A2A2E, with a thin aqua frame. Made once per size.
++struct PanelPicture {
++  webgpu::TextureWithSampler texture;
++  bool drewLastFrame = false;
++  bool drewThisFrame = false;
++};
++std::map<std::array<int32_t, 4>, PanelPicture> g_panels;
++// The panel of the drawing on the second screen now, if any.
++PanelPicture* g_currentPanel = nullptr;
++
++webgpu::TextureWithSampler make_panel_picture(uint32_t width, uint32_t height, wgpu::TextureFormat format) {
++  using namespace second_screen_art;
++  const bool bgra = format == wgpu::TextureFormat::BGRA8Unorm || format == wgpu::TextureFormat::BGRA8UnormSrgb;
++  const bool rgba = format == wgpu::TextureFormat::RGBA8Unorm || format == wgpu::TextureFormat::RGBA8UnormSrgb;
++  if ((!bgra && !rgba) || width == 0 || height == 0) {
++    return {};
++  }
++  const auto frame = std::max<uint32_t>(2, height / 120);
++  std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
++  for (uint32_t py = 0; py < height; ++py) {
++    const float t = static_cast<float>(py) / static_cast<float>(std::max(1u, height - 1));
++    for (uint32_t px = 0; px < width; ++px) {
++      const uint32_t edge = std::min({px, py, width - 1 - px, height - 1 - py});
++      const Color color = edge < frame ? hex_color(0x5FE2DF) : mix(hex_color(0x45454B), hex_color(0x2A2A2E), t);
++      uint8_t* pixel = &pixels[(static_cast<size_t>(py) * width + px) * 4];
++      pixel[0] = static_cast<uint8_t>(bgra ? color.b : color.r);
++      pixel[1] = static_cast<uint8_t>(color.g);
++      pixel[2] = static_cast<uint8_t>(bgra ? color.r : color.b);
++      pixel[3] = 255;
++    }
++  }
++  const wgpu::TextureDescriptor desc{
++      .label = "Second Screen Panel",
++      .usage = wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst,
++      .dimension = wgpu::TextureDimension::e2D,
++      .size = {width, height, 1},
++      .format = format,
++      .mipLevelCount = 1,
++      .sampleCount = 1,
++  };
++  auto texture = webgpu::g_device.CreateTexture(&desc);
++  const wgpu::TexelCopyTextureInfo destination{.texture = texture};
++  const wgpu::TexelCopyBufferLayout layout{.bytesPerRow = width * 4, .rowsPerImage = height};
++  webgpu::g_queue.WriteTexture(&destination, pixels.data(), pixels.size(), &layout, &desc.size);
++  auto view = texture.CreateView();
++  return {.texture = std::move(texture), .view = std::move(view), .size = desc.size, .format = format};
++}
++
++void set_display_part(const ClipRect& rect) noexcept {
++  const auto size = get_render_target_size();
++  if (size.x == 0 || size.y == 0 || rect.width <= 0 || rect.height <= 0) {
++    return;
++  }
++  g_displayPart = {
++      .x = static_cast<float>(rect.x) / static_cast<float>(size.x),
++      .y = static_cast<float>(rect.y) / static_cast<float>(size.y),
++      .width = static_cast<float>(rect.width) / static_cast<float>(size.x),
++      .height = static_cast<float>(rect.height) / static_cast<float>(size.y),
++  };
++}
++
++PicturePart display_part() noexcept { return g_displayPart; }
++
+ // A whole-picture copy, in the frame's order, without touching the pass being recorded.
+ void queue_second_screen_copy(const wgpu::Texture& source, const wgpu::Texture& target, const wgpu::Extent3D size) {
+   auto& frame = current_frame_packet();
+@@ -665,6 +703,21 @@ void queue_second_screen_copy(const wgpu::Texture& source, const wgpu::Texture&
+   enqueue_op(frame, opIndex);
+ }
+ 
++// Copies a panel picture into the second screen at (x, y).
++void queue_panel_copy(const wgpu::Texture& panel, const wgpu::Texture& target, uint32_t x, uint32_t y,
++                      const wgpu::Extent3D size) {
++  auto& frame = current_frame_packet();
++  const auto copyIndex = static_cast<uint32_t>(frame.textureCopies.size());
++  frame.textureCopies.emplace_back(TextureCopy{
++      .src = {.texture = panel},
++      .dst = {.texture = target, .origin = {x, y, 0}},
++      .size = {size.width, size.height, 1},
++  });
++  const auto opIndex = static_cast<uint32_t>(frame.ops.size());
++  frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::TextureCopy, copyIndex));
++  enqueue_op(frame, opIndex);
++}
++
+ // Copies the background into the second screen, before the frame's first drawing on it.
+ bool fill_second_screen_background(const wgpu::Texture& target, const wgpu::Extent3D size,
+                                    wgpu::TextureFormat format) {
+@@ -679,6 +732,52 @@ bool fill_second_screen_background(const wgpu::Texture& target, const wgpu::Exte
+ // The picture kept from the second screen (AuroraKeepSecondScreen), shown on frames with nothing on it.
+ webgpu::TextureWithSampler g_keptSecondScreen;
+ 
++// The part of the second screen that matches the game's picture (its display copy), one per frame slot.
++std::array<webgpu::TextureWithSampler, FrameSlotCount> g_shownSecondScreens;
++
++// What the window shows of the second screen: the same part of it that the game shows of its frame.
++webgpu::TextureWithSampler shown_part_of_second_screen(const webgpu::TextureWithSampler& whole) {
++  const auto& part = g_displayPart;
++  if (!whole.texture || part == PicturePart{}) {
++    return whole;
++  }
++  const auto frameWidth = static_cast<float>(whole.size.width);
++  const auto frameHeight = static_cast<float>(whole.size.height);
++  const auto left = static_cast<uint32_t>(std::clamp(part.x * frameWidth, 0.f, frameWidth - 1.f));
++  const auto top = static_cast<uint32_t>(std::clamp(part.y * frameHeight, 0.f, frameHeight - 1.f));
++  const auto width = std::min(static_cast<uint32_t>(part.width * frameWidth + 0.5f), whole.size.width - left);
++  const auto height = std::min(static_cast<uint32_t>(part.height * frameHeight + 0.5f), whole.size.height - top);
++  if (width == 0 || height == 0 || (width == whole.size.width && height == whole.size.height)) {
++    return whole;
++  }
++  auto& shown = g_shownSecondScreens[g_recorder.frameSlot];
++  if (!shown.texture || shown.size.width != width || shown.size.height != height || shown.format != whole.format) {
++    const wgpu::TextureDescriptor desc{
++        .label = "Second Screen Shown Part",
++        .usage = wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::TextureBinding,
++        .dimension = wgpu::TextureDimension::e2D,
++        .size = {width, height, 1},
++        .format = whole.format,
++        .mipLevelCount = 1,
++        .sampleCount = 1,
++    };
++    auto texture = webgpu::g_device.CreateTexture(&desc);
++    auto view = texture.CreateView();
++    shown = {.texture = std::move(texture), .view = std::move(view), .size = desc.size, .format = whole.format};
++  }
++  auto& frame = current_frame_packet();
++  const auto copyIndex = static_cast<uint32_t>(frame.textureCopies.size());
++  frame.textureCopies.emplace_back(TextureCopy{
++      .src = {.texture = whole.texture, .origin = {left, top, 0}},
++      .dst = {.texture = shown.texture},
++      .size = {width, height, 1},
++  });
++  const auto opIndex = static_cast<uint32_t>(frame.ops.size());
++  frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::TextureCopy, copyIndex));
++  enqueue_op(frame, opIndex);
++  return shown;
++}
++
+ // Keeps a copy of this frame's second screen.
+ void keep_second_screen(const webgpu::TextureWithSampler& drawn) {
+   auto& kept = g_keptSecondScreen;
+@@ -910,6 +1009,10 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
+   g_recorder.inSecondScreen = false;
+   g_recorder.secondScreenUsed = false;
+   g_recorder.secondScreenDraws = 0;
++  for (auto& [where, panel] : g_panels) {
++    panel.drewLastFrame = panel.drewThisFrame;
++    panel.drewThisFrame = false;
++  }
+ 
+   current_render_passes().emplace_back();
+   auto& pass = current_render_passes()[0];
+@@ -1216,10 +1319,13 @@ void push_effective_scissor() noexcept {
+ }
+ 
+ void set_picture_clip(float left, float top, float right, float bottom) noexcept {
+-  g_recorder.clipLeft = std::clamp(left, 0.f, 1.f);
+-  g_recorder.clipTop = std::clamp(top, 0.f, 1.f);
+-  g_recorder.clipRight = std::clamp(right, g_recorder.clipLeft, 1.f);
+-  g_recorder.clipBottom = std::clamp(bottom, g_recorder.clipTop, 1.f);
++  // Given for the picture seen; kept for the whole frame. All of the picture is all of the frame.
++  const auto& part = g_displayPart;
++  const bool all = left <= 0.f && top <= 0.f && right >= 1.f && bottom >= 1.f;
++  g_recorder.clipLeft = all ? 0.f : std::clamp(part.x + left * part.width, 0.f, 1.f);
++  g_recorder.clipTop = all ? 0.f : std::clamp(part.y + top * part.height, 0.f, 1.f);
++  g_recorder.clipRight = all ? 1.f : std::clamp(part.x + right * part.width, g_recorder.clipLeft, 1.f);
++  g_recorder.clipBottom = all ? 1.f : std::clamp(part.y + bottom * part.height, g_recorder.clipTop, 1.f);
+   if (g_recorder.currentRenderPass != UINT32_MAX) {
+     push_effective_scissor();
+   }
+@@ -1435,7 +1541,7 @@ void end_offscreen() {
+   restore_efb();
+ }
+ 
+-void begin_second_screen(float scale, float x, float y) {
++void begin_second_screen(float scale, float x, float y, SecondScreenPanel panel) {
+   ZoneScoped;
+   if (!g_recorder.active() || g_recorder.currentRenderPass == UINT32_MAX || g_recorder.inOffscreen) {
+     return;
+@@ -1468,15 +1574,46 @@ void begin_second_screen(float scale, float x, float y) {
+   } else {
+     color.clearValue = {0.f, 0.f, 0.f, 1.f};
+   }
++  // Fractions of the picture seen, in pixels of the frame.
++  const auto& part = g_displayPart;
++  const auto frameWidth = static_cast<float>(size.width);
++  const auto frameHeight = static_cast<float>(size.height);
++  g_currentPanel = nullptr;
++  if (panel.right > panel.left && panel.bottom > panel.top) {
++    const auto left = static_cast<uint32_t>(std::clamp((part.x + panel.left * part.width) * frameWidth, 0.f, frameWidth));
++    const auto top =
++        static_cast<uint32_t>(std::clamp((part.y + panel.top * part.height) * frameHeight, 0.f, frameHeight));
++    const auto right =
++        static_cast<uint32_t>(std::clamp((part.x + panel.right * part.width) * frameWidth, 0.f, frameWidth));
++    const auto bottom =
++        static_cast<uint32_t>(std::clamp((part.y + panel.bottom * part.height) * frameHeight, 0.f, frameHeight));
++    if (right > left && bottom > top) {
++      auto& picture = g_panels[{static_cast<int32_t>(left), static_cast<int32_t>(top), static_cast<int32_t>(right),
++                                static_cast<int32_t>(bottom)}];
++      g_currentPanel = &picture;
++      // Shown once the drawing has drawn something, so an empty panel never stands alone.
++      if (picture.drewLastFrame) {
++        if (!picture.texture.texture || picture.texture.format != target.color.format) {
++          picture.texture = make_panel_picture(right - left, bottom - top, target.color.format);
++        }
++        if (picture.texture.texture) {
++          queue_panel_copy(picture.texture.texture, target.color.texture, left, top, picture.texture.size);
++        }
++      }
++    }
++  }
++  g_recorder.secondScreenDrawsAtBegin = g_recorder.secondScreenDraws;
+   current_render_passes().emplace_back(std::move(newPass));
+   ++g_recorder.currentRenderPass;
+   g_recorder.inOffscreen = true;
+   g_recorder.inSecondScreen = true;
+   g_recorder.secondScreenUsed = true;
+   g_lastSecondScreen = target.color;
++  // The placement is given for the picture seen: a point at p there goes to p * scale + (x, y). In
++  // pixels of the frame that is p * scale plus the part's corner * (1 - scale) plus (x, y) * its size.
+   g_recorder.secondScreenScale = scale;
+-  g_recorder.secondScreenX = x * static_cast<float>(size.width);
+-  g_recorder.secondScreenY = y * static_cast<float>(size.height);
++  g_recorder.secondScreenX = part.x * frameWidth * (1.f - scale) + x * part.width * frameWidth;
++  g_recorder.secondScreenY = part.y * frameHeight * (1.f - scale) + y * part.height * frameHeight;
+   g_recorder.cachedViewport = placed_on_second_screen(g_recorder.cachedViewport);
+   g_recorder.cachedScissor = effective_scissor();
+   push_command(CommandType::SetViewport, Command::Data{.setViewport = g_recorder.cachedViewport});
+@@ -1488,6 +1625,10 @@ void end_second_screen() {
+   if (!g_recorder.inSecondScreen) {
+     return;
+   }
++  if (g_currentPanel != nullptr && g_recorder.secondScreenDraws > g_recorder.secondScreenDrawsAtBegin) {
++    g_currentPanel->drewThisFrame = true;
++  }
++  g_currentPanel = nullptr;
+   auto& pass = current_render_passes()[g_recorder.currentRenderPass];
+   pass.discardable = false;  // nothing reads it back in the frame, but it is shown
+   enqueue_pass(current_frame_packet(), g_recorder.currentRenderPass);
+@@ -1731,15 +1872,14 @@ void finish() {
+     g_lastSecondScreen = g_keptSecondScreen;
+     note_second_screen_shown(1);
+   } else {
+-    // The background of the kind asked for now (with or without its panels).
+-    if (g_secondScreenBackground.texture) {
+-      second_screen_background(g_secondScreenBackground.size, g_secondScreenBackground.format);
+-    }
+     g_lastSecondScreen = g_secondScreenBackground;
+     if (AuroraGetSecondScreen()) {
+       note_second_screen_shown(2);
+     }
+   }
++  if (AuroraGetSecondScreen()) {
++    g_lastSecondScreen = shown_part_of_second_screen(g_lastSecondScreen);
++  }
+   AURORA_ASSERT(!g_recorder.inOffscreen, "finish called while offscreen rendering is active");
+   if (g_recorder.currentRenderPass != UINT32_MAX) {
+     auto& frame = current_frame_packet();
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -74,11 +74,30 @@ void queue_texture_copy(wgpu::TexelCopyTextureInfo src, wgpu::TexelCopyTextureIn
+ void begin_offscreen(uint32_t width, uint32_t height);
+ // The second screen (AuroraSetSecondScreen): the draws between these two go to a picture of the
+ // frame's size, black at the start of each frame. Nested in an offscreen pass, they do nothing.
++// A part of the frame, as fractions of it.
++struct PicturePart {
++  float x = 0.f;
++  float y = 0.f;
++  float width = 1.f;
++  float height = 1.f;
++  bool operator==(const PicturePart&) const = default;
++};
++// The part of the frame the game shows, from its display copy (the frame can be taller than the picture).
++void set_display_part(const ClipRect& rect) noexcept;
++PicturePart display_part() noexcept;
+ // What follows is drawn on the second screen, `scale` times as large and moved by (x, y), as fractions
+-// of the frame (see GXBeginSecondScreenPlaced).
+-void begin_second_screen(float scale = 1.f, float x = 0.f, float y = 0.f);
+-// Only this part of the frame is drawn from now on (fractions of the frame; 0, 0, 1, 1 is all of it). On
+-// the second screen the part is taken before the drawing is placed (see GXSetPictureClip).
++// of the picture that is seen (see GXBeginSecondScreenPlaced). With a panel (left, top, right, bottom,
++// fractions of the picture seen; all zero for none), a dark panel is put there first, on frames after one
++// where the drawing drew something.
++struct SecondScreenPanel {
++  float left = 0.f;
++  float top = 0.f;
++  float right = 0.f;
++  float bottom = 0.f;
++};
++void begin_second_screen(float scale = 1.f, float x = 0.f, float y = 0.f, SecondScreenPanel panel = {});
++// Only this part of the picture is drawn from now on (fractions of the picture that is seen; 0, 0, 1, 1
++// is all of it). On the second screen the part is taken before the drawing is placed (GXSetPictureClip).
+ void set_picture_clip(float left, float top, float right, float bottom) noexcept;
+ void end_second_screen();
+ // The second screen of the frame finish() closed last; empty when nothing was drawn on it.
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -1449,7 +1449,12 @@ void handle_aurora(ByteReader& reader) noexcept {
+     const f32 scale = reader.read<f32>();
+     const f32 x = reader.read<f32>();
+     const f32 y = reader.read<f32>();
+-    gfx::begin_second_screen(scale, x, y);
++    gfx::SecondScreenPanel panel;
++    panel.left = reader.read<f32>();
++    panel.top = reader.read<f32>();
++    panel.right = reader.read<f32>();
++    panel.bottom = reader.read<f32>();
++    gfx::begin_second_screen(scale, x, y, panel);
+   } else if (subCmd == GX_AURORA_END_SECOND_SCREEN) {
+     gfx::end_second_screen();
+   } else if (subCmd == GX_AURORA_DESTROY_TEXOBJ) {
