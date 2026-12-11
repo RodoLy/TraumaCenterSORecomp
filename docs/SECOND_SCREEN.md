@@ -16,7 +16,8 @@ mostró, como en la DS (antes del primero, sale el panel).
 Las dos mitades son 4:3, como las pantallas de una DS. Detrás de lo que el juego dibuja en la segunda
 pantalla hay un fondo como el del launcher del port: blanco a la izquierda, aqua a la derecha, con la
 cuadrícula de hexágonos y las líneas de luz. En la operación lleva dos paneles oscuros, como la barra de
-título del launcher, para que las letras claras del juego se lean. Lo dibuja el código del port; no viene
+título del launcher, detrás del tiempo y del puntaje y detrás del diálogo, para que las letras claras del
+juego se lean; cada panel sale solo mientras hay algo que mostrar en él. Lo dibuja el código del port; no viene
 de ningún juego. Los gráficos del tiempo, del puntaje y de los signos vitales siguen siendo los del juego.
 
 **No es un mod.** Es para consolas con dos pantallas (como la AYN Thor) y no aparece en el launcher ni
@@ -67,8 +68,13 @@ Parches: `aurora-second-screen.patch` (la segunda imagen), `aurora-second-screen
 mitad toma cada imagen), `aurora-second-screen-placement.patch` (mover y cambiar el tamaño de una
 parte), `aurora-second-screen-panel.patch` (el panel de fondo), `aurora-second-screen-keep.patch` (guardar
 el mapa), `aurora-second-screen-clip.patch` (dibujar solo una parte), `aurora-second-screen-launcher-look.patch`
-(el fondo como el launcher) y `trauma-center-second-screen.patch`
+(el fondo como el launcher), `aurora-second-screen-picture-seen.patch` (las posiciones en fracciones
+de la imagen que se ve, y los paneles solo detrás de lo que se dibuja) y `trauma-center-second-screen.patch`
 (las partes, el mapa, la opción y el puntero).
+
+La segunda pantalla muestra la misma parte de su imagen que el juego muestra de la suya: el cuadro del
+juego puede ser más alto que lo que se ve (640x528 con una imagen de 640x456). Por eso las posiciones se
+dan en fracciones de la imagen que se ve.
 
 ## English
 
@@ -86,7 +92,8 @@ The game shows the map only now and then; the screen below keeps the last map it
 Both halves are 4:3, like a DS's screens. Behind what the game draws on the second screen there is a
 background like the port's launcher: white at the left, aqua at the right, with the hexagon grid and the
 light streaks. In an operation it has two dark panels, like the launcher's title bar, so the game's light
-letters stay readable. The port's own code draws it; it does not come from any game. The time, score
+letters stay readable: one behind the time and score, one behind the dialogue, each shown only while
+there is something on it. The port's own code draws it; it does not come from any game. The time, score
 and vital signs graphics are still the game's own.
 
 **It is not a mod.** It is meant for handhelds with two screens (like the AYN Thor) and is not shown in
@@ -136,5 +143,10 @@ Patches: `aurora-second-screen.patch` (the second picture), `aurora-second-scree
 half each picture takes), `aurora-second-screen-placement.patch` (moving and resizing a part),
 `aurora-second-screen-panel.patch` (the background panel), `aurora-second-screen-keep.patch` (keeping
 the map), `aurora-second-screen-clip.patch` (drawing only a part), `aurora-second-screen-launcher-look.patch`
-(the launcher-like background) and `trauma-center-second-screen.patch` (the
+(the launcher-like background), `aurora-second-screen-picture-seen.patch` (positions in fractions of
+the picture seen, and panels only behind what is drawn) and `trauma-center-second-screen.patch` (the
 parts, the map, the setting and the pointer).
+
+The second screen shows the same part of its picture that the game shows of its own: the game's frame
+can be taller than what is seen (640x528 holding a 640x456 picture). That is why positions are given in
+fractions of the picture seen.
