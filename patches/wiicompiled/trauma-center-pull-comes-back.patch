@@ -1,0 +1,208 @@
+diff --git a/runtime/include/trauma_center_push.h b/runtime/include/trauma_center_push.h
+--- a/runtime/include/trauma_center_push.h
++++ b/runtime/include/trauma_center_push.h
+@@ -22,6 +22,13 @@
+ // left button stays A and B (only the right one is the gesture). Pressed together, as for the
+ // defibrillator, neither is.
+ //
++// A real arm comes back after a push or a pull, and the game follows the controllers' movement from
++// what their accelerometers feel. So when the buttons (or the key) are let go, the remote comes back
++// the same way it went: it speeds up the other way and stops where it started. Before, it only went,
++// and each push or pull moved it further, so a few pulls took a held plug out of bounds (issue #14).
++// And a new push or pull only starts once the last one is back, so the remote is never more than one
++// push or pull away from where it started.
++//
+ // On the keyboard, R is the push and F the pull (bluetooth/emulated_remote_host.cpp, unless the
+ // controller settings use those keys): pressing one starts it at once, and the remote stays near the
+ // screen (or away from it) while it is held. They touch no button, so whatever Space or the left
+@@ -30,7 +37,8 @@
+ // El desfibrilador con el mouse: con los dos botones apretados y el mouse movido hacia adelante, el
+ // Wii Remote y el Nunchuk emulados leen un empujón hacia la pantalla, como uno de verdad. Movido hacia
+ // atrás, un jalón hacia el jugador (los enchufes de la bomba en 3-6); si el clic izquierdo ya
+-// sostenía algo con las pinzas, lo sigue sosteniendo.
++// sostenía algo con las pinzas, lo sigue sosteniendo. Al soltar, el control regresa igual que fue, y
++// no empieza otro empujón o jalón hasta que regresó: así nunca se aleja más de uno (issue #14).
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -64,7 +72,9 @@ public:
+     // mouse is on the picture (a smaller Y is further forward), the time in microseconds, and the
+     // keyboard's key held (1 R, the push; -1 F, the pull; 0 neither).
+     Motion Update(bool bothHeld, bool gripping, float gameX, float gameY, uint64_t nowUs, float key = 0.0f) {
+-        if (key != 0.0f && m_key == 0.0f) {
++        // The last push or pull is coming back: nothing new starts until it is back.
++        const bool comingBack = m_returnUs != 0;
++        if (key != 0.0f && m_key == 0.0f && m_pushedUs == 0 && !comingBack) {
+             m_pushedUs = nowUs == 0 ? 1 : nowUs;
+             m_way = key;
+         }
+@@ -76,7 +86,7 @@ public:
+             m_grip = gripping;
+         }
+         m_held = bothHeld;
+-        if (bothHeld && m_pushedUs == 0) {
++        if (bothHeld && m_pushedUs == 0 && !comingBack) {
+             if (m_aimY - gameY >= kForwardDistance) {
+                 m_pushedUs = nowUs == 0 ? 1 : nowUs;
+                 m_way = 1.0f;
+@@ -91,22 +101,37 @@ public:
+         motion.grip = bothHeld && m_grip;
+         motion.aimX = m_aimX;
+         motion.aimY = m_aimY;
++        constexpr uint64_t kMoveUs = kSpeedUpUs + kStopUs;
+         if (m_pushedUs != 0) {
+             // A push or pull that started goes all the way, even if the buttons are let go halfway.
+             // A pull is a push the other way round: it speeds up toward the player, then stops.
+             const uint64_t since = nowUs - m_pushedUs;
+             if (since < kSpeedUpUs) {
+                 motion.pushG = -kPushG * m_way;
+-            } else if (since < kSpeedUpUs + kStopUs) {
++            } else if (since < kMoveUs) {
+                 motion.pushG = kPushG * m_way;
+             }
+-            const float done = static_cast<float>(since) / static_cast<float>(kSpeedUpUs + kStopUs);
++            motion.nearer = std::min(static_cast<float>(since) / static_cast<float>(kMoveUs), 1.0f) * m_way;
+             // The remote stays near the screen (or away from it) while the buttons (or the key) are
+-            // held, and goes back after.
++            // held; once they are let go and the push is done, it comes back.
+             const bool still = bothHeld || m_key != 0.0f;
+-            motion.nearer = still ? std::min(done, 1.0f) * m_way : 0.0f;
+-            if (!still && since >= kSpeedUpUs + kStopUs) {
++            if (!still && since >= kMoveUs) {
+                 m_pushedUs = 0;
++                m_returnUs = nowUs == 0 ? 1 : nowUs;
++            }
++        }
++        if (m_returnUs != 0) {
++            // Coming back (from the moment it is let go): the same movement the other way, speeding up
++            // away and stopping where it started.
++            const uint64_t since = nowUs - m_returnUs;
++            if (since < kSpeedUpUs) {
++                motion.pushG = kPushG * m_way;
++            } else if (since < kMoveUs) {
++                motion.pushG = -kPushG * m_way;
++            }
++            motion.nearer = (1.0f - std::min(static_cast<float>(since) / static_cast<float>(kMoveUs), 1.0f)) * m_way;
++            if (since >= kMoveUs) {
++                m_returnUs = 0;
+             }
+         }
+         return motion;
+@@ -120,6 +145,7 @@ private:
+     float m_aimX = 0.0f;
+     float m_aimY = 0.0f;
+     uint64_t m_pushedUs = 0;  // when this press's push started; 0 before it
++    uint64_t m_returnUs = 0;  // when the last push or pull started coming back; 0 when it is back
+ };
+ 
+ } // namespace TraumaCenterPush
+diff --git a/runtime/tests/emulated_remote_tests.cpp b/runtime/tests/emulated_remote_tests.cpp
+--- a/runtime/tests/emulated_remote_tests.cpp
++++ b/runtime/tests/emulated_remote_tests.cpp
+@@ -5,6 +5,8 @@
+ #include "trauma_center_push.h"
+ #include "trauma_center_twist.h"
+ 
++#include <algorithm>
++#include <cmath>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <vector>
+@@ -248,8 +250,12 @@ void TestTheMouseGesturePulls() {
+     CHECK(m.pushG == 0.0f && m.nearer == -1.0f);
+     m = gesture.Update(true, true, 201.0f, 150.0f, started + 300000);  // forward now: no push as well
+     CHECK(m.pushG == 0.0f && m.nearer == -1.0f);
+-    m = gesture.Update(false, false, 201.0f, 150.0f, started + 304000);  // let go
+-    CHECK(!m.gesture && !m.grip && m.nearer == 0.0f);
++    m = gesture.Update(false, false, 201.0f, 150.0f, started + 304000);  // let go: it comes back
++    CHECK(!m.gesture && !m.grip && m.nearer == -1.0f && m.pushG < -2.0f);
++    m = gesture.Update(true, true, 201.0f, 260.0f, started + 354000);  // no new pull while coming back
++    CHECK(m.pushG < -2.0f && m.nearer < -0.7f);
++    m = gesture.Update(false, false, 201.0f, 260.0f, started + 504000);
++    CHECK(m.pushG == 0.0f && m.nearer == 0.0f);
+ 
+     // Both pressed together (the defibrillator) is no grip, whichever way the mouse goes.
+     m = gesture.Update(true, false, 200.0f, 200.0f, t = started + 1000000);
+@@ -271,8 +277,12 @@ void TestTheKeysPushAndPull() {
+     CHECK(m.pushG > 2.0f && m.nearer > 0.7f);
+     m = gesture.Update(false, false, 300.0f, 300.0f, t + 300000, 1.0f);  // still held: stays near
+     CHECK(m.pushG == 0.0f && m.nearer == 1.0f);
+-    m = gesture.Update(false, false, 300.0f, 300.0f, t + 304000, 0.0f);  // let go
+-    CHECK(m.nearer == 0.0f && m.pushG == 0.0f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 304000, 0.0f);  // let go: it comes back
++    CHECK(m.nearer == 1.0f && m.pushG > 2.0f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 354000, 0.0f);
++    CHECK(m.pushG > 2.0f && m.nearer < 1.0f);
++    m = gesture.Update(false, false, 300.0f, 300.0f, t + 504000, 0.0f);
++    CHECK(m.pushG == 0.0f && m.nearer == 0.0f);
+ 
+     t += 1000000;
+     m = gesture.Update(false, false, 300.0f, 300.0f, t, -1.0f);  // F
+@@ -284,6 +294,31 @@ void TestTheKeysPushAndPull() {
+     CHECK(m.pushG == 0.0f && m.nearer == -1.0f);
+ }
+ 
++// However many pulls, the remote ends where it started: what the accelerometers feel adds up to no
++// movement once each one has come back (issue #14: a few pulls took the bomb's plug out of bounds).
++void TestPullsComeBack() {
++    using TraumaCenterPush::Gesture;
++    using TraumaCenterPush::Motion;
++    Gesture gesture;
++    uint64_t t = 30000000;
++    double speed = 0.0;
++    double place = 0.0;
++    double farthest = 0.0;
++    for (int pull = 0; pull < 5; ++pull) {
++        for (int step = 0; step < 150; ++step) {  // F held 600 ms, then let go 600 ms
++            const float key = step < 75 ? -1.0f : 0.0f;
++            const Motion m = gesture.Update(false, false, 300.0f, 300.0f, t, key);
++            speed += m.pushG * 0.004;
++            place += speed * 0.004;
++            farthest = std::max(farthest, std::abs(place));
++            t += 4000;
++        }
++    }
++    CHECK(std::abs(speed) < 1e-6);
++    CHECK(std::abs(place) < 1e-3);
++    CHECK(farthest < 0.05);  // never more than one pull away
++}
++
+ // A remote turned in the hand: gravity moves from Z to X, and the two lights turn round the camera's
+ // middle the other way, so where they point stays put.
+ void TestATwistTurnsGravityAndTheLights() {
+@@ -382,8 +417,12 @@ void TestTheMouseGesturePushesOnce() {
+     m = gesture.Update(true, false, 323.0f, 100.0f, started + 400000);  // further forward: no second push
+     CHECK(m.pushG == 0.0f && m.nearer == 1.0f);
+ 
+-    m = gesture.Update(false, false, 323.0f, 100.0f, started + 404000);  // let go
+-    CHECK(!m.gesture && m.pushG == 0.0f && m.nearer == 0.0f);
++    m = gesture.Update(false, false, 323.0f, 100.0f, started + 404000);  // let go: it comes back
++    CHECK(!m.gesture && m.pushG > 2.0f && m.nearer == 1.0f);
++    m = gesture.Update(false, false, 323.0f, 100.0f, started + 504000);
++    CHECK(m.pushG < -2.0f && m.nearer > 0.4f && m.nearer < 0.6f);
++    m = gesture.Update(false, false, 323.0f, 100.0f, started + 604000);  // back where it started
++    CHECK(m.pushG == 0.0f && m.nearer == 0.0f);
+ 
+     // A new press pushes again, and a push let go of halfway still goes all the way.
+     t = started + 1000000;
+@@ -395,8 +434,10 @@ void TestTheMouseGesturePushesOnce() {
+     CHECK(!m.gesture && m.pushG < -2.0f);
+     m = gesture.Update(false, false, 100.0f, 360.0f, again + 150000);
+     CHECK(m.pushG > 2.0f);
+-    m = gesture.Update(false, false, 100.0f, 360.0f, again + 250000);
+-    CHECK(m.pushG == 0.0f);
++    m = gesture.Update(false, false, 100.0f, 360.0f, again + 250000);  // done, and coming back
++    CHECK(m.pushG > 2.0f);
++    m = gesture.Update(false, false, 100.0f, 360.0f, again + 450000);
++    CHECK(m.pushG == 0.0f && m.nearer == 0.0f);
+ }
+ 
+ } // namespace
+@@ -415,6 +456,7 @@ int main() {
+     TestTheMouseGesturePushesOnce();
+     TestTheMouseGesturePulls();
+     TestTheKeysPushAndPull();
++    TestPullsComeBack();
+     TestATwistTurnsGravityAndTheLights();
+     TestTheWheelTurnsTheRemote();
+     TestTheKeysTurnTheRemote();
