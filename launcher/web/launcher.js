@@ -290,13 +290,18 @@ const MODS = [
     hint: { en: 'For an episode played before, the game asks whether to skip its story and go straight to the operation briefing; for a new one it only asks whether to start. With this mod that question also follows the start of a new episode, and yes skips its story as in a replay. Where the original never asks, it still does not.',
       es: 'Con un episodio ya jugado, el juego pregunta si saltar su historia e ir directo a la explicación de la operación; con uno nuevo solo pregunta si empezar. Con este mod esa pregunta también sigue al empezar un episodio nuevo, y con un sí su historia se salta como al repetirlo. Donde el original nunca pregunta, sigue sin preguntar.' } },
   { key: 'holdText', group: 'story',
-    en: 'Fast text with \u2212', es: 'Texto rápido con \u2212',
-    summary: { en: 'To skip: the text flies by.', es: 'Para saltar: el texto pasa volando.' },
+    en: 'Fast text', es: 'Texto rápido',
+    // {key} is the key or button that does it the way you play (fastTextKey below); the summary
+    // follows the way chosen. / {key} es la tecla o el botón que lo hace según cómo juegas; la línea
+    // de abajo sigue a la forma elegida.
+    summary: () => state.options.toggleText
+      ? { en: 'Press {key}: fast text on or off.', es: 'Toca {key}: prende o apaga.' }
+      : { en: 'Hold {key}: the text flies by.', es: 'Mantén {key}: el texto pasa volando.' },
     // The two ways it works, chosen beside it while it is on (Config.toml trauma_center_toggle_fast_text).
     // Las dos formas en que funciona, que se eligen al lado mientras está prendido.
     ways: { key: 'toggleText', list: [[false, { en: 'Hold', es: 'Mantener' }], [true, { en: 'Toggle', es: 'Tocar' }]] },
-    hint: { en: 'The game\u2019s own fast text follows \u2212, in one of two ways. Hold: while \u2212 is held over the text, each box shows whole and goes on to the next by itself, and it stops when you let go, as in the later games. Toggle: each press of \u2212 turns it on or off and it stays that way; in the original, A or B turned it off again, so in an operation every click brought the slow text back, and now they do not. It never goes on by itself in an operation or at one of the game\u2019s questions. The key or button of \u2212 is changed in Controls.',
-      es: 'El texto rápido del propio juego sigue a \u2212, de una de dos formas. Mantener: mientras mantienes \u2212 sobre el texto, cada cuadro sale completo y pasa solo al siguiente, y se detiene al soltarlo, como en las entregas posteriores. Tocar: cada toque de \u2212 lo prende o lo apaga y se queda así; en el original, A o B lo volvían a apagar, así que en una operación cada clic regresaba el texto lento, y ahora ya no. Nunca pasa solo en una operación ni en las preguntas del juego. La tecla o el botón de \u2212 se cambian en Controles.' } },
+    hint: { en: 'The game\u2019s own fast text, on {key}, in one of two ways. Hold: while {key} is held over the text, each box shows whole and goes on to the next by itself, and it stops when you let go, as in the later games. Toggle: each press of {key} turns it on or off and it stays that way; in the original, A or B turned it off again, so in an operation every click brought the slow text back, and now they do not. It never goes on by itself in an operation or at one of the game\u2019s questions. The key or button is changed in Controls, on the row that says \u201cFast text\u201d (the Wii Remote\u2019s \u2212 button).',
+      es: 'El texto rápido del propio juego, con {key}, de una de dos formas. Mantener: mientras mantienes {key} sobre el texto, cada cuadro sale completo y pasa solo al siguiente, y se detiene al soltarlo, como en las entregas posteriores. Tocar: cada toque de {key} lo prende o lo apaga y se queda así; en el original, A o B lo volvían a apagar, así que en una operación cada clic regresaba el texto lento, y ahora ya no. Nunca pasa solo en una operación ni en las preguntas del juego. La tecla o el botón se cambian en Controles, en la fila que dice \u201cTexto rápido\u201d (el botón \u2212 del Wii Remote).' } },
   { key: 'readOn', group: 'story',
     en: 'Hold the click to read on', es: 'Mantener el clic para leer',
     summary: { en: 'To read: the text goes on by itself.', es: 'Para leer: el texto pasa solo.' },
@@ -529,10 +534,29 @@ function modSwitch(on, i) {
     '<span class="knob"></span></button>';
 }
 
+// The key or button that is the Wii Remote's − (the fast text) the way you play: a controller button
+// with MOUSE + PAD, the Wii Remote's own − with a real one, and otherwise the keyboard's key.
+// La tecla o el botón que hace de − del Wii Remote (el texto rápido) según cómo juegas.
+function fastTextKey() {
+  const mode = state.options.controlMode;
+  if (mode === 'wii') return '\u2212';
+  if (mode === 'pad') {
+    const button = state.controls.pad && state.controls.pad.z;
+    return PAD_LABEL[button] || button || t().none;
+  }
+  return keyName(state.controls.keys && state.controls.keys.z);
+}
+
+// A mod's line or description in the page's language, with {key} filled in.
+function modWords(words) {
+  const text = (typeof words === 'function' ? words() : words)[state.lang];
+  return text.split('{key}').join(fastTextKey());
+}
+
 function modCard(m, i) {
   const on = isOn(m.key), chosen = i === state.modSel;
   return '<div class="mod-card' + (chosen ? ' chosen' : '') + (on ? ' on' : '') + '" data-mod-select="' + i + '">' + modSwitch(on, i) +
-    '<span class="mod-text"><span class="mod-name">' + esc(m[state.lang]) + '</span><span class="mod-summary">' + esc(m.summary[state.lang]) + '</span></span></div>';
+    '<span class="mod-text"><span class="mod-name">' + esc(m[state.lang]) + '</span><span class="mod-summary">' + esc(modWords(m.summary)) + '</span></span></div>';
 }
 
 function renderMods() {
@@ -548,7 +572,7 @@ function renderMods() {
     '<span class="mod-chip' + (on ? ' on' : '') + '">' + (on ? w.modOn : w.modOff) + '</span></div>' +
     '<svg aria-hidden="true" width="100%" height="16" viewBox="0 0 300 16" preserveAspectRatio="none"><polyline points="0,8 170,8 178,8 184,1 191,15 198,0 205,11 211,8 300,8" fill="none" stroke="#3CCFCB" stroke-width="1.6"/></svg>' +
     (m.ways && on ? '<div class="mod-ways">' + choices(m.ways.key, m.ways.list.map(([value, label]) => [value, esc(label[state.lang])])) + '</div>' : '') +
-    '<p class="mod-hint">' + esc(m.hint[state.lang]) + '</p></div>';
+    '<p class="mod-hint">' + esc(modWords(m.hint)) + '</p></div>';
   const count = MODS.filter((x) => isOn(x.key)).length;
   return '<div class="stack tight">' +
     '<div class="head-row"><h1 class="caps">' + w.modsCaps + '</h1><span class="mods-count">' + w.modsOn(count, MODS.length) + '</span>' +
