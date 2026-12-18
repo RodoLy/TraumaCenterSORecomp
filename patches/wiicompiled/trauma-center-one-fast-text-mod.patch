@@ -1,0 +1,173 @@
+diff --git a/runtime/include/trauma_center_reading.h b/runtime/include/trauma_center_reading.h
+--- a/runtime/include/trauma_center_reading.h
++++ b/runtime/include/trauma_center_reading.h
+@@ -31,7 +31,7 @@ constexpr uint64_t kPauseUs = 150000;
+ constexpr uint64_t kPerCharacterUs = 8000;
+ constexpr uint64_t kLongestPauseUs = 1200000;
+ // How long A stays down for each click the mod makes, and how long the player's own first press is
+-// let through before A goes up to wait: the same half click "Hold - for fast text" clicks with.
++// let through before A goes up to wait: the same half click "- for fast text" clicks with.
+ constexpr uint64_t kClickUs = 45000;
+ 
+ // How long to wait after a line of this many characters is all there.
+diff --git a/runtime/include/trauma_center_story.h b/runtime/include/trauma_center_story.h
+--- a/runtime/include/trauma_center_story.h
++++ b/runtime/include/trauma_center_story.h
+@@ -9,8 +9,8 @@
+ namespace TraumaCenterStory {
+ 
+ // Whether the emulated remote clicks A by itself now, so each text box goes on to the next
+-// (bluetooth/emulated_remote_host.cpp ClickThroughText): with "Hold - for fast text", while − is held
+-// (minusHeld) over text; with "Toggle - for fast text", while − has turned the fast text on, over the
++// (bluetooth/emulated_remote_host.cpp ClickThroughText): with "− for fast text" held, while − is held
++// (minusHeld) over text; in its Toggle way, while − has turned the fast text on, over the
+ // story's text (never in an operation or at a question).
+ bool ClickingThroughText(bool minusHeld);
+ 
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -326,9 +326,8 @@ void KeepDiagonalOnRelease(EmulatedInput& input) {
+     }
+ }
+ 
+-// The fast text mods (game_mods/trauma_center_story.cpp): while − is held over the story's text ("Hold
+-// - for fast text"), or while − has turned it on ("Toggle - for fast text", only in the story's
+-// boxes), A clicks by itself, so each text box goes on to the next the way clicking through it does
++// "− for fast text" (game_mods/trauma_center_story.cpp): while − is held over the story's text, or,
++// in its Toggle way, while − has turned it on (only in the story's boxes), A clicks by itself, so each text box goes on to the next the way clicking through it does
+ // (the game's own fast text, which the mods also keep on, only shows each box whole). A is let go for
+ // 45 ms and pressed for 45 ms, so the game, which reads the remote once a frame, sees every click.
+ // Con − sostenido (o prendido con un toque) sobre el texto, A se aprieta y se suelta sola: cada cuadro
+diff --git a/runtime/src/hle/game_mods/trauma_center_story.cpp b/runtime/src/hle/game_mods/trauma_center_story.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_story.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_story.cpp
+@@ -4,10 +4,11 @@
+ //   trauma_center_skip_story_first_time = true   the game's own question to skip the story and go
+ //                                                straight to the briefing also comes the first time
+ //                                                an episode is played
+-//   trauma_center_hold_to_skip_text = true       the text goes by fast while − is held
+-//   trauma_center_toggle_fast_text = true        each press of − turns the fast text on or off, and it
+-//                                                stays so (A and B no longer turn it off); with both
+-//                                                on, this one is used
++//   trauma_center_hold_to_skip_text = true       "− for fast text": the text goes by fast with −,
++//                                                held by default
++//   trauma_center_toggle_fast_text = true        its Toggle way: each press of − turns the fast text
++//                                                on or off and it stays so (A and B no longer turn
++//                                                it off); only counts with the line above on
+ //   trauma_center_hold_click_to_read_on = true   with the click held over the story's text, each line
+ //                                                comes out at normal speed and the next one follows
+ //                                                by itself after a moment; the middle button is −
+@@ -37,9 +38,9 @@
+ // emulated Wii Remote also clicks A by itself (ClickingThroughText below, and ClickThroughText in
+ // bluetooth/emulated_remote_host.cpp), the way clicking through the text does, box after box.
+ //
+-// "Toggle − for fast text" (issue #15) is the original's − without its catch: in the game, A or B
++// The Toggle way of "− for fast text" (issue #15) is the original's − without its catch: in the game, A or B
+ // turns the fast text off again, so in an operation, where A and B are the tools, every click brought
+-// the slow text back. With this mod each press of − turns it on or off and it stays that way: the
++// the slow text back. This way each press of − turns it on or off and it stays that way: the
+ // game's fast text is put back on each frame while it is on (where the game allows it). In the
+ // story's boxes the emulated remote also clicks through by itself, as with − held, but never in an
+ // operation (there A is the tools) and never where the game does not allow its fast text (its
+@@ -64,7 +65,7 @@
+ //     un episodio ya jugado; para el más nuevo solo pregunta si empezar);
+ //   - el texto pasa rápido mientras se mantiene − (el juego ya tiene ese texto rápido, pero se prende
+ //     y se apaga con cada toque de −);
+-//   - o, con "Toggle − for fast text", cada toque de − lo prende o lo apaga y se queda así: A y B ya no
++//   - o, con ese mismo mod en su forma "Toggle", cada toque de − lo prende o lo apaga y se queda así: A y B ya no
+ //     lo apagan, así que en la operación no vuelve el texto lento con cada clic (issue #15).
+ // Y "Mantener el clic para leer": con el clic sostenido sobre el texto de la historia, cada línea sale
+ // a la velocidad normal y la siguiente pasa sola después de un momento; el botón central es −.
+@@ -98,7 +99,7 @@ constexpr const char* kReadOnKey = "trauma_center_hold_click_to_read_on";
+ std::atomic_bool g_skipStoryFirstTime{RuntimeConfigFile::ModSetting(kSkipStoryFirstTimeKey, false)};
+ std::atomic_bool g_holdToSkipText{RuntimeConfigFile::ModSetting(kHoldToSkipTextKey, false)};
+ std::atomic_bool g_toggleFastText{RuntimeConfigFile::ModSetting(kToggleFastTextKey, false)};
+-// With "Toggle − for fast text": whether − last turned the fast text on.
++// In the Toggle way: whether − last turned the fast text on.
+ std::atomic_bool g_fastTextOn{false};
+ std::atomic_bool g_readOn{RuntimeConfigFile::ModSetting(kReadOnKey, false)};
+ // − on the emulated Wii Remote (NoteRemoteMinus), from the input thread.
+@@ -229,26 +230,26 @@ void DrawSettings() {
+     ImGui::Indent();
+     ImGui::TextDisabled("The game's own question to jump to the briefing, for new episodes too.");
+     ImGui::Unindent();
+-    bool holdText = g_holdToSkipText.load(std::memory_order_relaxed);
+-    if (ImGui::Checkbox("Hold - for fast text", &holdText)) {
+-        Save(kHoldToSkipTextKey, g_holdToSkipText, holdText);
+-        if (holdText) {
+-            Save(kToggleFastTextKey, g_toggleFastText, false);
+-        }
++    // One mod, two ways: held, or turned on and off by each press.
++    // Un solo mod, de dos formas: mantenido, o prendido y apagado con cada toque.
++    bool fastText = g_holdToSkipText.load(std::memory_order_relaxed);
++    if (ImGui::Checkbox("- for fast text", &fastText)) {
++        Save(kHoldToSkipTextKey, g_holdToSkipText, fastText);
+     }
+     ImGui::Indent();
+-    ImGui::TextDisabled("The game's fast text works while - is held. Its key or button is in Controls.");
+-    ImGui::Unindent();
+-    bool toggleText = g_toggleFastText.load(std::memory_order_relaxed);
+-    if (ImGui::Checkbox("Toggle - for fast text", &toggleText)) {
+-        Save(kToggleFastTextKey, g_toggleFastText, toggleText);
+-        if (toggleText) {
+-            Save(kHoldToSkipTextKey, g_holdToSkipText, false);
++    ImGui::TextDisabled("The game's fast text follows -. Its key or button is in Controls.");
++    if (fastText) {
++        const bool toggle = g_toggleFastText.load(std::memory_order_relaxed);
++        if (ImGui::RadioButton("Hold", !toggle)) {
++            Save(kToggleFastTextKey, g_toggleFastText, false);
+         }
++        ImGui::SameLine();
++        if (ImGui::RadioButton("Toggle", toggle)) {
++            Save(kToggleFastTextKey, g_toggleFastText, true);
++        }
++        ImGui::TextDisabled(toggle ? "Each press of - turns it on or off; A and B no longer turn it off."
++                                   : "It works while - is held.");
+     }
+-    ImGui::Indent();
+-    ImGui::TextDisabled("Each press of - turns the fast text on or off, and it stays so.");
+-    ImGui::TextDisabled("A and B no longer turn it off, so clicks in an operation keep it.");
+     ImGui::Unindent();
+     bool readOn = g_readOn.load(std::memory_order_relaxed);
+     if (ImGui::Checkbox("Hold the click to read on", &readOn)) {
+@@ -277,6 +278,11 @@ int32_t MessagesOnScreen() {
+     return static_cast<int32_t>(Memory::Read32(Here().messages));
+ }
+ 
++// Whether "- for fast text" is on in its Toggle way.
++bool Toggling() {
++    return g_holdToSkipText.load(std::memory_order_relaxed) && g_toggleFastText.load(std::memory_order_relaxed);
++}
++
+ // Whether the game allows its fast text now: a message on screen, and not a part (a question) where
+ // the game turns it off.
+ bool FastTextAllowed() {
+@@ -284,8 +290,7 @@ bool FastTextAllowed() {
+ }
+ 
+ // MsgCalc: after the game's own frame, the fast text follows − while the mod is on: the game's −, or
+-// the emulated Wii Remote's. Held (Hold − for fast text), or turned on and off by each press (Toggle −
+-// for fast text).
++// the emulated Wii Remote's. Held, or turned on and off by each press (the mod's Toggle way).
+ void RunMessages(uint32_t function, CpuContext* ctx) {
+     GuestFunctions::BaseTranslation(function)(ctx);
+     if (g_readOn.load(std::memory_order_relaxed)) {
+@@ -293,7 +298,7 @@ void RunMessages(uint32_t function, CpuContext* ctx) {
+     }
+     const Addresses& at = Here();
+     const bool held = (Memory::Read32(at.buttons) & kMinusButton) != 0 || g_remoteMinus.load(std::memory_order_relaxed);
+-    if (g_toggleFastText.load(std::memory_order_relaxed)) {
++    if (Toggling()) {
+         static bool s_wasHeld = false;
+         if (held && !s_wasHeld) {
+             g_fastTextOn.store(!g_fastTextOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
+@@ -323,7 +328,7 @@ bool ClickingThroughText(bool minusHeld) {
+     if (!TraumaCenterDisc::Running() || MessagesOnScreen() <= 0) {
+         return false;
+     }
+-    if (g_toggleFastText.load(std::memory_order_relaxed)) {
++    if (Toggling()) {
+         // Through the story's boxes only: never in an operation, where A is the tools, nor at one of
+         // the game's questions, where a click picks the answer under the pointer.
+         return g_fastTextOn.load(std::memory_order_relaxed) && FastTextAllowed() && !TraumaCenterOperation::Playing();

@@ -272,6 +272,9 @@ h1.caps { font: 900 30px/1 var(--serif); letter-spacing: 0.06em; text-shadow: 0 
 .mod-chip { flex-shrink: 0; font: 400 10px var(--tech); letter-spacing: 0.08em; padding: 4px 10px; margin-top: 2px; color: #C9CBD2; border: 1px solid #6B6E78; }
 .mod-chip.on { color: var(--ink); background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 8px rgba(95,226,223,0.7); }
 .mod-hint { margin: 0; font: 500 14px/1.38 var(--text); color: #E4E2F4; overflow: auto; }
+.mod-ways .choice { color: #A9A7BC; }
+.mod-ways .choice:hover { color: #FFFFFF; }
+.mod-ways .choice[aria-pressed="true"] { color: #FFFFFF; }
 
 /* A newer version on the ready screen, and its download. */
 .update {
