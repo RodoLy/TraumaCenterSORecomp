@@ -290,7 +290,7 @@ const MODS = [
     hint: { en: 'For an episode played before, the game asks whether to skip its story and go straight to the operation briefing; for a new one it only asks whether to start. With this mod that question also follows the start of a new episode, and yes skips its story as in a replay. Where the original never asks, it still does not.',
       es: 'Con un episodio ya jugado, el juego pregunta si saltar su historia e ir directo a la explicación de la operación; con uno nuevo solo pregunta si empezar. Con este mod esa pregunta también sigue al empezar un episodio nuevo, y con un sí su historia se salta como al repetirlo. Donde el original nunca pregunta, sigue sin preguntar.' } },
   { key: 'holdText', group: 'story',
-    en: '\u2212 for fast text', es: '\u2212 para texto rápido',
+    en: 'Fast text with \u2212', es: 'Texto rápido con \u2212',
     summary: { en: 'To skip: the text flies by.', es: 'Para saltar: el texto pasa volando.' },
     // The two ways it works, chosen beside it while it is on (Config.toml trauma_center_toggle_fast_text).
     // Las dos formas en que funciona, que se eligen al lado mientras está prendido.

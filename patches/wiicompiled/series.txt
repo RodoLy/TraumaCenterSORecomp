@@ -69,3 +69,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-toggle-fast-text
 . trauma-center-default-keys
 . trauma-center-one-fast-text-mod
+. trauma-center-fast-text-name
