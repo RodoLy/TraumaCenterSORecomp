@@ -623,11 +623,16 @@ function renderControls() {
       fixedRow(w.motionTurnLeft.replace(' \u21ba', ''), w.roleTurn, w.capWheel) + '</div>';
   } else {
     const onKeys = state.device === 'keys';
-    const right = (onKeys ? STICK_BINDS.map(bindRow).join('') : fixedRow(w.stick, w.roleStick, w.capLeftStick)) +
-      NUNCHUK_BINDS.map(bindRow).join('') +
-      '<div class="group spaced">' + w.mouseCaps + '</div>' +
-      fixedRow(w.pointer, w.rolePointer, w.capMouse) + fixedRow('A', w.roleClickA, w.capLeftClick) + fixedRow('B', w.roleClickB, w.capRightClick);
-    panel = '<div class="column" style="gap:0"><div class="group">' + w.wiiRemoteCaps + '</div>' + REMOTE_BINDS.map(bindRow).join('') + '</div>' +
+    // The mouse rows go only with the way of playing they belong to: MOUSE + PAD shows them with
+    // the controller, MOUSE and MOUSE + KEYS with the keyboard.
+    // Las filas del mouse salen solo con la forma de jugar a la que pertenecen: MOUSE + CONTROL las
+    // muestra con el control, MOUSE y MOUSE + TECLAS con el teclado.
+    const mouseHere = onKeys ? o.controlMode !== 'pad' : o.controlMode === 'pad';
+    const right = (onKeys ? STICK_BINDS.map((b) => bindRow(b)).join('') : fixedRow(w.stick, w.roleStick, w.capLeftStick)) +
+      NUNCHUK_BINDS.map((b) => bindRow(b)).join('') +
+      (mouseHere ? '<div class="group spaced">' + w.mouseCaps + '</div>' +
+        fixedRow(w.pointer, w.rolePointer, w.capMouse) + fixedRow('A', w.roleClickA, w.capLeftClick) + fixedRow('B', w.roleClickB, w.capRightClick) : '');
+    panel = '<div class="column" style="gap:0"><div class="group">' + w.wiiRemoteCaps + '</div>' + REMOTE_BINDS.map((b) => bindRow(b)).join('') + '</div>' +
       '<div class="column" style="gap:0"><div class="group">' + w.nunchukCaps + '</div>' + right + '</div>';
   }
   const deviceRow = wiiPlays ? '<span class="mode-hint">' + hint + '</span>'
