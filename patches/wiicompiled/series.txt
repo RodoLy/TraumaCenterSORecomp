@@ -73,3 +73,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-fast-text-plain-name
 . trauma-center-text-mod-names
 . trauma-center-operation-by-tools
+. trauma-center-forceps-diagnostics

@@ -1,0 +1,78 @@
+diff --git a/runtime/include/trauma_center_operation.h b/runtime/include/trauma_center_operation.h
+--- a/runtime/include/trauma_center_operation.h
++++ b/runtime/include/trauma_center_operation.h
+@@ -14,4 +14,7 @@ namespace TraumaCenterOperation {
+ // True while an operation is being played (the tool pointer ran a moment ago). Any thread may ask.
+ bool Playing();
+ 
++// Diagnostics: microseconds since the tool pointer last ran (-1: never).
++long long UsSinceToolPointer();
++
+ } // namespace TraumaCenterOperation
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -223,16 +223,31 @@ bool HeldLongEnoughToPinch(bool held) {
+     // En una operación B llega a los dos cuadros: a tiempo para las pinzas, pero A se ve sola primero.
+     constexpr uint64_t kPinchInOperationUs = 34000;
+     static uint64_t s_heldSinceUs = 0;
++    static bool s_diagPinched = false;
+     if (!held) {
++        if (s_heldSinceUs != 0) {
++            RT_LOG(RT_TAG_HLE) << "forceps diag: click up after " << (NowUs() - s_heldSinceUs) / 1000
++                               << " ms" << std::endl;
++        }
+         s_heldSinceUs = 0;
++        s_diagPinched = false;
+         return false;
+     }
+     const uint64_t now = NowUs();
+     if (s_heldSinceUs == 0) {
+         s_heldSinceUs = now;
++        RT_LOG(RT_TAG_HLE) << "forceps diag: click down, operation=" << TraumaCenterOperation::Playing()
++                           << ", tool pointer ran " << TraumaCenterOperation::UsSinceToolPointer() / 1000
++                           << " ms ago, tools +0xA0=" << Memory::Read32(TraumaCenterDisc::Address(0x80299030u, 0x80383C88u) + 0xA0u)
++                           << " +0x84=" << Memory::Read32(TraumaCenterDisc::Address(0x80299030u, 0x80383C88u) + 0x84u) << std::endl;
+     }
+     const uint64_t wait = TraumaCenterOperation::Playing() ? kPinchInOperationUs : kPinchAfterUs;
+-    return now - s_heldSinceUs >= wait;
++    const bool pinch = now - s_heldSinceUs >= wait;
++    if (pinch && !s_diagPinched) {
++        s_diagPinched = true;
++        RT_LOG(RT_TAG_HLE) << "forceps diag: B added after " << (now - s_heldSinceUs) / 1000 << " ms" << std::endl;
++    }
++    return pinch;
+ }
+ 
+ // True once the right button has been held for kHealingTouchAfterUs without a break. The Healing
+diff --git a/runtime/src/hle/game_mods/trauma_center_operation.cpp b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_operation.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+@@ -22,6 +22,7 @@
+ #include "guest_abi/cpu_context.h"
+ #include "guest_function_imports.h"
+ #include "hle_stubs.h"
++#include "runtime_log.h"
+ 
+ #include <atomic>
+ #include <chrono>
+@@ -48,8 +49,18 @@ bool Playing() {
+     return last != 0 && NowUs() - last < kQuietUs;
+ }
+ 
++long long UsSinceToolPointer() {
++    const int64_t last = g_lastRunUs.load(std::memory_order_relaxed);
++    return last == 0 ? -1 : NowUs() - last;
++}
++
+ void InterfaceRan(uint32_t function, CpuContext* ctx) {
+-    g_lastRunUs.store(NowUs(), std::memory_order_relaxed);
++    const int64_t now = NowUs();
++    const int64_t last = g_lastRunUs.exchange(now, std::memory_order_relaxed);
++    if (last == 0 || now - last >= kQuietUs) {
++        RT_LOG(RT_TAG_HLE) << "forceps diag: tool pointer running again after "
++                           << (last == 0 ? -1 : (now - last) / 1000) << " ms" << std::endl;
++    }
+     GuestFunctions::BaseTranslation(function)(ctx);
+ }
+ 
