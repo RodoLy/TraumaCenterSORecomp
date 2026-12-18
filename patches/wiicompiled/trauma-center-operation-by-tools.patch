@@ -1,0 +1,123 @@
+diff --git a/runtime/include/trauma_center_operation.h b/runtime/include/trauma_center_operation.h
+--- a/runtime/include/trauma_center_operation.h
++++ b/runtime/include/trauma_center_operation.h
+@@ -3,15 +3,15 @@
+ // Trauma Center: Second Opinion: whether an operation is going on (src/hle/game_mods/
+ // trauma_center_operation.cpp), for the emulated Wii Remote (bluetooth/emulated_remote_host.cpp).
+ //
+-// The game runs the operation's interface (the task "itfOpeCalc") once a frame while an operation is
+-// being played, and not otherwise: not in the story, the menus, or while the game is paused.
++// The game runs the tool pointer (the task "itfToolPointerCalc") once a frame while the tools are out
++// in an operation, and not otherwise: not in the story, the menus, or while the game is paused.
+ //
+-// Si hay una operación en juego: el juego corre su interfaz ("itfOpeCalc") cada cuadro mientras se
+-// juega una operación, y no en la historia, los menús ni con el juego en pausa.
++// Si hay una operación en juego: el juego corre el puntero de las herramientas ("itfToolPointerCalc")
++// cada cuadro mientras las herramientas están fuera, y no en la historia, los menús ni en pausa.
+ 
+ namespace TraumaCenterOperation {
+ 
+-// True while an operation is being played (its interface ran a moment ago). Any thread may ask.
++// True while an operation is being played (the tool pointer ran a moment ago). Any thread may ask.
+ bool Playing();
+ 
+ } // namespace TraumaCenterOperation
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -211,16 +211,17 @@ void AimAtPicture(float gameX, float gameY, EmulatedInput& input) {
+     input.pointerY = kpadY / kKpadPerGivenY;
+ }
+ 
+-// True once the left button has been held for kPinchAfterUs without a break; in an operation, at
+-// once. The wait keeps B off a quick click in the menus and the story (where B can step back), but in an
+-// operation B alone does nothing, and the wait was a delay before the forceps closed: a moving
+-// target, like Triti's pieces in Pandora's Box, was often gone by then (issue #16). So in an
+-// operation the left button is A and B from the start, as a held click already was after the wait.
++// True once the left button has been held for kPinchAfterUs without a break; in an operation, for
++// kPinchInOperationUs. The wait keeps B off a quick click in the menus and the story (where B steps
++// back or says no), but in an operation it was a delay before the forceps closed: a moving target,
++// like Triti's pieces in Pandora's Box, was often gone by then (issue #16).
+ bool HeldLongEnoughToPinch(bool held) {
+     constexpr uint64_t kPinchAfterUs = 120000;
+-    if (held && TraumaCenterOperation::Playing()) {
+-        return true;
+-    }
++    // In an operation (the tools are out) B comes after two frames instead: soon enough for the
++    // forceps to catch moving targets (issue #16), but A is still seen alone first, so a question in
++    // the middle of one takes the click as A and not as B's "no" (issue #17).
++    // En una operación B llega a los dos cuadros: a tiempo para las pinzas, pero A se ve sola primero.
++    constexpr uint64_t kPinchInOperationUs = 34000;
+     static uint64_t s_heldSinceUs = 0;
+     if (!held) {
+         s_heldSinceUs = 0;
+@@ -230,7 +231,8 @@ bool HeldLongEnoughToPinch(bool held) {
+     if (s_heldSinceUs == 0) {
+         s_heldSinceUs = now;
+     }
+-    return now - s_heldSinceUs >= kPinchAfterUs;
++    const uint64_t wait = TraumaCenterOperation::Playing() ? kPinchInOperationUs : kPinchAfterUs;
++    return now - s_heldSinceUs >= wait;
+ }
+ 
+ // True once the right button has been held for kHealingTouchAfterUs without a break. The Healing
+diff --git a/runtime/src/hle/game_mods/trauma_center_operation.cpp b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_operation.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+@@ -1,14 +1,20 @@
+ // Trauma Center: Second Opinion: whether an operation is being played (trauma_center_operation.h).
+ //
+-// The game keeps a list of tasks, each run once a frame. While an operation is played, one of them is
+-// the operation's interface, "itfOpeCalc" (USA 0x8006728C, Europe 0x800D52C0): it is added when an
+-// operation starts and taken away when it ends, and while the game is paused its task runner
+-// (0x8000C8B0) skips every task of that kind (priority 0x400 to 0x7FF). So each time
+-// it runs, this file notes the time, and an operation counts as going on until kQuietUs passes
+-// without it (a few frames, so one frame without it does not count as the end).
++// The game keeps a list of tasks, each run once a frame. While the tools are out, one of them is the
++// tool pointer, "itfToolPointerCalc" (USA 0x8003C294, Europe 0x800F608C): the operation's interface
++// adds it when it hands out the tools (its step 0xB, 0x80067050) and takes it away when it puts them
++// back (step 0xD, 0x800670D8, through 0x8003C854), and while the game is paused its task runner
++// (0x8000C8B0) skips every task of that kind (priority 0x400 to 0x7FF). So each time it runs, this
++// file notes the time, and an operation counts as going on until kQuietUs passes without it (a few
++// frames, so one frame without it does not count as the end).
+ //
+-// Si hay una operación en juego: cada vez que corre la interfaz de la operación ("itfOpeCalc") se
+-// anota la hora, y la operación sigue mientras haya corrido hace poco.
++// Not the operation's interface itself ("itfOpeCalc", 0x8006728C): the title screen adds that one
++// and it runs all the time, in the episode list too (issue #17).
++//
++// Si hay una operación en juego: cada vez que corre el puntero de las herramientas
++// ("itfToolPointerCalc", que solo existe mientras las herramientas están fuera) se anota la hora, y la
++// operación sigue mientras haya corrido hace poco. No la interfaz de la operación ("itfOpeCalc"):
++// esa la crea la pantalla de título y corre siempre, también en la lista de episodios (issue #17).
+ 
+ #include "trauma_center_operation.h"
+ 
+@@ -26,7 +32,7 @@ namespace {
+ 
+ constexpr int64_t kQuietUs = 100000;
+ 
+-// When the operation's interface last ran (microseconds of the steady clock; 0: never).
++// When the tool pointer last ran (microseconds of the steady clock; 0: never).
+ std::atomic<int64_t> g_lastRunUs{0};
+ 
+ int64_t NowUs() {
+@@ -49,12 +55,12 @@ void InterfaceRan(uint32_t function, CpuContext* ctx) {
+ 
+ } // namespace TraumaCenterOperation
+ 
+-extern "C" void TraumaCenterOperationInterface(CpuContext* ctx) {
+-    TraumaCenterOperation::InterfaceRan(0x8006728Cu, ctx);
++extern "C" void TraumaCenterToolPointer(CpuContext* ctx) {
++    TraumaCenterOperation::InterfaceRan(0x8003C294u, ctx);
+ }
+-FOREIGN_GAME_WRAPPER(RKDEEB, 8006728C, TraumaCenterOperationInterface);
++FOREIGN_GAME_WRAPPER(RKDEEB, 8003C294, TraumaCenterToolPointer);
+ 
+-extern "C" void TraumaCenterEuropeOperationInterface(CpuContext* ctx) {
+-    TraumaCenterOperation::InterfaceRan(0x800D52C0u, ctx);
++extern "C" void TraumaCenterEuropeToolPointer(CpuContext* ctx) {
++    TraumaCenterOperation::InterfaceRan(0x800F608Cu, ctx);
+ }
+-FOREIGN_GAME_WRAPPER(RKDP01, 800D52C0, TraumaCenterEuropeOperationInterface);
++FOREIGN_GAME_WRAPPER(RKDP01, 800F608C, TraumaCenterEuropeToolPointer);

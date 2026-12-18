@@ -53,7 +53,8 @@ Algunas que sirven para mods:
 
 | Tarea | Prioridad | EE. UU. | Europa | Qué hace |
 |---|---|---|---|---|
-| `itfOpeCalc` | 0x40F | 0x8006728C | 0x800D52C0 | la operación; solo corre mientras se opera |
+| `itfOpeCalc` | 0x40F | 0x8006728C | 0x800D52C0 | la interfaz de la operación; la crea la pantalla de título y corre siempre |
+| `itfToolPointerCalc` | 0x40F | 0x8003C294 | 0x800F608C | el puntero de las herramientas; solo existe mientras están fuera, en una operación |
 | `itfOpeDraw` | 0x81A | 0x80068238 | 0x800D608C | dibuja la barra de la operación |
 | `StoryFlowCalc` | 0x405 | 0x8005AE64 | 0x800DFA0C | el avance de la historia |
 | `BackGroundCalc` | 0x407 | 0x8005330C | 0x800BADB8 | el fondo de la historia |
@@ -97,19 +98,19 @@ Los mods de este port son parches a WiiCompiled (`patches/wiicompiled/`, en el o
 ```cpp
 extern "C" void MiMod(CpuContext* ctx) {
     // antes: ctx->gpr[3], ctx->gpr[4]... son los argumentos
-    GuestFunctions::BaseTranslation(0x8006728Cu)(ctx);  // la función original
+    GuestFunctions::BaseTranslation(0x8003C294u)(ctx);  // la función original
     // después: ctx->gpr[3] es lo que devolvió
 }
-FOREIGN_GAME_WRAPPER(RKDEEB, 8006728C, MiMod);
+FOREIGN_GAME_WRAPPER(RKDEEB, 8003C294, MiMod);
 ```
 
 y lo mismo con la dirección europea para `RKDP01`. Un ejemplo corto y completo es
-`trauma-center-forceps-at-once.patch`, que envuelve `itfOpeCalc` para saber si se está operando. Para
+`trauma-center-operation-by-tools.patch`, que envuelve `itfToolPointerCalc` para saber si se está operando. Para
 encontrar la dirección europea de una función:
 
 ```sh
 python3 tools/match_functions.py --target-dol orig/RKDP01/sys/main.dol \
-    --target-symbols config/RKDP01/symbols.txt 0x8006728C
+    --target-symbols config/RKDP01/symbols.txt 0x8003C294
 ```
 
 Los mods nuevos van apagados por defecto: el juego tiene que empezar igual que el original.
@@ -165,7 +166,8 @@ Some that are useful for mods:
 
 | Task | Priority | USA | Europe | What it does |
 |---|---|---|---|---|
-| `itfOpeCalc` | 0x40F | 0x8006728C | 0x800D52C0 | the operation; only runs while operating |
+| `itfOpeCalc` | 0x40F | 0x8006728C | 0x800D52C0 | the operation's interface; the title screen adds it and it runs all the time |
+| `itfToolPointerCalc` | 0x40F | 0x8003C294 | 0x800F608C | the tool pointer; only there while the tools are out, in an operation |
 | `itfOpeDraw` | 0x81A | 0x80068238 | 0x800D608C | draws the operation's bar |
 | `StoryFlowCalc` | 0x405 | 0x8005AE64 | 0x800DFA0C | the story going forward |
 | `BackGroundCalc` | 0x407 | 0x8005330C | 0x800BADB8 | the story's background |
@@ -209,19 +211,19 @@ The simplest kind wraps a game function:
 ```cpp
 extern "C" void MyMod(CpuContext* ctx) {
     // before: ctx->gpr[3], ctx->gpr[4]... are the arguments
-    GuestFunctions::BaseTranslation(0x8006728Cu)(ctx);  // the original function
+    GuestFunctions::BaseTranslation(0x8003C294u)(ctx);  // the original function
     // after: ctx->gpr[3] is what it returned
 }
-FOREIGN_GAME_WRAPPER(RKDEEB, 8006728C, MyMod);
+FOREIGN_GAME_WRAPPER(RKDEEB, 8003C294, MyMod);
 ```
 
 and the same with the European address for `RKDP01`. A short, complete example is
-`trauma-center-forceps-at-once.patch`, which wraps `itfOpeCalc` to know whether an operation is on.
+`trauma-center-operation-by-tools.patch`, which wraps `itfToolPointerCalc` to know whether an operation is on.
 To find a function's European address:
 
 ```sh
 python3 tools/match_functions.py --target-dol orig/RKDP01/sys/main.dol \
-    --target-symbols config/RKDP01/symbols.txt 0x8006728C
+    --target-symbols config/RKDP01/symbols.txt 0x8003C294
 ```
 
 New mods are off by default: the game has to start like the original.

@@ -35,7 +35,7 @@ muestra el juego (cuando estén los textos).
 |---|---|---|---|
 | Elegir herramienta | Stick del Nunchuk hacia una de las 8 direcciones | Clic sobre su hexágono del menú (como tocar el ícono en DS) | Hecho |
 | Bisturí, sutura, gel, drenaje, láser, jeringa (aplicar) | Apuntar y apretar o mantener A | Clic o clic sostenido y arrastrar | Hecho (es el A de siempre) |
-| Pinzas (agarrar) | Apretar A y B a la vez, como pellizcando | Mantener el clic: en una operación se suma B al instante; fuera de ellas, a la décima de segundo | Hecho (issue #16) |
+| Pinzas (agarrar) | Apretar A y B a la vez, como pellizcando | Mantener el clic: en una operación se suma B a los dos cuadros; fuera de ellas, a la décima de segundo | Hecho (issues #16 y #17) |
 | Healing Touch | Mantener Z y B y dibujar una estrella | Mantener el clic derecho y dibujar la estrella (a los 0.3 s se suma Z) | Hecho, por probar |
 | Desfibrilador | Empujar el Wii Remote y el Nunchuk hacia la pantalla; luego B y Z cuando el medidor llega al nivel | Los dos botones apretados y el mouse movido hacia adelante colocan las paletas (se simula el empujón); luego mantener el clic derecho descarga (B + Z) | Hecho, por probar en el juego |
 | Girar fragmentos de hueso | Girar el Wii Remote en la mano | Mantener el clic izquierdo sobre el fragmento y girar la rueda: 15° por paso, hasta 80° a cada lado; al soltar, el control vuelve a quedar derecho. Con el teclado, Z y X lo giran a 120° por segundo, si los ajustes del control no usan esas teclas. Hay que seguir sosteniendo: soltar un fragmento lo regresa a su lugar y cuenta como fallo | Hecho; con esto se terminó "From Overseas" (issue #7) |
@@ -54,10 +54,11 @@ a un Wii Remote con Nunchuk. El modo stylus solo cambia **qué** le manda al jue
 - **Herramientas:** el menú circular está siempre en el mismo lugar (centro en (100, 387) de la imagen
   de 640×480). Un clic sobre un hexágono empuja el stick hacia él en lugar de apretar A.
 - **Pellizco:** un clic sostenido suma B a A. Fuera de las operaciones B llega a la décima de segundo,
-  así un clic rápido sigue siendo solo A y los menús no cambian. Dentro de una operación (mientras corre la
-  tarea itfOpeCalc del juego, `trauma-center-forceps-at-once.patch`) B llega al instante: ahí B solo no hace
-  nada, y la espera hacía que las pinzas se cerraran tarde sobre lo que se mueve, como los pedazos de Triti
-  o los cristales (issue #16).
+  así un clic rápido sigue siendo solo A y los menús no cambian. Dentro de una operación (mientras las
+  herramientas están fuera: corre la tarea itfToolPointerCalc del juego, `trauma-center-forceps-at-once.patch`
+  y `trauma-center-operation-by-tools.patch`) B llega a los dos cuadros: la espera hacía que las pinzas se
+  cerraran tarde sobre lo que se mueve, como los pedazos de Triti o los cristales (issue #16), y esos dos
+  cuadros con A sola bastan para que una pregunta tome el clic como A y no como el "no" de B (issue #17).
 - **Regreso del empujón y del jalón:** al soltar, cada empujón o jalón (mouse o teclas R y F) hace el
   movimiento contrario, así el control vuelve a donde estaba; mientras regresa no empieza otro
   (`trauma-center-pull-comes-back.patch`). Antes, jalar varias veces seguidas iba sumando y el enchufe de
@@ -172,7 +173,7 @@ shows (once the texts are in).
 |---|---|---|---|
 | Pick a tool | Nunchuk stick toward one of 8 directions | Click its hexagon in the menu (like tapping the DS icon) | Done |
 | Scalpel, sutures, gel, drain, laser, syringe (apply) | Point and press or hold A | Click, or hold the click and drag | Done (plain A) |
-| Forceps (grab) | Press A and B together, a pinch | Hold the click: in an operation B joins A at once; outside them, after a tenth of a second | Done (issue #16) |
+| Forceps (grab) | Press A and B together, a pinch | Hold the click: in an operation B joins A after two frames; outside them, after a tenth of a second | Done (issues #16 and #17) |
 | Healing Touch | Hold Z and B and draw a star | Hold the right button and draw the star (after 0.3 s Z joins B) | Done, to be tested |
 | Defibrillator | Push the Wii Remote and Nunchuk toward the screen, then B and Z when the gauge reaches the mark | Both buttons held and the mouse moved forward place the paddles (the push is faked); then holding the right click shocks (B + Z) | Done, to be tried in the game |
 | Turn bone fragments | Turn the Wii Remote in the hand | Hold the left click on the fragment and turn the wheel: 15° a notch, up to 80° each way; let go and the remote is straight again. On the keyboard, Z and X turn it 120° a second, if the controller settings do not use those keys. Keep holding: letting go of a fragment puts it back and counts as a miss | Done; "From Overseas" was finished with it (issue #7) |
@@ -191,10 +192,11 @@ the mouse into a Wii Remote with a Nunchuk. Stylus mode only changes **what** it
 - **Tools:** the radial menu always sits in the same place (center at (100, 387) of the 640×480
   picture). A click on a hexagon pushes the stick toward it instead of pressing A.
 - **Pinch:** a held click adds B to A. Outside operations B comes after a tenth of a second, so a
-  quick click is still A alone and menus are not affected. Inside an operation (while the game's
-  itfOpeCalc task runs, `trauma-center-forceps-at-once.patch`) B comes at once: there B alone does
-  nothing, and the wait made the forceps close late on moving things, like Triti's pieces or the
-  crystals (issue #16).
+  quick click is still A alone and menus are not affected. Inside an operation (while the tools are
+  out: the game's itfToolPointerCalc task runs, `trauma-center-forceps-at-once.patch` and
+  `trauma-center-operation-by-tools.patch`) B comes after two frames: the wait made the forceps close
+  late on moving things, like Triti's pieces or the crystals (issue #16), and those two frames of A
+  alone are enough for a question to take the click as A and not as B's "no" (issue #17).
 - **Pushes and pulls come back:** when let go, each push or pull (the mouse, or the R and F keys)
   makes the opposite motion, so the remote ends where it was; while it comes back no new one starts
   (`trauma-center-pull-comes-back.patch`). Before, pulling several times in a row added up and the
