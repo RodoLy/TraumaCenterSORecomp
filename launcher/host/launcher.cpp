@@ -366,6 +366,7 @@ const std::vector<Option>& Options() {
         {"skipLauncher", "launcher", "skip_launcher", {{"false", "false"}, {"true", "true"}}},
         {"skipStory", "mods", "trauma_center_skip_story_first_time", {{"false", "false"}, {"true", "true"}}},
         {"holdText", "mods", "trauma_center_hold_to_skip_text", {{"false", "false"}, {"true", "true"}}},
+        {"toggleText", "mods", "trauma_center_toggle_fast_text", {{"false", "false"}, {"true", "true"}}},
         {"readOn", "mods", "trauma_center_hold_click_to_read_on", {{"false", "false"}, {"true", "true"}}},
         {"operations", "video", "widescreen", {{"original", "false"}, {"wide", "true"}}},
         {"scenes", "video", "drawn_scenes", {{"bars", "\"bars\""}, {"zoom", "\"zoom\""}, {"stretch", "\"stretch\""}}},

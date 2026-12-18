@@ -339,6 +339,29 @@
       }
     },
     {
+      "id": "toggle_fast_text",
+      "label": "Toggle - for fast text",
+      "help": "Each press of - turns the game's fast text on or off, and it stays that way: A and B no longer turn it off, so clicks in an operation keep it. In the story's boxes it also goes on to the next by itself, never in an operation or at one of the game's questions. With \"Hold - for fast text\" on too, this one is used.",
+      "group": "Story",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods/trauma_center_toggle_fast_text": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods/trauma_center_toggle_fast_text": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mods/trauma_center_toggle_fast_text": "false"
+      }
+    },
+    {
       "id": "hold_click_to_read_on",
       "label": "Hold the click to read on",
       "help": "With the click held over the story's text, each line comes out at the game's normal speed, waits a moment once it is all there and goes on to the next by itself, until you let go. A short click works as always. It never clicks by itself in an operation or on one of the game's questions.",

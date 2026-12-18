@@ -66,3 +66,4 @@ aurora-main aurora-wide-picture-shapes-at-edges
 aurora-main aurora-wide-picture-band-pieces
 . trauma-center-forceps-at-once
 . trauma-center-pull-comes-back
+. trauma-center-toggle-fast-text

@@ -207,7 +207,7 @@ const GAME_LANGUAGES = [
 // What every option is when the game is as the original (host/launcher.cpp kOptions has the same).
 const ORIGINAL = {
   controlMode: 'mouse', pause: false, fastForward: false,
-  skipScreens: false, skipOpening: false, skipLauncher: false, skipStory: false, holdText: false, readOn: false,
+  skipScreens: false, skipOpening: false, skipLauncher: false, skipStory: false, holdText: false, toggleText: false, readOn: false,
   operations: 'original', scenes: 'bars', resolution: '1', display: 'window', showFps: false,
   gameLanguage: 'english', wiiAutoPair: true, sensorBar: 'below', irSensitivity: '3',
   // Not a change to the game: the launcher asking GitHub for a newer version, on unless turned off.
@@ -294,6 +294,11 @@ const MODS = [
     summary: { en: 'To skip: the text flies by.', es: 'Para saltar: el texto pasa volando.' },
     hint: { en: 'While \u2212 is held over the text, each box shows whole and goes on to the next by itself, one after another, and it stops when you let go, as in the later games. It uses the game\u2019s own fast text, which in the original each press of \u2212 turns on or off. The key or button of \u2212 is changed in Controls.',
       es: 'Mientras mantienes \u2212 sobre el texto, cada cuadro sale completo y pasa solo al siguiente, uno tras otro, y se detiene al soltarlo, como en las entregas posteriores. Usa el texto rápido del propio juego, que en el original cada toque de \u2212 prende o apaga. La tecla o el botón de \u2212 se cambian en Controles.' } },
+  { key: 'toggleText', group: 'story',
+    en: 'Toggle \u2212 for fast text', es: 'Tocar \u2212 para texto rápido',
+    summary: { en: 'Fast text stays on until \u2212 again.', es: 'Sigue rápido hasta otro \u2212.' },
+    hint: { en: 'Each press of \u2212 turns the game\u2019s fast text on or off, and it stays that way. In the original, A or B turned it off again, so in an operation every click brought the slow text back; with this mod they do not. In the story\u2019s boxes it also goes on to the next by itself, never in an operation or at one of the game\u2019s questions. With \u201cHold \u2212 for fast text\u201d on too, this one is used.',
+      es: 'Cada toque de \u2212 prende o apaga el texto rápido del juego, y se queda así. En el original, A o B lo volvían a apagar, así que en una operación cada clic regresaba el texto lento; con este mod ya no. En los cuadros de la historia además pasa solo al siguiente, nunca en una operación ni en las preguntas del juego. Si también está prendido \u201cMantener \u2212 para texto rápido\u201d, se usa este.' } },
   { key: 'readOn', group: 'story',
     en: 'Hold the click to read on', es: 'Mantener el clic para leer',
     summary: { en: 'To read: the text goes on by itself.', es: 'Para leer: el texto pasa solo.' },
