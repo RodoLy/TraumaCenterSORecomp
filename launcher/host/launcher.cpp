@@ -519,9 +519,9 @@ const char* const kStickNames[4] = {"stickRight", "stickLeft", "stickUp", "stick
 constexpr int kAxisTriggerL = 8, kAxisTriggerR = 9;
 
 // The keys a new player starts with (the same as the game's "Reset to the default keys", in
-// settings_overlay.cpp ApplyKeyboardPreset): A Space, B Left Shift, 1 and 2, + Enter, - Backspace,
+// settings_overlay.cpp ApplyKeyboardPreset): A Space, B Left Shift, 1 and 2, + P, - Left Ctrl,
 // Z Q, C E, the arrows the D-pad, WASD the stick. The mouse is the pointer, so it is left alone.
-const int32_t kDefaultKeys[12] = {44, 225, 30, 31, 40, 42, 20, 8, 82, 81, 80, 79};
+const int32_t kDefaultKeys[12] = {44, 225, 30, 31, 19, 224, 20, 8, 82, 81, 80, 79};
 const int32_t kDefaultAxisKeys[10] = {7, 4, 26, 22, 15, 13, 12, 14, 20, 8};
 // The controller buttons a new player starts with (aurora's own, for any XInput-like controller).
 const char* const kDefaultPad[12] = {"south", "east", "west", "north", "start", "right_shoulder", "unmapped", "unmapped",

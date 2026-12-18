@@ -67,3 +67,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-forceps-at-once
 . trauma-center-pull-comes-back
 . trauma-center-toggle-fast-text
+. trauma-center-default-keys

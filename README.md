@@ -74,7 +74,7 @@ The whole game can be played with just the mouse, like the DS stylus (it is how 
 - **Use the tool**: left click, or hold the left click and drag (each tool below).
 - **Grab** (forceps): hold the left click.
 - **Healing Touch**: hold the right click and draw a star.
-- **Pause**: the mouse's back side button (with no side buttons, Enter).
+- **Pause**: the mouse's back side button (with no side buttons, P).
 - **The other buttons the game asks for**: right click is B, the middle button is Z and the forward
   side button is C (for example Z and C change the difficulty in the episode menu).
 
@@ -316,7 +316,7 @@ Todo el juego se puede jugar solo con el mouse, como con el stylus del DS (así 
 - **Usar la herramienta**: clic izquierdo, o mantenerlo y arrastrar (cada herramienta abajo).
 - **Agarrar** (pinzas): mantén el clic izquierdo.
 - **Healing Touch**: mantén el clic derecho y dibuja una estrella.
-- **Pausa**: el botón lateral de atrás del mouse (si no tiene botones laterales, Enter).
+- **Pausa**: el botón lateral de atrás del mouse (si no tiene botones laterales, P).
 - **Los otros botones que pide el juego**: el clic derecho es B, el botón de en medio es Z y el
   lateral de adelante es C (por ejemplo, Z y C cambian la dificultad en el menú de episodios).
 

@@ -128,10 +128,10 @@ trauma_center_hold_click_to_read_on = true   # para encenderlo / to turn it on
 
 ## Reintentar / Retrying
 
-**Español.** El juego ya tiene "RETRY" en su menú de pausa (botón + o Enter), junto con "Episode
+**Español.** El juego ya tiene "RETRY" en su menú de pausa (botón + o P), junto con "Episode
 Select" y "PRACTICE", así que no hizo falta agregar nada.
 
-**English.** The game already has "RETRY" in its pause menu (the + button or Enter), next to
+**English.** The game already has "RETRY" in its pause menu (the + button or P), next to
 "Episode Select" and "PRACTICE", so nothing had to be added.
 
 ## Imagen nítida / Sharp picture

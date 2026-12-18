@@ -1043,7 +1043,7 @@ if (window.chrome && window.chrome.webview) {
     status: 'notPrepared', version: updated ? 'v0.1.2' : 'v0.1.1', whatsNewFor: updated ? '0.1.2' : null, uiLanguage: navigator.language.startsWith('es') ? 'es' : 'en',
     discs: { RKDEEB: null, RKDP01: null }, current: null, options: Object.assign({}, ORIGINAL),
     controls: {
-      keys: { a: 44, b: 225, x: 30, y: 31, start: 40, z: 42, l: 20, r: 8, up: 82, down: 81, left: 80, right: 79,
+      keys: { a: 44, b: 225, x: 30, y: 31, start: 19, z: 224, l: 20, r: 8, up: 82, down: 81, left: 80, right: 79,
         stickUp: 26, stickDown: 22, stickLeft: 4, stickRight: 7 },
       pad: { a: 'south', b: 'east', x: 'west', y: 'north', start: 'start', z: 'right_shoulder', l: 'left_trigger', r: 'right_trigger',
         up: 'dpad_up', down: 'dpad_down', left: 'dpad_left', right: 'dpad_right' }
