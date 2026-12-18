@@ -209,6 +209,8 @@ background) and fast-forward never make an unlock Casual.
   (`.github/workflows/package-*.yml`, with the patches of `patches/wiicompiled/series.txt`), and
   `packaging/windows/play.ps1` or `packaging/unix/play.sh` builds the game on the player's computer
   from their disc. The *Release* workflow puts the five packages in a draft release.
+- **How the game is put together**, for mods ([docs/GAME_STRUCTURE.md](docs/GAME_STRUCTURE.md)): its
+  tasks, priorities, backgrounds and text, with both discs' addresses.
 - **The plan** and what comes next: [docs/PLAN.md](docs/PLAN.md).
 
 #### Working on it
@@ -460,6 +462,8 @@ nunca lo hacen.
   (`.github/workflows/package-*.yml`, con los parches de `patches/wiicompiled/series.txt`), y
   `packaging/windows/play.ps1` o `packaging/unix/play.sh` compila el juego en la computadora de
   quien juega, desde su disco. El workflow *Release* pone los cinco paquetes en un release borrador.
+- **Cómo está armado el juego**, para mods ([docs/GAME_STRUCTURE.md](docs/GAME_STRUCTURE.md)): sus
+  tareas, prioridades, fondos y texto, con las direcciones de los dos discos.
 - **El plan** y lo que sigue: [docs/PLAN.md](docs/PLAN.md).
 
 #### Para trabajar en él
