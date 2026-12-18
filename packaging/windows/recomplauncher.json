@@ -317,7 +317,7 @@
     },
     {
       "id": "hold_to_skip_text",
-      "label": "Fast text",
+      "label": "Skip text",
       "help": "The game's own fast text, on the key or button of the Wii Remote's - (Left Ctrl or RB to begin with). Hold: while it is held over the text, each box shows whole and goes on to the next by itself, and it stops when you let go. Toggle: each press turns it on or off and it stays that way; A and B no longer turn it off, so clicks in an operation keep it. It never goes on by itself in an operation or at one of the game's questions. The key or button is changed in the controls.",
       "group": "Story",
       "choices": [
@@ -350,7 +350,7 @@
     },
     {
       "id": "hold_click_to_read_on",
-      "label": "Hold the click to read on",
+      "label": "Read without clicking",
       "help": "With the click held over the story's text, each line comes out at the game's normal speed, waits a moment once it is all there and goes on to the next by itself, until you let go. A short click works as always. It never clicks by itself in an operation or on one of the game's questions.",
       "group": "Story",
       "choices": [

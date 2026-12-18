@@ -87,7 +87,7 @@ const STRINGS = {
     hintMotions: 'The Wii Remote pushed, pulled or turned. The mouse does it in every mode; these keys too. A key already in use swaps.',
     wiiRemoteCaps: 'WII REMOTE', nunchukCaps: 'NUNCHUK', mouseCaps: 'MOUSE', dpad: 'D-pad', stick: 'Stick', pointer: 'Pointer',
     roleA: 'Use the tool', roleB: 'Healing Touch (+ Z)', roleZ: 'Healing Touch (+ B)', roleStick: 'Pick a tool', rolePlus: 'Pause',
-    roleMinus: 'Fast text',
+    roleMinus: 'Skip text',
     rolePointer: 'Aim', roleClickA: 'Hold to grab', roleClickB: 'Hold: Healing Touch',
     capMouse: 'MOUSE', capLeftClick: 'L CLICK', capRightClick: 'R CLICK', capLeftStick: 'LEFT STICK',
     press: 'PRESS…', none: '—',
@@ -163,7 +163,7 @@ const STRINGS = {
     hintMotions: 'El Wii Remote empujado, jalado o girado. El mouse lo hace en todos los modos; estas teclas también. Una tecla ya usada se intercambia.',
     wiiRemoteCaps: 'WII REMOTE', nunchukCaps: 'NUNCHUK', mouseCaps: 'MOUSE', dpad: 'Cruz', stick: 'Palanca', pointer: 'Puntero',
     roleA: 'Usar la herramienta', roleB: 'Healing Touch (+ Z)', roleZ: 'Healing Touch (+ B)', roleStick: 'Elegir herramienta', rolePlus: 'Pausa',
-    roleMinus: 'Texto rápido',
+    roleMinus: 'Saltar texto',
     rolePointer: 'Apuntar', roleClickA: 'Mantén para agarrar', roleClickB: 'Mantén: Healing Touch',
     capMouse: 'MOUSE', capLeftClick: 'CLIC IZQ', capRightClick: 'CLIC DER', capLeftStick: 'PALANCA IZQ',
     press: 'PRESIONA…', none: '—',
@@ -290,7 +290,7 @@ const MODS = [
     hint: { en: 'For an episode played before, the game asks whether to skip its story and go straight to the operation briefing; for a new one it only asks whether to start. With this mod that question also follows the start of a new episode, and yes skips its story as in a replay. Where the original never asks, it still does not.',
       es: 'Con un episodio ya jugado, el juego pregunta si saltar su historia e ir directo a la explicación de la operación; con uno nuevo solo pregunta si empezar. Con este mod esa pregunta también sigue al empezar un episodio nuevo, y con un sí su historia se salta como al repetirlo. Donde el original nunca pregunta, sigue sin preguntar.' } },
   { key: 'holdText', group: 'story',
-    en: 'Fast text', es: 'Texto rápido',
+    en: 'Skip text', es: 'Saltar texto',
     // {key} is the key or button that does it the way you play (fastTextKey below); the summary
     // follows the way chosen. / {key} es la tecla o el botón que lo hace según cómo juegas; la línea
     // de abajo sigue a la forma elegida.
@@ -300,11 +300,11 @@ const MODS = [
     // The two ways it works, chosen beside it while it is on (Config.toml trauma_center_toggle_fast_text).
     // Las dos formas en que funciona, que se eligen al lado mientras está prendido.
     ways: { key: 'toggleText', list: [[false, { en: 'Hold', es: 'Mantener' }], [true, { en: 'Toggle', es: 'Tocar' }]] },
-    hint: { en: 'The game\u2019s own fast text, on {key}, in one of two ways. Hold: while {key} is held over the text, each box shows whole and goes on to the next by itself, and it stops when you let go, as in the later games. Toggle: each press of {key} turns it on or off and it stays that way; in the original, A or B turned it off again, so in an operation every click brought the slow text back, and now they do not. It never goes on by itself in an operation or at one of the game\u2019s questions. The key or button is changed in Controls, on the row that says \u201cFast text\u201d (the Wii Remote\u2019s \u2212 button).',
-      es: 'El texto rápido del propio juego, con {key}, de una de dos formas. Mantener: mientras mantienes {key} sobre el texto, cada cuadro sale completo y pasa solo al siguiente, y se detiene al soltarlo, como en las entregas posteriores. Tocar: cada toque de {key} lo prende o lo apaga y se queda así; en el original, A o B lo volvían a apagar, así que en una operación cada clic regresaba el texto lento, y ahora ya no. Nunca pasa solo en una operación ni en las preguntas del juego. La tecla o el botón se cambian en Controles, en la fila que dice \u201cTexto rápido\u201d (el botón \u2212 del Wii Remote).' } },
+    hint: { en: 'The game\u2019s own fast text, on {key}, in one of two ways. Hold: while {key} is held over the text, each box shows whole and goes on to the next by itself, and it stops when you let go, as in the later games. Toggle: each press of {key} turns it on or off and it stays that way; in the original, A or B turned it off again, so in an operation every click brought the slow text back, and now they do not. It never goes on by itself in an operation or at one of the game\u2019s questions. The key or button is changed in Controls, on the row that says \u201cSkip text\u201d (the Wii Remote\u2019s \u2212 button).',
+      es: 'El texto rápido del propio juego, con {key}, de una de dos formas. Mantener: mientras mantienes {key} sobre el texto, cada cuadro sale completo y pasa solo al siguiente, y se detiene al soltarlo, como en las entregas posteriores. Tocar: cada toque de {key} lo prende o lo apaga y se queda así; en el original, A o B lo volvían a apagar, así que en una operación cada clic regresaba el texto lento, y ahora ya no. Nunca pasa solo en una operación ni en las preguntas del juego. La tecla o el botón se cambian en Controles, en la fila que dice \u201cSaltar texto\u201d (el botón \u2212 del Wii Remote).' } },
   { key: 'readOn', group: 'story',
-    en: 'Hold the click to read on', es: 'Mantener el clic para leer',
-    summary: { en: 'To read: the text goes on by itself.', es: 'Para leer: el texto pasa solo.' },
+    en: 'Read without clicking', es: 'Leer sin dar clic',
+    summary: { en: 'Hold the click: it reads on by itself.', es: 'Mantén el clic: avanza solo.' },
     hint: { en: 'With the click held over the story\u2019s text, each line comes out at the game\u2019s normal speed, waits a moment once it is all there (longer for a longer line) and goes on to the next by itself, until you let go. A short click works as always. The middle button is \u2212 there, for the fast text. It never clicks by itself in an operation or on one of the game\u2019s questions.',
       es: 'Con el clic sostenido sobre el texto de la historia, cada línea sale a la velocidad normal del juego, espera un momento al estar completa (más si es más larga) y pasa sola a la siguiente, hasta que sueltas. Un clic corto funciona como siempre. Ahí el botón central es \u2212, para el texto rápido. Nunca hace clic solo en una operación ni en las preguntas del juego.' } }
 ];

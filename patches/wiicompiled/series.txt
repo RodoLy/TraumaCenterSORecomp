@@ -71,3 +71,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-one-fast-text-mod
 . trauma-center-fast-text-name
 . trauma-center-fast-text-plain-name
+. trauma-center-text-mod-names
