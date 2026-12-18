@@ -64,12 +64,3 @@ aurora-main aurora-copy-filter
 aurora-main aurora-wide-picture-scene-copies
 aurora-main aurora-wide-picture-shapes-at-edges
 aurora-main aurora-wide-picture-band-pieces
-aurora-main aurora-second-screen
-aurora-main aurora-second-screen-sides
-aurora-main aurora-second-screen-placement
-aurora-main aurora-second-screen-panel
-aurora-main aurora-second-screen-keep
-aurora-main aurora-second-screen-clip
-aurora-main aurora-second-screen-launcher-look
-aurora-main aurora-second-screen-picture-seen
-. trauma-center-second-screen
