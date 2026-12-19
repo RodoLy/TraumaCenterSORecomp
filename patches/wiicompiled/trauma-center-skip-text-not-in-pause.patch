@@ -1,0 +1,121 @@
+diff --git a/runtime/include/trauma_center_operation.h b/runtime/include/trauma_center_operation.h
+--- a/runtime/include/trauma_center_operation.h
++++ b/runtime/include/trauma_center_operation.h
+@@ -14,4 +14,9 @@ namespace TraumaCenterOperation {
+ // True while an operation is being played (the tool pointer ran a moment ago). Any thread may ask.
+ bool Playing();
+ 
++// True while the game is paused: its task runner was last asked to run tasks with the game paused
++// (0x8000C8B0, r4 set), a moment ago. Any thread may ask.
++// Si el juego está en pausa: la última vez que corrió sus tareas fue en pausa.
++bool Paused();
++
+ } // namespace TraumaCenterOperation
+diff --git a/runtime/src/hle/game_mods/trauma_center_operation.cpp b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_operation.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+@@ -34,6 +34,9 @@ constexpr int64_t kQuietUs = 100000;
+ 
+ // When the tool pointer last ran (microseconds of the steady clock; 0: never).
+ std::atomic<int64_t> g_lastRunUs{0};
++// When the task runner last ran a task with the game paused, and without.
++std::atomic<int64_t> g_lastPausedUs{0};
++std::atomic<int64_t> g_lastUnpausedUs{0};
+ 
+ int64_t NowUs() {
+     return std::chrono::duration_cast<std::chrono::microseconds>(
+@@ -48,6 +51,19 @@ bool Playing() {
+     return last != 0 && NowUs() - last < kQuietUs;
+ }
+ 
++bool Paused() {
++    const int64_t paused = g_lastPausedUs.load(std::memory_order_relaxed);
++    return paused != 0 && paused >= g_lastUnpausedUs.load(std::memory_order_relaxed) &&
++           NowUs() - paused < kQuietUs;
++}
++
++// The task runner (r3 the task, r4 whether the game is paused): while paused it skips the screens'
++// calculations, the operation's and the story's text among them, but the pause menu still runs.
++void RunnerRan(uint32_t function, CpuContext* ctx) {
++    (ctx->gpr[4] != 0 ? g_lastPausedUs : g_lastUnpausedUs).store(NowUs(), std::memory_order_relaxed);
++    GuestFunctions::BaseTranslation(function)(ctx);
++}
++
+ void InterfaceRan(uint32_t function, CpuContext* ctx) {
+     g_lastRunUs.store(NowUs(), std::memory_order_relaxed);
+     GuestFunctions::BaseTranslation(function)(ctx);
+@@ -64,3 +80,13 @@ extern "C" void TraumaCenterEuropeToolPointer(CpuContext* ctx) {
+     TraumaCenterOperation::InterfaceRan(0x800F608Cu, ctx);
+ }
+ FOREIGN_GAME_WRAPPER(RKDP01, 800F608C, TraumaCenterEuropeToolPointer);
++
++extern "C" void TraumaCenterTaskRunner(CpuContext* ctx) {
++    TraumaCenterOperation::RunnerRan(0x8000C8B0u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 8000C8B0, TraumaCenterTaskRunner);
++
++extern "C" void TraumaCenterEuropeTaskRunner(CpuContext* ctx) {
++    TraumaCenterOperation::RunnerRan(0x8010740Cu, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 8010740C, TraumaCenterEuropeTaskRunner);
+diff --git a/runtime/src/hle/game_mods/trauma_center_story.cpp b/runtime/src/hle/game_mods/trauma_center_story.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_story.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_story.cpp
+@@ -289,6 +289,20 @@ bool FastTextAllowed() {
+     return (Memory::Read32(Here().noFastText) & 1u) == 0 && MessagesOnScreen() > 0;
+ }
+ 
++// In the Toggle way, a press of − turns the fast text on or off. Both the story's text (MsgCalc, any
++// controller) and the emulated Wii Remote (which runs while paused too) call this; whichever sees
++// the press first flips it, once: − counts as let go only when neither sees it held.
++// Con "Tocar", un toque de − lo prende o lo apaga; lo llaman el texto y el Wii Remote emulado.
++enum MinusSource { kFromStory = 1, kFromRemote = 2 };
++std::atomic<int> g_minusHeldBy{0};
++void FlipOnPress(MinusSource source, bool held) {
++    const int before = held ? g_minusHeldBy.fetch_or(source, std::memory_order_relaxed)
++                            : g_minusHeldBy.fetch_and(~source, std::memory_order_relaxed);
++    if (held && before == 0) {
++        g_fastTextOn.store(!g_fastTextOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
++    }
++}
++
+ // MsgCalc: after the game's own frame, the fast text follows − while the mod is on: the game's −, or
+ // the emulated Wii Remote's. Held, or turned on and off by each press (the mod's Toggle way).
+ void RunMessages(uint32_t function, CpuContext* ctx) {
+@@ -299,11 +313,7 @@ void RunMessages(uint32_t function, CpuContext* ctx) {
+     const Addresses& at = Here();
+     const bool held = (Memory::Read32(at.buttons) & kMinusButton) != 0 || g_remoteMinus.load(std::memory_order_relaxed);
+     if (Toggling()) {
+-        static bool s_wasHeld = false;
+-        if (held && !s_wasHeld) {
+-            g_fastTextOn.store(!g_fastTextOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
+-        }
+-        s_wasHeld = held;
++        FlipOnPress(kFromStory, held);
+         // The game turns its fast text off with A or B: while it is on here, it is put back.
+         const bool on = g_fastTextOn.load(std::memory_order_relaxed);
+         if (on && FastTextAllowed()) {
+@@ -325,7 +335,22 @@ void RunMessages(uint32_t function, CpuContext* ctx) {
+ }
+ 
+ bool ClickingThroughText(bool minusHeld) {
+-    if (!TraumaCenterDisc::Running() || MessagesOnScreen() <= 0) {
++    if (!TraumaCenterDisc::Running()) {
++        return false;
++    }
++    if (Toggling()) {
++        // Here too, as the game stops the story's text while paused: so it can be turned off from
++        // the pause menu (issue #17). / También aquí, para que se pueda apagar en la pausa.
++        if (TraumaCenterOperation::Paused()) {
++            // The story's text is stopped: what it last saw of − no longer counts.
++            g_minusHeldBy.fetch_and(~kFromStory, std::memory_order_relaxed);
++        }
++        FlipOnPress(kFromRemote, minusHeld || (Memory::Read32(Here().buttons) & kMinusButton) != 0);
++    }
++    // Never while the game is paused: the story's box stays counted behind the pause menu, and the
++    // clicks went to the menu instead (issue #17).
++    // Nunca con el juego en pausa: los clics le llegaban al menú de pausa.
++    if (MessagesOnScreen() <= 0 || TraumaCenterOperation::Paused()) {
+         return false;
+     }
+     if (Toggling()) {
