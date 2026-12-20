@@ -1,0 +1,68 @@
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -424,6 +424,56 @@ float TwistKeys() {
+ 
+ } // namespace TraumaCenterMouse
+ 
++// TEST BUILD ONLY, never released: F8 draws the Healing Touch star by itself, to get through 6-7
++// while testing issue #18. Z and B held, then the pointer goes round a star in the middle of the picture.
++void DrawTestStar(EmulatedInput& input) {
++    constexpr uint64_t kHoldFirstUs = 350000;
++    constexpr uint64_t kStrokeUs = 180000;
++    constexpr uint64_t kHoldLastUs = 150000;
++    constexpr float kRadius = 150.0f;
++    static bool s_keyWasDown = false;
++    static uint64_t s_startUs = 0;
++    const bool keyDown = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_F8];
++    const uint64_t now = NowUs();
++    if (keyDown && !s_keyWasDown && s_startUs == 0) {
++        s_startUs = now;
++        RT_LOG(RT_TAG_HLE) << "Test star: drawing the Healing Touch star (F8, test build)" << std::endl;
++    }
++    s_keyWasDown = keyDown;
++    if (s_startUs == 0) return;
++    const uint64_t elapsed = now - s_startUs;
++    if (elapsed >= kHoldFirstUs + 5 * kStrokeUs + kHoldLastUs) {
++        s_startUs = 0;
++        return;
++    }
++    // The star's points, each one two points on from the last: up, low right, left, right, low left, up.
++    auto point = [&](int i, float& x, float& y) {
++        const float angle = -1.5707963f + (i * 2 % 5) * 1.2566371f;
++        x = TraumaCenterMouse::kGameWidth / 2.0f + kRadius * std::cos(angle);
++        y = TraumaCenterMouse::kGameHeight / 2.0f + kRadius * std::sin(angle);
++    };
++    float x = 0.0f;
++    float y = 0.0f;
++    if (elapsed < kHoldFirstUs) {
++        point(0, x, y);
++    } else {
++        const uint64_t drawn = std::min<uint64_t>(elapsed - kHoldFirstUs, 5 * kStrokeUs - 1);
++        const int stroke = static_cast<int>(drawn / kStrokeUs);
++        const float t = static_cast<float>(drawn % kStrokeUs) / kStrokeUs;
++        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
++        point(stroke, x0, y0);
++        point(stroke + 1, x1, y1);
++        x = x0 + (x1 - x0) * t;
++        y = y0 + (y1 - y0) * t;
++        if (elapsed >= kHoldFirstUs + 5 * kStrokeUs) point(5, x, y);
++    }
++    input.pointerValid = true;
++    TraumaCenterMouse::AimAtPicture(x, y, input);
++    input.buttons = static_cast<uint16_t>(input.buttons & ~RemoteButton::kA);
++    input.buttons |= RemoteButton::kB;
++    input.z = true;
++}
++
+ EmulatedInput ReadControls() {
+     if (InputBindings::InputBlocked()) {
+         // The settings overlay owns the controls: the remote is at rest.
+@@ -522,6 +572,7 @@ EmulatedInput ReadControls() {
+     if (TraumaCenterMouse::IsRunning()) {
+         TraumaCenterMouse::ReadOn(input, mouse);
+         TraumaCenterMouse::ClickThroughText(input);
++        DrawTestStar(input);
+     }
+     return input;
+ }

@@ -76,3 +76,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-skip-text-not-in-pause
 . trauma-center-deftera-guard
 . trauma-center-chapter-select
+. trauma-center-test-star
