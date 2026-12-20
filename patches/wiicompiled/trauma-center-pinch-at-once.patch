@@ -1,0 +1,122 @@
+diff --git a/runtime/include/trauma_center_operation.h b/runtime/include/trauma_center_operation.h
+--- a/runtime/include/trauma_center_operation.h
++++ b/runtime/include/trauma_center_operation.h
+@@ -19,4 +19,10 @@ bool Playing();
+ // Si el juego está en pausa: la última vez que corrió sus tareas fue en pausa.
+ bool Paused();
+ 
++// True while the game asks something: its question box ("Y_DialogProc", USA 0x80082F00, Europe
++// 0x800A1B54) or the failed operation's screen ("OpeDirectFailed", 0x8008F32C / 0x8009C3BC) ran a
++// moment ago. Any thread may ask.
++// Si el juego está preguntando algo: su caja de preguntas o la pantalla de la operación fallida.
++bool Asking();
++
+ } // namespace TraumaCenterOperation
+diff --git a/runtime/src/hle/bluetooth/emulated_remote_host.cpp b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+--- a/runtime/src/hle/bluetooth/emulated_remote_host.cpp
++++ b/runtime/src/hle/bluetooth/emulated_remote_host.cpp
+@@ -211,17 +211,20 @@ void AimAtPicture(float gameX, float gameY, EmulatedInput& input) {
+     input.pointerY = kpadY / kKpadPerGivenY;
+ }
+ 
+-// True once the left button has been held for kPinchAfterUs without a break; in an operation, for
+-// kPinchInOperationUs. The wait keeps B off a quick click in the menus and the story (where B steps
+-// back or says no), but in an operation it was a delay before the forceps closed: a moving target,
+-// like Triti's pieces in Pandora's Box, was often gone by then (issue #16).
++// True once the left button has been held for kPinchAfterUs without a break; in an operation, at
++// once (kPinchWhileAskingUs while the game asks something). The wait keeps B off a quick click in
++// the menus and the story (where B steps back or says no), but in an operation it was a delay before
++// the forceps closed: a moving target, like Triti's pieces in Pandora's Box, was often gone by then
++// (issue #16).
+ bool HeldLongEnoughToPinch(bool held) {
+     constexpr uint64_t kPinchAfterUs = 120000;
+-    // In an operation (the tools are out) B comes after two frames instead: soon enough for the
+-    // forceps to catch moving targets (issue #16), but A is still seen alone first, so a question in
+-    // the middle of one takes the click as A and not as B's "no" (issue #17).
+-    // En una operación B llega a los dos cuadros: a tiempo para las pinzas, pero A se ve sola primero.
+-    constexpr uint64_t kPinchInOperationUs = 34000;
++    // In an operation (the tools are out) B comes with A at once, as when both are pressed on a Wii
++    // Remote, so the forceps close on the next frame (issue #16). Only while the game asks something
++    // (its question box, or the failed operation's screen) B still waits two frames, so A is seen
++    // alone first and the click is not taken as B's "no" (issue #17).
++    // En una operación B llega junto con A, como en un Wii Remote; solo si el juego pregunta algo
++    // espera dos cuadros, para que A se vea sola primero.
++    constexpr uint64_t kPinchWhileAskingUs = 34000;
+     static uint64_t s_heldSinceUs = 0;
+     if (!held) {
+         s_heldSinceUs = 0;
+@@ -231,7 +234,10 @@ bool HeldLongEnoughToPinch(bool held) {
+     if (s_heldSinceUs == 0) {
+         s_heldSinceUs = now;
+     }
+-    const uint64_t wait = TraumaCenterOperation::Playing() ? kPinchInOperationUs : kPinchAfterUs;
++    uint64_t wait = kPinchAfterUs;
++    if (TraumaCenterOperation::Playing()) {
++        wait = TraumaCenterOperation::Asking() ? kPinchWhileAskingUs : 0;
++    }
+     return now - s_heldSinceUs >= wait;
+ }
+ 
+diff --git a/runtime/src/hle/game_mods/trauma_center_operation.cpp b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_operation.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_operation.cpp
+@@ -37,6 +37,8 @@ std::atomic<int64_t> g_lastRunUs{0};
+ // When the task runner last ran a task with the game paused, and without.
+ std::atomic<int64_t> g_lastPausedUs{0};
+ std::atomic<int64_t> g_lastUnpausedUs{0};
++// When a question box ("Y_DialogProc") or the failed operation's screen ("OpeDirectFailed") last ran.
++std::atomic<int64_t> g_lastAskedUs{0};
+ 
+ int64_t NowUs() {
+     return std::chrono::duration_cast<std::chrono::microseconds>(
+@@ -57,6 +59,11 @@ bool Paused() {
+            NowUs() - paused < kQuietUs;
+ }
+ 
++bool Asking() {
++    const int64_t last = g_lastAskedUs.load(std::memory_order_relaxed);
++    return last != 0 && NowUs() - last < kQuietUs;
++}
++
+ // The task runner (r3 the task, r4 whether the game is paused): while paused it skips the screens'
+ // calculations, the operation's and the story's text among them, but the pause menu still runs.
+ void RunnerRan(uint32_t function, CpuContext* ctx) {
+@@ -69,6 +76,11 @@ void InterfaceRan(uint32_t function, CpuContext* ctx) {
+     GuestFunctions::BaseTranslation(function)(ctx);
+ }
+ 
++void AskingRan(uint32_t function, CpuContext* ctx) {
++    g_lastAskedUs.store(NowUs(), std::memory_order_relaxed);
++    GuestFunctions::BaseTranslation(function)(ctx);
++}
++
+ } // namespace TraumaCenterOperation
+ 
+ extern "C" void TraumaCenterToolPointer(CpuContext* ctx) {
+@@ -90,3 +102,26 @@ extern "C" void TraumaCenterEuropeTaskRunner(CpuContext* ctx) {
+     TraumaCenterOperation::RunnerRan(0x8010740Cu, ctx);
+ }
+ FOREIGN_GAME_WRAPPER(RKDP01, 8010740C, TraumaCenterEuropeTaskRunner);
++
++// The game's question box (yes or no) and the failed operation's screen, which asks whether to try
++// again: while either is up, a click must be A alone first (trauma_center_operation.h, Asking).
++// La caja de preguntas del juego y la pantalla de la operación fallida.
++extern "C" void TraumaCenterDialog(CpuContext* ctx) {
++    TraumaCenterOperation::AskingRan(0x80082F00u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80082F00, TraumaCenterDialog);
++
++extern "C" void TraumaCenterEuropeDialog(CpuContext* ctx) {
++    TraumaCenterOperation::AskingRan(0x800A1B54u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 800A1B54, TraumaCenterEuropeDialog);
++
++extern "C" void TraumaCenterOperationFailed(CpuContext* ctx) {
++    TraumaCenterOperation::AskingRan(0x8008F32Cu, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 8008F32C, TraumaCenterOperationFailed);
++
++extern "C" void TraumaCenterEuropeOperationFailed(CpuContext* ctx) {
++    TraumaCenterOperation::AskingRan(0x8009C3BCu, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 8009C3BC, TraumaCenterEuropeOperationFailed);

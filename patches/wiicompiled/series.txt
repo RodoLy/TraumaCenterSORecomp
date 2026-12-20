@@ -75,3 +75,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-operation-by-tools
 . trauma-center-skip-text-not-in-pause
 . trauma-center-deftera-guard
+. trauma-center-pinch-at-once
