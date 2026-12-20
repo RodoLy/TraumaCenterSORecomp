@@ -85,7 +85,7 @@ prueba del órgano diga que sí, y lo anota en el log.
 El juego tiene 16 ciclos de ese tipo en cada disco (un salto hacia atrás justo después de una de esas
 pruebas, con rand en el cuerpo): también usan 0x80112924 / 0x80023D84 y 0x80024BE0 / 0x80013DF4 (el
 contorno directamente), y uno (0x800FAD04 / 0x80089CF0) busca un punto fuera del órgano.
-`trauma-center-spot-guard.patch` lleva la misma salida a los 16; la lista está en
+`trauma-center-spot-guard.patch` lleva la misma salida a los 16 (los fallos solo cuentan si llegan sin una pausa de más de 20 ms, como en un ciclo atorado); la lista está en
 `trauma_center_deftera_guard.cpp`, y la línea del log empieza con "No spot fits".
 
 ### Fondos e imágenes
@@ -213,7 +213,7 @@ loop, and writes it to the log.
 The game has 16 loops of that kind on each disc (a backward branch right after one of those tests,
 with rand in its body): they also use 0x80112924 / 0x80023D84 and 0x80024BE0 / 0x80013DF4 (the
 outline itself), and one (0x800FAD04 / 0x80089CF0) looks for a spot off the organ.
-`trauma-center-spot-guard.patch` gives all 16 the same way out; the list is in
+`trauma-center-spot-guard.patch` gives all 16 the same way out (misses only count when they come without a pause of more than 20 ms, as in a stuck loop); the list is in
 `trauma_center_deftera_guard.cpp`, and the log line starts with "No spot fits".
 
 ### Backgrounds and pictures

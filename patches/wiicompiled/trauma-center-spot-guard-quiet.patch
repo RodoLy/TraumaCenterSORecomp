@@ -1,0 +1,78 @@
+diff --git a/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp b/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
+@@ -10,16 +10,17 @@
+ // those tests, with rand in its body); kUsaLoops and kEuropeLoops list them.
+ //
+ // So a test asked from one of those loops answers "it fits" once the loop has missed kMaxMisses
+-// times in a row: the thing appears at the last spot tried and the operation goes on. Each time it happens it
+-// is written to the log, with the loop. A loop that finds its spot never gets there, and any other
+-// use of the tests is left as it is.
++// times in a row, without a pause (kQuietUs): the thing appears at the last spot tried and the
++// operation goes on. Each time it happens it is written to the log, with the loop. A loop that
++// finds its spot never gets there, and any other use of the tests is left as it is.
+ //
+ // The file keeps its first name (it began with Deftera's loop alone), so a folder updated over an
+ // older version does not end up with two copies.
+ //
+ // Evita que los ciclos del juego que eligen un punto al azar hasta que uno sirve lo congelen (issue
+ // #18). Si ningún punto sirve, esos ciclos no terminan nunca. Aquí, tras kMaxMisses fallos seguidos
+-// en uno de ellos, la prueba dice que sí: la cosa sale en el último punto probado y la operación sigue.
++// en uno de ellos y sin pausa, la prueba dice que sí: la cosa sale en el último punto probado y la
++// operación sigue.
+ 
+ #include "game_mods.h"
+ #include "guest_abi/cpu_context.h"
+@@ -27,6 +28,7 @@
+ #include "hle_stubs.h"
+ #include "runtime_log.h"
+ 
++#include <chrono>
+ #include <cstddef>
+ #include <cstdint>
+ 
+@@ -36,6 +38,21 @@ namespace {
+ // Misses in a row before giving up. A spot that can be found is found in a few dozen tries.
+ constexpr uint32_t kMaxMisses = 4096;
+ 
++// Misses only count as "in a row" while they come without a pause. A loop that cannot find its spot
++// misses thousands of times in a few milliseconds; separate spots, even in the same frame, come with
++// the game's other work in between. Some loops can also end without asking the test again
++// (fn_800FA918's takes a spot when the organ is not there), so a quiet moment is what starts the
++// count over.
++// Los fallos solo cuentan como seguidos si llegan sin pausa: un ciclo atorado falla miles de veces
++// en unos milisegundos.
++constexpr int64_t kQuietUs = 20000;
++
++int64_t NowUs() {
++    return std::chrono::duration_cast<std::chrono::microseconds>(
++               std::chrono::steady_clock::now().time_since_epoch())
++        .count();
++}
++
+ // A loop: where it starts over, where its tests return to inside it (the last test is the one that
+ // ends the loop), and the answer that lets the spot through: 1, "it fits", in all of them but one,
+ // which looks for a spot off the organ and starts over while the outline test says 1.
+@@ -89,8 +106,9 @@ constexpr Loop kEuropeLoops[] = {
+ constexpr size_t kLoopCount = sizeof(kUsaLoops) / sizeof(kUsaLoops[0]);
+ static_assert(kLoopCount == sizeof(kEuropeLoops) / sizeof(kEuropeLoops[0]), "same loops on both discs");
+ 
+-// Misses in a row of each loop (the game runs them on one thread).
++// Misses in a row of each loop, and when the last one came (the game runs them on one thread).
+ uint32_t g_misses[kLoopCount] = {};
++int64_t g_lastMissUs[kLoopCount] = {};
+ 
+ // Runs the test; when it was asked from one of the loops, counts the loop's misses and, after
+ // kMaxMisses, says yes.
+@@ -108,6 +126,11 @@ void Test(const Loop* loops, uint32_t test, CpuContext* ctx) {
+             if (last) g_misses[i] = 0;
+             return;
+         }
++        const int64_t now = NowUs();
++        if (now - g_lastMissUs[i] > kQuietUs) {
++            g_misses[i] = 0;
++        }
++        g_lastMissUs[i] = now;
+         if (++g_misses[i] < kMaxMisses) {
+             return;
+         }

@@ -77,3 +77,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-deftera-guard
 . trauma-center-pinch-at-once
 . trauma-center-spot-guard
+. trauma-center-spot-guard-quiet
