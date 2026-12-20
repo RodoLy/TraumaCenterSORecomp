@@ -1,0 +1,211 @@
+diff --git a/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp b/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
+--- a/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
++++ b/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
+@@ -1,21 +1,25 @@
+-// Keeps the Deftera operation (6-7, "Fallen Heroes") from freezing (issue #18).
++// Keeps the game's "pick a random spot until one fits" loops from freezing it (issue #18).
+ //
+-// When Deftera puts out a new tumor, the game picks a random spot on the 640x480 picture and tries
+-// again until the spot is inside the places it allows (fn_80112504) and on the organ
+-// (fn_801128B0, the outline of the organ, projected to the picture). That loop has no way out: if no
+-// spot on the picture is both, it never ends, the frame never finishes and the window stops
+-// answering. All three logs attached to the issue stop there (fn_800F3CC4 -> fn_801128B0 ->
+-// fn_80024BE0 -> fn_80019EE8).
++// When some GUILT and other things in an operation appear (Deftera's tumors among them), the game
++// picks a random spot on the 640x480 picture and tries again until the spot is inside the places it
++// allows (fn_80112504) and on the organ (fn_801128B0, fn_80112924 or straight fn_80024BE0: the outline
++// of the organ, projected to the picture). Those loops have no way out: if no spot on the picture
++// fits, they never end, the frame never finishes and the window stops answering. All three logs
++// attached to issue #18 stop in Deftera's loop in 6-7 (fn_800F3CC4 -> fn_801128B0 -> fn_80024BE0 ->
++// fn_80019EE8). The game has 16 loops of that kind on each disc (a backward branch right after one of
++// those tests, with rand in its body); kUsaLoops and kEuropeLoops list them.
+ //
+-// So the organ test, when it is asked from that loop, says "on the organ" after kMaxMisses misses in
+-// a row: the tumor appears at the last spot tried, which is already inside the allowed places, and
+-// the operation goes on. Each time it happens it is written to the log, with the spot. Any other
+-// use of the organ test is left as it is.
++// So a test asked from one of those loops answers "it fits" once the loop has missed kMaxMisses
++// times in a row: the thing appears at the last spot tried and the operation goes on. Each time it happens it
++// is written to the log, with the loop. A loop that finds its spot never gets there, and any other
++// use of the tests is left as it is.
+ //
+-// Evita que la operación de Deftera (6-7) se congele (issue #18). Al sacar un tumor nuevo, el juego
+-// elige un punto al azar hasta que cae en las zonas permitidas y sobre el órgano; si ningún punto
+-// cumple las dos cosas, el ciclo no termina nunca. Aquí, tras kMaxMisses fallos seguidos en ese ciclo,
+-// la prueba del órgano dice que sí: el tumor sale en el último punto probado y la operación sigue.
++// The file keeps its first name (it began with Deftera's loop alone), so a folder updated over an
++// older version does not end up with two copies.
++//
++// Evita que los ciclos del juego que eligen un punto al azar hasta que uno sirve lo congelen (issue
++// #18). Si ningún punto sirve, esos ciclos no terminan nunca. Aquí, tras kMaxMisses fallos seguidos
++// en uno de ellos, la prueba dice que sí: la cosa sale en el último punto probado y la operación sigue.
+ 
+ #include "game_mods.h"
+ #include "guest_abi/cpu_context.h"
+@@ -23,6 +27,7 @@
+ #include "hle_stubs.h"
+ #include "runtime_log.h"
+ 
++#include <cstddef>
+ #include <cstdint>
+ 
+ namespace TraumaCenterDefteraGuard {
+@@ -31,44 +36,132 @@ namespace {
+ // Misses in a row before giving up. A spot that can be found is found in a few dozen tries.
+ constexpr uint32_t kMaxMisses = 4096;
+ 
+-// The organ test, and where it returns to inside Deftera's tumor loop, on each disc.
+-struct Disc {
+-    uint32_t organTest;
+-    uint32_t returnInLoop;
++// A loop: where it starts over, where its tests return to inside it (the last test is the one that
++// ends the loop), and the answer that lets the spot through: 1, "it fits", in all of them but one,
++// which looks for a spot off the organ and starts over while the outline test says 1.
++struct Loop {
++    uint32_t start;
++    uint32_t returns[2];
++    uint32_t fits = 1;
+ };
+-constexpr Disc kUsa{0x801128B0u, 0x800F53ECu};
+-constexpr Disc kEurope{0x80023D0Cu, 0x80084878u};
+-
+-void OrganTest(const Disc& disc, CpuContext* ctx) {
+-    static uint32_t s_misses = 0;
+-    const bool fromTumorLoop = ctx->lr == disc.returnInLoop;
+-    const double x = ctx->fpr[1].d;
+-    const double y = ctx->fpr[2].d;
+-    GuestFunctions::BaseTranslation(disc.organTest)(ctx);
+-    if (!fromTumorLoop) {
+-        return;
+-    }
+-    if (ctx->gpr[3] != 0) {
+-        s_misses = 0;
++
++// fn_800F3CC4 is Deftera's (6-7, issue #18); fn_800F609C sits beside it in the game's table of
++// operation objects.
++constexpr Loop kUsaLoops[] = {
++    {0x800C5C8Cu, {0x800C5E68u, 0}},           // fn_800C5B40, fn_80024BE0
++    {0x800C9B64u, {0x800C9C74u, 0}},           // fn_800C9884, fn_80112924
++    {0x800CB4BCu, {0x800CB5DCu, 0}},           // fn_800CB41C, fn_80112924
++    {0x800CC724u, {0x800CC834u, 0}},           // fn_800CB8B8, fn_80112924
++    {0x800CD3ACu, {0x800CD4B8u, 0}},           // fn_800CC9CC, fn_80112504
++    {0x800CD70Cu, {0x800CD82Cu, 0}},           // fn_800CD66C, fn_80112924
++    {0x800CE294u, {0x800CE3A4u, 0}},           // fn_800CDE08, fn_80112924
++    {0x800CF148u, {0x800CF314u, 0}},           // fn_800CEEE8, fn_80112924
++    {0x800F530Cu, {0x800F53D8u, 0x800F53ECu}}, // fn_800F3CC4, fn_80112504 and fn_801128B0
++    {0x800F6484u, {0x800F6570u, 0x800F6584u}}, // fn_800F609C, the same two
++    {0x800F65B8u, {0x800F66A4u, 0x800F66B8u}}, // fn_800F609C
++    {0x800F6AECu, {0x800F6BD8u, 0x800F6BECu}}, // fn_800F609C
++    {0x800F6D60u, {0x800F6E4Cu, 0x800F6E60u}}, // fn_800F609C
++    {0x800F7EB4u, {0x800F7FB4u, 0}},           // fn_800F7D9C, fn_80024BE0
++    {0x800FA44Cu, {0x800FA55Cu, 0}},           // fn_800FA328, fn_80024BE0
++    {0x800FAD04u, {0x800FAE0Cu, 0}, 0},        // fn_800FA918, fn_80024BE0: a spot off the organ
++};
++
++// The same loops on the European disc, in the same order (fn_800831D0 is Deftera's).
++constexpr Loop kEuropeLoops[] = {
++    {0x80058140u, {0x80058310u, 0}},
++    {0x8005BCE4u, {0x8005BDE8u, 0}},
++    {0x8005D52Cu, {0x8005D63Cu, 0}},
++    {0x8005E6B4u, {0x8005E7B8u, 0}},
++    {0x8005F29Cu, {0x8005F39Cu, 0}},
++    {0x8005F5B0u, {0x8005F6C0u, 0}},
++    {0x800600CCu, {0x800601D0u, 0}},
++    {0x80060EB8u, {0x80061060u, 0}},
++    {0x800847A0u, {0x80084864u, 0x80084878u}},
++    {0x80085888u, {0x80085960u, 0x80085974u}},
++    {0x800859A8u, {0x80085A80u, 0x80085A94u}},
++    {0x80085E8Cu, {0x80085F64u, 0x80085F78u}},
++    {0x800860CCu, {0x800861A4u, 0x800861B8u}},
++    {0x80087174u, {0x80087268u, 0}},
++    {0x800894ACu, {0x800895B4u, 0}},
++    {0x80089CF0u, {0x80089DECu, 0}, 0},
++};
++
++constexpr size_t kLoopCount = sizeof(kUsaLoops) / sizeof(kUsaLoops[0]);
++static_assert(kLoopCount == sizeof(kEuropeLoops) / sizeof(kEuropeLoops[0]), "same loops on both discs");
++
++// Misses in a row of each loop (the game runs them on one thread).
++uint32_t g_misses[kLoopCount] = {};
++
++// Runs the test; when it was asked from one of the loops, counts the loop's misses and, after
++// kMaxMisses, says yes.
++void Test(const Loop* loops, uint32_t test, CpuContext* ctx) {
++    const uint32_t returnTo = static_cast<uint32_t>(ctx->lr);
++    GuestFunctions::BaseTranslation(test)(ctx);
++    for (size_t i = 0; i < kLoopCount; ++i) {
++        const Loop& loop = loops[i];
++        if (returnTo != loop.returns[0] && (loop.returns[1] == 0 || returnTo != loop.returns[1])) {
++            continue;
++        }
++        const bool last = returnTo == (loop.returns[1] != 0 ? loop.returns[1] : loop.returns[0]);
++        const uint32_t fits = loop.returns[1] != 0 && !last ? 1u : loop.fits;
++        if ((ctx->gpr[3] != 0 ? 1u : 0u) == fits) {
++            if (last) g_misses[i] = 0;
++            return;
++        }
++        if (++g_misses[i] < kMaxMisses) {
++            return;
++        }
++        if (last) {
++            RT_LOG(RT_TAG_HLE) << "No spot fits after " << g_misses[i] << " tries in the loop at 0x" << std::hex
++                               << loop.start << std::dec << ", the last one tried is taken (issue #18)"
++                               << std::endl;
++            g_misses[i] = 0;
++        }
++        ctx->gpr[3] = fits;
+         return;
+     }
+-    if (++s_misses >= kMaxMisses) {
+-        RT_LOG(RT_TAG_HLE) << "Deftera: no spot on the organ after " << s_misses
+-                           << " tries, the tumor goes at (" << x << ", " << y << ") (issue #18)" << std::endl;
+-        s_misses = 0;
+-        ctx->gpr[3] = 1;
+-    }
+ }
+ 
+ } // namespace
+ } // namespace TraumaCenterDefteraGuard
+ 
++// The places the game allows (fn_80112504) and the three organ tests, on each disc.
++extern "C" void TraumaCenterAllowedSpot(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kUsaLoops, 0x80112504u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80112504, TraumaCenterAllowedSpot);
++
+ extern "C" void TraumaCenterOrganTest(CpuContext* ctx) {
+-    TraumaCenterDefteraGuard::OrganTest(TraumaCenterDefteraGuard::kUsa, ctx);
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kUsaLoops, 0x801128B0u, ctx);
+ }
+ FOREIGN_GAME_WRAPPER(RKDEEB, 801128B0, TraumaCenterOrganTest);
+ 
++extern "C" void TraumaCenterOrganTestB(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kUsaLoops, 0x80112924u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80112924, TraumaCenterOrganTestB);
++
++extern "C" void TraumaCenterOrganOutline(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kUsaLoops, 0x80024BE0u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 80024BE0, TraumaCenterOrganOutline);
++
++extern "C" void TraumaCenterEuropeAllowedSpot(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kEuropeLoops, 0x80023964u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 80023964, TraumaCenterEuropeAllowedSpot);
++
+ extern "C" void TraumaCenterEuropeOrganTest(CpuContext* ctx) {
+-    TraumaCenterDefteraGuard::OrganTest(TraumaCenterDefteraGuard::kEurope, ctx);
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kEuropeLoops, 0x80023D0Cu, ctx);
+ }
+ FOREIGN_GAME_WRAPPER(RKDP01, 80023D0C, TraumaCenterEuropeOrganTest);
++
++extern "C" void TraumaCenterEuropeOrganTestB(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kEuropeLoops, 0x80023D84u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 80023D84, TraumaCenterEuropeOrganTestB);
++
++extern "C" void TraumaCenterEuropeOrganOutline(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::Test(TraumaCenterDefteraGuard::kEuropeLoops, 0x80013DF4u, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 80013DF4, TraumaCenterEuropeOrganOutline);
