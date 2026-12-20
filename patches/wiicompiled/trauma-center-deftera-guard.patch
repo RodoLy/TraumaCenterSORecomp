@@ -1,0 +1,79 @@
+diff --git a/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp b/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/hle/game_mods/trauma_center_deftera_guard.cpp
+@@ -0,0 +1,74 @@
++// Keeps the Deftera operation (6-7, "Fallen Heroes") from freezing (issue #18).
++//
++// When Deftera puts out a new tumor, the game picks a random spot on the 640x480 picture and tries
++// again until the spot is inside the places it allows (fn_80112504) and on the organ
++// (fn_801128B0, the outline of the organ, projected to the picture). That loop has no way out: if no
++// spot on the picture is both, it never ends, the frame never finishes and the window stops
++// answering. All three logs attached to the issue stop there (fn_800F3CC4 -> fn_801128B0 ->
++// fn_80024BE0 -> fn_80019EE8).
++//
++// So the organ test, when it is asked from that loop, says "on the organ" after kMaxMisses misses in
++// a row: the tumor appears at the last spot tried, which is already inside the allowed places, and
++// the operation goes on. Each time it happens it is written to the log, with the spot. Any other
++// use of the organ test is left as it is.
++//
++// Evita que la operación de Deftera (6-7) se congele (issue #18). Al sacar un tumor nuevo, el juego
++// elige un punto al azar hasta que cae en las zonas permitidas y sobre el órgano; si ningún punto
++// cumple las dos cosas, el ciclo no termina nunca. Aquí, tras kMaxMisses fallos seguidos en ese ciclo,
++// la prueba del órgano dice que sí: el tumor sale en el último punto probado y la operación sigue.
++
++#include "game_mods.h"
++#include "guest_abi/cpu_context.h"
++#include "guest_function_imports.h"
++#include "hle_stubs.h"
++#include "runtime_log.h"
++
++#include <cstdint>
++
++namespace TraumaCenterDefteraGuard {
++namespace {
++
++// Misses in a row before giving up. A spot that can be found is found in a few dozen tries.
++constexpr uint32_t kMaxMisses = 4096;
++
++// The organ test, and where it returns to inside Deftera's tumor loop, on each disc.
++struct Disc {
++    uint32_t organTest;
++    uint32_t returnInLoop;
++};
++constexpr Disc kUsa{0x801128B0u, 0x800F53ECu};
++constexpr Disc kEurope{0x80023D0Cu, 0x80084878u};
++
++void OrganTest(const Disc& disc, CpuContext* ctx) {
++    static uint32_t s_misses = 0;
++    const bool fromTumorLoop = ctx->lr == disc.returnInLoop;
++    const double x = ctx->fpr[1].d;
++    const double y = ctx->fpr[2].d;
++    GuestFunctions::BaseTranslation(disc.organTest)(ctx);
++    if (!fromTumorLoop) {
++        return;
++    }
++    if (ctx->gpr[3] != 0) {
++        s_misses = 0;
++        return;
++    }
++    if (++s_misses >= kMaxMisses) {
++        RT_LOG(RT_TAG_HLE) << "Deftera: no spot on the organ after " << s_misses
++                           << " tries, the tumor goes at (" << x << ", " << y << ") (issue #18)" << std::endl;
++        s_misses = 0;
++        ctx->gpr[3] = 1;
++    }
++}
++
++} // namespace
++} // namespace TraumaCenterDefteraGuard
++
++extern "C" void TraumaCenterOrganTest(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::OrganTest(TraumaCenterDefteraGuard::kUsa, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDEEB, 801128B0, TraumaCenterOrganTest);
++
++extern "C" void TraumaCenterEuropeOrganTest(CpuContext* ctx) {
++    TraumaCenterDefteraGuard::OrganTest(TraumaCenterDefteraGuard::kEurope, ctx);
++}
++FOREIGN_GAME_WRAPPER(RKDP01, 80023D0C, TraumaCenterEuropeOrganTest);

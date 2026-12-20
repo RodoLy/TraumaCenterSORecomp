@@ -74,3 +74,4 @@ aurora-main aurora-wide-picture-band-pieces
 . trauma-center-text-mod-names
 . trauma-center-operation-by-tools
 . trauma-center-skip-text-not-in-pause
+. trauma-center-deftera-guard

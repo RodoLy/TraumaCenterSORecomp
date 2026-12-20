@@ -73,6 +73,15 @@ Hay una tarea más de la operación, sin nombre en el disco, que maneja las herr
 EE. UU. 0x80299030 (Europa 0x80383C88). Todavía no se sabe con certeza qué guarda cada campo:
 +0xA0 parece ser la herramienta elegida y +0x84 otro valor de la herramienta.
 
+### Los tumores de Deftera (6-7)
+
+Cuando Deftera saca un tumor nuevo (EE. UU. 0x800F530C, Europa 0x800847A0, dentro de 0x800F3CC4 /
+0x800831D0), el juego elige un punto al azar en la imagen de 640x480 hasta que cae en las zonas
+permitidas (0x80112504) y sobre el órgano (0x801128B0 / 0x80023D0C, el contorno del órgano proyectado
+a la imagen). Ese ciclo no tiene salida: si ningún punto cumple las dos cosas, el juego se congela
+(issue #18). `trauma-center-deftera-guard.patch` hace que, tras 4096 fallos seguidos en ese ciclo, la
+prueba del órgano diga que sí, y lo anota en el log.
+
 ### Fondos e imágenes
 
 La función que carga una imagen (EE. UU. 0x80050B70, Europa 0x800C0518) recibe la carpeta en r5 y el
@@ -185,6 +194,15 @@ There is one more operation task, with no name on the disc, that handles the too
 Europe 0x800EC8A0; called `itfToolsCalc` here). Its work area is at USA 0x80299030 (Europe
 0x80383C88). What each field holds is not known for sure yet: +0xA0 looks like the chosen tool and
 +0x84 another tool value.
+
+### Deftera's tumors (6-7)
+
+When Deftera puts out a new tumor (USA 0x800F530C, Europe 0x800847A0, inside 0x800F3CC4 /
+0x800831D0), the game picks a random spot on the 640x480 picture until it falls inside the allowed
+places (0x80112504) and on the organ (0x801128B0 / 0x80023D0C, the organ's outline projected to the
+picture). That loop has no way out: if no spot is both, the game freezes (issue #18).
+`trauma-center-deftera-guard.patch` makes the organ test say yes after 4096 misses in a row in that
+loop, and writes it to the log.
 
 ### Backgrounds and pictures
 
